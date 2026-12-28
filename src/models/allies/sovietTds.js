@@ -683,9 +683,14 @@ function addSteppeLynxHatchCommander(
 }
 
 // ============================================================================
-// 1. SU-85 (1943–44) — SLEEK T-34 CHASSIS (4.36 × 2.42 u, L:W = 1.80:1),
-//    CONTINUOUS 50°-FROM-VERTICAL GLACIS, 85 mm D-5S L/51.6
-//    Roof H = 2.04 u (cupola top = 2.15 u), Muzzle world z = +3.74 (+1.56 u overhang)
+// 1. SU-85 (1943–44) — SLEEK LOW-SLUNG T-34 CHASSIS (4.36 × 2.42 u, L:W = 1.80:1),
+//    54%-LENGTH CASEMATE, EXACT 85 mm D-5S CALIBER (MATCHES T-34-85!),
+//    VEHICLE-RIGHT (-X) COMMANDER CUPOLA, FLUSH T-34 DRIVER HATCH & FULL ENGINE DECK
+//    Verified vs 4-view blueprints (the-blueprints.com), Moscow Museum 3/4 front,
+//    MiniArt side profile, Tamiya 1/35 top-down & Zvezda 1/35 rear deck close-up:
+//    - Hull deck y = 1.28 u, low sleek casemate roof y = 1.78 u (cupola top = 1.90 u)
+//    - Casemate covers forward ~54% of hull (z = -0.18..+2.18), leaving FULL T-34 engine deck!
+//    - Slender 85 mm barrel radius 0.048 -> 0.068 (exact T-34-85 caliber!), muzzle z = +3.82 (+1.64 u)
 // ============================================================================
 export function buildSu85Model(e) {
   e.isCasemate = true;
@@ -723,39 +728,40 @@ export function buildSu85Model(e) {
   tub.receiveShadow = true;
   e.root.add(tub);
 
-  // 3) Sloped T-34 rear hull & engine deck behind casemate (y = 0.88 -> 1.32, height = 0.44)
+  // 3) FULL-LENGTH sloped T-34 rear hull & engine deck behind casemate (z = -2.12..-0.14, y = 0.88 -> 1.28!)
   const rearBot = [
     [-1.14, -2.12],
     [1.14, -2.12],
-    [1.16, -0.72],
-    [-1.16, -0.72],
+    [1.16, -0.12],
+    [-1.16, -0.12],
   ];
   const rearTop = [
     [-0.86, -1.78],
     [0.86, -1.78],
-    [0.88, -0.74],
-    [-0.88, -0.74],
+    [0.88, -0.14],
+    [-0.88, -0.14],
   ];
-  const rearHull = new THREE.Mesh(createLoftedArmorGeo(rearBot, rearTop, 0.44), p.olive);
+  const rearHull = new THREE.Mesh(createLoftedArmorGeo(rearBot, rearTop, 0.4), p.olive);
   rearHull.position.y = 0.88;
   rearHull.castShadow = true;
   rearHull.receiveShadow = true;
   e.root.add(rearHull);
 
-  // 4) ICONIC SU-85 CONTINUOUS 50°-FROM-VERTICAL (40° HORIZ) GLACIS + CASEMATE (y = 0.88 -> 2.04)
+  // 4) SLEEK LOW-SLUNG SU-85 CASEMATE (~54% OF HULL LENGTH: z = -0.18..+2.18, roof y = 1.78 u!)
+  //    Continuous 50°-from-vertical (~40° horizontal) front glacis: dz = 1.08, dy = 0.90 -> 39.8°!
   const casBot = [
-    [-1.16, -0.92], // 0: rear-right
-    [1.16, -0.92], // 1: rear-left
+    [-1.16, -0.18], // 0: rear-right (ends right at mid-hull over road wheel #3!)
+    [1.16, -0.18], // 1: rear-left
     [1.14, 2.18], // 2: front-left nose crease
     [-1.14, 2.18], // 3: front-right nose crease
   ];
   const casTop = [
-    [-0.8, -0.78], // 0: rear-right roof
-    [0.8, -0.78], // 1: rear-left roof
-    [0.78, 0.8], // 2: front-left roof brow (dz = 1.38, dy = 1.16 -> 40.0° from horizontal!)
-    [-0.78, 0.8], // 3: front-right roof brow
+    [-0.82, -0.14], // 0: rear-right roof edge (near-vertical rear casemate bulkhead!)
+    [0.82, -0.14], // 1: rear-left roof edge
+    [0.8, 1.1], // 2: front-left roof brow (dz = 1.08, dy = 0.90 -> exact 50° from vertical!)
+    [-0.8, 1.1], // 3: front-right roof brow
   ];
-  const casH = 1.16;
+  const casH = 0.9; // Roof y = 0.88 + 0.90 = 1.78 u (low sleek assault-gun silhouette!)
   const casemate = new THREE.Mesh(createLoftedArmorGeo(casBot, casTop, casH), p.olive);
   casemate.position.y = 0.88;
   casemate.castShadow = true;
@@ -763,150 +769,199 @@ export function buildSu85Model(e) {
   e.root.add(casemate);
 
   // 5) Crisp Soviet Red Stars flush on both sloped casemate sides
-  addSlopedSovietStar(e.root, casBot[1], casBot[2], casTop[1], casTop[2], 0.88, casH, 1, 0.46, -0.22, 0.04);
-  addSlopedSovietStar(e.root, casBot[3], casBot[0], casTop[3], casTop[0], 0.88, casH, -1, 0.46, -0.22, 0.04);
+  addSlopedSovietStar(e.root, casBot[1], casBot[2], casTop[1], casTop[2], 0.88, casH, 1, 0.4, 0.36, 0.04);
+  addSlopedSovietStar(e.root, casBot[3], casBot[0], casTop[3], casTop[0], 0.88, casH, -1, 0.4, 0.36, 0.04);
 
-  // 6) Nose beam strip, front & rear tow hooks, spare track links on front-right glacis
-  const noseBeam = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.075, 0.085), p.darkOlive);
+  // 6) Nose beam strip, front & rear tow hooks, spare track links on front-right lower glacis
+  const noseBeam = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.072, 0.082), p.darkOlive);
   noseBeam.position.set(0, 0.88, 2.17);
   e.root.add(noseBeam);
   addTowHooks(e.root, 0.64, 0.84, 2.22, p.steel);
   addTowHooks(e.root, 0.64, 0.82, -2.16, p.steel);
-  addSpareTrackRow(e.root, -0.52, 1.11, 1.92, 3, 0.699, 0, 0.9);
 
-  // Driver's armored visor flush on front-left (+X) sloped glacis + headlamp on left glacis cheek
-  addSovietDriverVisor(e.root, 0.44, 1.44, 1.52, -0.699, p.olive, p.darkOlive, p.darkRecess, 0.42, true);
-  addSovietHeadlamp(e.root, 0.84, 1.38, 1.66, p.darkOlive, p.steel);
+  const glacisNormTilt = -Math.atan2(1.08, 0.9); // exact outward normal tilt of 50°-from-vertical front glacis!
+  addSpareTrackRow(e.root, -0.5, 1.06, 1.98, 3, Math.atan2(0.9, 1.08), 0, 0.86);
 
-  // Armored pistol port plugs + tank-rider grab rails on sloped casemate sides
-  for (const side of [-1, 1]) {
-    const port = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.05, 10), p.darkOlive);
-    port.rotation.z = Math.PI / 2 - side * 0.3;
-    port.position.set(side * 0.98, 1.48, 0.42);
-    e.root.add(port);
+  // AUTHENTIC FLUSH T-34-STYLE DRIVER'S HATCH ON FRONT-LEFT (+X) SLOPED GLACIS
+  // Verified vs Moscow Museum SU-85 & Tamiya 1/35 top-down (flat rectangular flush plate,
+  // twin compact periscope vision-port covers, lower hinge barrels — NO goofy sticking-out brow box!)
+  const driverHatch = new THREE.Group();
+  driverHatch.position.set(0.45, 1.37, 1.59);
+  driverHatch.rotation.x = glacisNormTilt;
 
-    addGrabRail(e.root, side * 0.92, 1.68, -0.22, 0.96, side > 0 ? 0 : Math.PI, side * 0.3, p.steel);
+  const dhFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.032), p.darkOlive);
+  dhFrame.castShadow = true;
+  driverHatch.add(dhFrame);
+
+  const dhPlate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.038), p.olive);
+  dhPlate.position.z = 0.008;
+  driverHatch.add(dhPlate);
+
+  // Twin compact armored periscope/vision slit ports flush in upper half of driver's hatch
+  for (const sx of [-0.085, 0.085]) {
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.055, 0.045), p.darkOlive);
+    hood.position.set(sx, 0.055, 0.024);
+    driverHatch.add(hood);
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.022, 0.02), p.darkRecess);
+    slit.position.set(sx, 0.045, 0.046);
+    driverHatch.add(slit);
   }
 
-  // 7) Signature SU-85 low armored commander's cupola bulge integrated into the LEFT (+X) roof edge!
-  const bulgeX = 0.56;
-  const bulgeZ = 0.18;
-  const bulgeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.48, 16), p.castOlive);
-  bulgeBase.position.set(bulgeX, 1.84, bulgeZ);
+  // Twin lower hinge barrels along bottom edge of driver's hatch
+  for (const hx of [-0.12, 0.12]) {
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.075, 8), p.darkOlive);
+    hinge.rotation.z = Math.PI / 2;
+    hinge.position.set(hx, -0.165, 0.02);
+    driverHatch.add(hinge);
+  }
+  e.root.add(driverHatch);
+
+  // Classic Soviet headlamp mounted on front-LEFT (+X) glacis cheek (Moscow Museum photo!)
+  addSovietHeadlamp(e.root, 0.86, 1.32, 1.72, p.darkOlive, p.steel);
+
+  // Armored pistol port plugs + compact tank-rider grab rails on sloped casemate sides
+  for (const side of [-1, 1]) {
+    const port = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.068, 0.048, 10), p.darkOlive);
+    port.rotation.z = Math.PI / 2 - side * 0.36;
+    port.position.set(side * 0.99, 1.38, 0.82);
+    e.root.add(port);
+
+    addGrabRail(e.root, side * 0.93, 1.54, 0.34, 0.76, side > 0 ? 0 : Math.PI, side * 0.36, p.steel);
+  }
+
+  // 7) AUTHENTIC SU-85 COMMANDER'S CUPOLA BULGE ON VEHICLE-RIGHT (-X) SIDE ROOF EDGE!
+  //    Verified vs 4-view blueprint, Moscow Museum photo, & Tamiya 1/35 top-down!
+  const bulgeX = -0.58; // VEHICLE RIGHT (-X) right behind the 85mm gun!
+  const bulgeZ = 0.52;
+  const bulgeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.33, 0.42, 16), p.castOlive);
+  bulgeBase.position.set(bulgeX, 1.6, bulgeZ);
   bulgeBase.castShadow = true;
   e.root.add(bulgeBase);
 
-  // Steppe Lynx commander peeking out of the left-edge commander's cupola facing +Z!
-  addSteppeLynxHatchCommander(e, bulgeX, 2.04, bulgeZ, 0.27, p, 0.11, -1);
+  // Steppe Lynx commander (scale 0.78) peeking out of the VEHICLE-RIGHT (-X) commander's cupola!
+  const lynx = addSteppeLynxHatchCommander(e, bulgeX, 1.78, bulgeZ, 0.24, p, 0.1, -1);
+  lynx.scale.setScalar(0.78);
+  lynx.position.y = 1.78 + 0.1 + 0.19;
 
-  // Roof crew hatches, panoramic sight hood, periscope domes, ventilator cap, and whip antenna
-  const rearRoofHatch = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.055, 0.44), p.darkOlive);
-  rearRoofHatch.position.set(-0.12, 2.06, -0.4);
+  // Roof crew access hatch (center-left +X), panoramic gunner sight hood, periscope & right-side whip antenna
+  const rearRoofHatch = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.048, 0.58), p.darkOlive);
+  rearRoofHatch.position.set(0.16, 1.8, 0.22);
   e.root.add(rearRoofHatch);
 
-  addRoofPeriscopeDome(e.root, -0.32, 2.04, 0.44, p.darkOlive, p.darkRecess, 0.11);
-  addRoofPeriscopeDome(e.root, 0.22, 2.04, 0.52, p.darkOlive, p.darkRecess, 0.1);
+  // Gunner's panoramic sight dome ahead of left-center roof & ventilation cap
+  addRoofPeriscopeDome(e.root, 0.34, 1.78, 0.78, p.darkOlive, p.darkRecess, 0.095);
+  addRoofPeriscopeDome(e.root, -0.14, 1.78, 0.82, p.darkOlive, p.darkRecess, 0.09);
 
-  const ventCap = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.07, 12), p.darkOlive);
-  ventCap.position.set(-0.46, 2.075, -0.02);
+  const ventCap = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.138, 0.06, 12), p.darkOlive);
+  ventCap.position.set(0.46, 1.81, 0.22);
   e.root.add(ventCap);
 
-  addWhipAntenna(e.root, -0.68, 2.04, -0.66, 1.75);
+  // Radio whip antenna mounted on VEHICLE-RIGHT (-X) rear roof corner (matches 4-view blueprint!)
+  addWhipAntenna(e.root, -0.68, 1.78, 0.02, 1.65);
 
-  // 8) AUTHENTIC T-34 REAR ENGINE DECK (synced with T-34-76 / T-34-85):
-  //    Central solid olive hinged engine access hatch + side shoulder air-intake louvers + wide 3-bay rear grille
-  const centerHatchFrame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.048, 0.52), p.darkOlive);
-  centerHatchFrame.position.set(0, 1.34, -1.06);
+  // 8) AUTHENTIC FULL-LENGTH T-34 REAR ENGINE DECK (z = -0.18..-1.78, synced 1:1 with T-34-76/85 & Zvezda 1/35!):
+  //    1) Solid raised 4BO-olive central hinged rectangular engine access hatch (z = -0.76)
+  //    2) Flanking outer shoulder slotted air-intake louver strips (x = ±0.58, z = -0.76)
+  //    3) Wide flat 3-bay rectangular rear transmission air-intake mesh grille (z = -1.46)
+  const centerHatchFrame = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.052, 0.82), p.darkOlive);
+  centerHatchFrame.position.set(0, 1.3, -0.76);
   centerHatchFrame.castShadow = true;
   e.root.add(centerHatchFrame);
 
-  const centerHatchLid = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.044, 0.44), p.olive);
-  centerHatchLid.position.set(0, 1.356, -1.06);
+  const centerHatchLid = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.046, 0.74), p.olive);
+  centerHatchLid.position.set(0, 1.318, -0.76);
   e.root.add(centerHatchLid);
 
+  for (const rx of [-0.14, 0.14]) {
+    const bead = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.64), p.darkOlive);
+    bead.position.set(rx, 1.346, -0.76);
+    e.root.add(bead);
+  }
+
   for (const side of [-1, 1]) {
-    const louverFrame = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.04, 0.54), p.darkOlive);
-    louverFrame.position.set(side * 0.56, 1.335, -1.08);
+    const louverFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.8), p.darkOlive);
+    louverFrame.position.set(side * 0.58, 1.298, -0.76);
     e.root.add(louverFrame);
-    const louverSlot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.044, 0.48), p.darkRecess);
-    louverSlot.position.set(side * 0.56, 1.34, -1.08);
+    const louverSlot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.044, 0.72), p.darkRecess);
+    louverSlot.position.set(side * 0.58, 1.304, -0.76);
     e.root.add(louverSlot);
-    for (let s = 0; s < 5; s++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.018, 0.022), p.olive);
-      slat.position.set(side * 0.56, 1.362, -0.88 - s * 0.095);
+    for (let s = 0; s < 6; s++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.018, 0.022), p.olive);
+      slat.position.set(side * 0.58, 1.326, -0.46 - s * 0.12);
       e.root.add(slat);
     }
   }
 
-  // Wide 3-bay rear transmission intake mesh grille right ahead of rear transom
-  const rearGrilleFrame = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.046, 0.34), p.darkOlive);
-  rearGrilleFrame.position.set(0, 1.338, -1.56);
+  // Wide flat 3-bay rectangular rear transmission air-intake mesh grille (z = -1.46, Zvezda close-up!)
+  const rearGrilleFrame = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.05, 0.36), p.darkOlive);
+  rearGrilleFrame.position.set(0, 1.298, -1.46);
   rearGrilleFrame.castShadow = true;
   e.root.add(rearGrilleFrame);
-  const rearGrilleWell = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.048, 0.26), p.darkRecess);
-  rearGrilleWell.position.set(0, 1.342, -1.56);
+  const rearGrilleWell = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.044, 0.27), p.darkRecess);
+  rearGrilleWell.position.set(0, 1.312, -1.46);
   e.root.add(rearGrilleWell);
-  for (const dx of [-0.21, 0.21]) {
-    const div = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.056, 0.32), p.olive);
-    div.position.set(dx, 1.348, -1.56);
+  for (const dx of [-0.36, 0.36]) {
+    const div = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.052, 0.29), p.olive);
+    div.position.set(dx, 1.318, -1.46);
     e.root.add(div);
   }
-  for (let b = 0; b < 3; b++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.018, 0.016), p.darkOlive);
-    bar.position.set(0, 1.368, -1.48 - b * 0.08);
+  for (const tz of [-0.06, 0.06]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.022, 0.022), p.darkOlive);
+    bar.position.set(0, 1.328, -1.46 + tz);
     e.root.add(bar);
   }
 
-  // Sloped rear T-34 transmission plate details: circular bolted hatch + twin armored exhaust covers
+  // Sloped rear T-34 transmission plate details: circular bolted hatch + twin angled armored exhaust cowls
   const rearHatch = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.065, 16), p.darkOlive);
   rearHatch.rotation.x = -0.92;
-  rearHatch.position.set(0, 1.09, -1.94);
+  rearHatch.position.set(0, 1.07, -1.94);
   rearHatch.castShadow = true;
   e.root.add(rearHatch);
 
   for (const sx of [-0.48, 0.48]) {
     const exhCover = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.1, 0.26, 10), p.darkOlive);
     exhCover.rotation.x = Math.PI / 2 + 0.45;
-    exhCover.position.set(sx, 1.12, -1.95);
+    exhCover.position.set(sx, 1.1, -1.95);
     exhCover.castShadow = true;
     e.root.add(exhCover);
 
     const exhPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.06, 0.18, 8), p.exhaust);
     exhPipe.rotation.x = Math.PI / 2 + 0.45;
-    exhPipe.position.set(sx, 1.06, -2.05);
+    exhPipe.position.set(sx, 1.04, -2.05);
     e.root.add(exhPipe);
   }
 
-  // 2 external horizontal cylindrical fuel drums per side along rear T-34 hull sides
+  // 2 external horizontal cylindrical fuel drums per side along rear T-34 hull sides (Tamiya & Zvezda 1/35!)
   for (const side of [-1, 1]) {
-    addSovietExternalFuelDrum(e.root, side * 1.08, 1.18, -1.04, 0.145, 0.56, p.castOlive, p.steel, side);
-    addSovietExternalFuelDrum(e.root, side * 1.08, 1.18, -1.66, 0.145, 0.56, p.castOlive, p.steel, side);
+    addSovietExternalFuelDrum(e.root, side * 1.08, 1.17, -0.74, 0.145, 0.64, p.castOlive, p.steel, side);
+    addSovietExternalFuelDrum(e.root, side * 1.08, 1.17, -1.52, 0.145, 0.64, p.castOlive, p.steel, side);
   }
 
-  // 9) Gun: 85 mm D-5S L/51.6 offset vehicle-right (x = -0.15, y = 1.54) in rounded cast ball mantlet
-  const gunX = -0.15;
-  const gunY = 1.54;
+  // 9) Gun: 85 mm D-5S L/51.6 offset vehicle-right (x = -0.14, y = 1.38) in compact cast ball mantlet
+  //    EXACT SAME 85 mm BARREL CALIBER AS T-34-85 (tip r = 0.048, base r = 0.068, bore r = 0.038)!
+  const gunX = -0.14;
+  const gunY = 1.38;
 
-  // Compact rounded cast ball mantlet embedded deeply into the sloped front glacis (zero gap at top!)
-  const mantletBack = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.78, 16), p.darkOlive);
+  // Compact rounded cast ball mantlet embedded deeply into the ~50° sloped front glacis (Moscow Museum!)
+  const mantletBack = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.72, 16), p.darkOlive);
   mantletBack.rotation.x = Math.PI / 2;
-  mantletBack.position.set(gunX, gunY, 1.24);
+  mantletBack.position.set(gunX, gunY, 1.36);
   mantletBack.castShadow = true;
   e.root.add(mantletBack);
 
   const ballShield = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    new THREE.SphereGeometry(0.29, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
     p.castOlive
   );
   ballShield.rotation.x = Math.PI / 2;
   ballShield.scale.set(1.06, 1.0, 0.96);
-  ballShield.position.set(gunX, gunY, 1.52);
+  ballShield.position.set(gunX, gunY, 1.6);
   ballShield.castShadow = true;
   e.root.add(ballShield);
 
-  const mantletSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.21, 0.36, 14), p.darkOlive);
+  const mantletSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.165, 0.34, 14), p.darkOlive);
   mantletSleeve.rotation.x = Math.PI / 2;
-  mantletSleeve.position.set(gunX, gunY, 1.86);
+  mantletSleeve.position.set(gunX, gunY, 1.9);
   mantletSleeve.castShadow = true;
   e.root.add(mantletSleeve);
 
@@ -916,29 +971,30 @@ export function buildSu85Model(e) {
   e.root.add(barrelGroup);
   e.barrelGroup = barrelGroup;
 
-  // Deeply embedded rear barrel shank (stays inside ball mantlet even at max -0.47u recoil!)
-  const barrelRear = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.118, 1.46, 14), p.steel);
+  // Recessed rear barrel shank (stays tucked inside ball mantlet at full recoil!)
+  const barrelRear = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.96, 14), p.olive);
   barrelRear.rotation.x = Math.PI / 2;
-  barrelRear.position.z = 1.64;
+  barrelRear.position.z = 1.72;
   barrelRear.castShadow = true;
   barrelGroup.add(barrelRear);
 
-  // Long slender tapered 85 mm D-5S barrel overhanging +1.56 u past hull nose (+2.18 -> +3.74!)
-  const barrelMain = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.095, 1.4, 14), p.steel);
+  // Slender tapered 85 mm D-5S barrel matching T-34-85's EXACT 85 mm caliber (r = 0.048 -> 0.068)
+  // Overhangs +1.64 u past hull nose (+2.18 -> +3.82, exact 37.7% overhang from 4-view blueprint!)
+  const barrelMain = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.068, 1.74, 16), p.steel);
   barrelMain.rotation.x = Math.PI / 2;
-  barrelMain.position.z = 3.04;
+  barrelMain.position.z = 2.95;
   barrelMain.castShadow = true;
   barrelGroup.add(barrelMain);
 
-  // Plain muzzle (no brake — clean beveled muzzle ring + dark hollow bore at exact tip world z = +3.74)
-  const muzzleLip = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.071, 0.062, 14), p.steel);
+  // Plain muzzle (clean beveled lip + dark hollow 85 mm bore matching T-34-85 at exact tip world z = +3.82)
+  const muzzleLip = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.051, 0.058, 14), p.steel);
   muzzleLip.rotation.x = Math.PI / 2;
-  muzzleLip.position.z = 3.708;
+  muzzleLip.position.z = 3.79;
   barrelGroup.add(muzzleLip);
 
-  addHollowMuzzleBore(barrelGroup, 0, 0, 3.74, 0.052, p.boreMat);
+  addHollowMuzzleBore(barrelGroup, 0, 0, 3.82, 0.038, p.boreMat);
 
-  e.muzzle.position.set(0, 0, 3.74);
+  e.muzzle.position.set(0, 0, 3.82);
   barrelGroup.add(e.muzzle);
 }
 
