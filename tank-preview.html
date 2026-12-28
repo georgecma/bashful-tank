@@ -218,7 +218,37 @@
       color: #1f170c;
       border-color: #ffd97d;
     }
-    .grid.hidden { display: none; }
+    .tab-btn.soviet.active {
+      background: #c83e32;
+      color: #fff6e0;
+      border-color: #ffd97d;
+    }
+    .tab-btn.german.active {
+      background: #6c7a86;
+      color: #fff8e8;
+      border-color: #d6e2ec;
+    }
+    .grid.hidden, .section-wrap.hidden { display: none; }
+    .section-wrap {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    .section-heading {
+      margin: 18px 0 10px;
+      font-size: 14px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: #ffd97d;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid rgba(236, 222, 188, 0.22);
+      padding-bottom: 6px;
+    }
+    .section-heading:first-child { margin-top: 2px; }
+    .section-heading.german { color: #b8cad9; }
+    .card-cat.soviet { color: #ff8e7a; }
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -228,7 +258,7 @@
   <header>
     <div>
       <h1>WWII Armor &amp; Plush Commander 3D Preview Gallery</h1>
-      <p class="sub">Rendered directly from live game models — all 10 high-poly Jellycat-plush Commanders (Bashful Fox + Cavalry Rabbit Trooper + 8 Axis critters) and all 34 WWII vehicles, aircraft, super-heavies &amp; fortified emplacements. Click any card to inspect in 360°.</p>
+      <p class="sub">Rendered directly from live game models — separated into 🚩 Soviet Forces (14), ⚙️ German Forces (31), and 🧸 Plush Commanders (14). Click any card to inspect in 360°, compare 1:1 against the KV-2, or test fire recoil &amp; hit flinch.</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <a class="back-link" href="./support-preview.html" style="background:linear-gradient(180deg,#5d8c3e,#3e6426);box-shadow:0 3px 0 #263f16;">🦊 Foxhole HQ Preview</a>
@@ -262,12 +292,29 @@
   </section>
 
   <div class="tab-bar">
-    <button class="tab-btn active" data-tab="vehicles">All WWII Vehicles, Aircraft &amp; Emplacements (34)</button>
-    <button class="tab-btn" data-tab="critters">Plush Commanders Close-Up (10)</button>
+    <button class="tab-btn soviet active" data-tab="soviet">🚩 Soviet Forces (14)</button>
+    <button class="tab-btn german" data-tab="german">⚙️ German Forces (31)</button>
+    <button class="tab-btn" data-tab="critters">🧸 Plush Commanders (14)</button>
   </div>
 
-  <section class="grid hidden" id="critter-grid"></section>
-  <section class="grid" id="grid"></section>
+  <div class="section-wrap" id="soviet-wrap">
+    <div class="section-heading">🚩 Soviet Tanks, Assault Guns &amp; Support Vehicles</div>
+    <section class="grid" id="soviet-armor-grid"></section>
+    <div class="section-heading">🎯 Soviet Artillery &amp; Anti-Tank Emplacements</div>
+    <section class="grid" id="soviet-emp-grid"></section>
+  </div>
+
+  <div class="section-wrap hidden" id="german-wrap">
+    <div class="section-heading german">⚙️ German Axis Vehicles, Super-Heavies &amp; Fortified Emplacements</div>
+    <section class="grid" id="german-grid"></section>
+  </div>
+
+  <div class="section-wrap hidden" id="critter-wrap">
+    <div class="section-heading">🚩 Soviet Plush Commanders (6)</div>
+    <section class="grid" id="soviet-critter-grid"></section>
+    <div class="section-heading german">⚙️ German Axis Plush Commanders (8)</div>
+    <section class="grid" id="german-critter-grid"></section>
+  </div>
 
   <script type="module">
     import * as THREE from 'three';
@@ -275,27 +322,84 @@
     import { KV2FoxTank } from './src/models/kv2Fox.js';
     import { AlliedBt7Entity } from './src/gameplay/supportSystem.js';
     import { buildCritterHeadModel } from './src/models/axis/shared.js';
-    import { buildBt7Model, buildIl2ShturmovikModel, buildPlushSovietRabbit, createKatyushaRocketMesh } from './src/models/allies.js';
+    import {
+      buildBt7Model,
+      buildIl2ShturmovikModel,
+      buildPlushSovietRabbit,
+      buildPlushSovietHusky,
+      buildPlushSovietBear,
+      buildPlushSovietLynx,
+      buildPlushSovietHedgehog,
+      createKatyushaRocketMesh,
+      SOVIET_UNIT_SPECS,
+      SovietUnitEntity,
+    } from './src/models/allies.js';
 
     const CRITTER_SPECS = {
-      critter_soviet_rabbit: {
-        kind: 'soviet_rabbit',
-        label: 'Cavalry Rabbit Trooper (Pilotka)',
-        category: 'Foxhole HQ Allied Commander · BT-7',
-        gun: '56×42 Jellycat Bunny + Crimson-Piped Pilotka',
-        hp: 'Ally',
-        speed: 'Upright Ears & Tilted Cap',
-        vehicles: 'Soviet BT-7 (Model 1937) Escort',
+      critter_soviet_husky: {
+        kind: 'soviet_husky',
+        faction: 'soviet',
+        label: 'Guards Husky (TSh-4 Helmet)',
+        category: 'Soviet Medium Tank Commander',
+        gun: '56×42 Siberian Husky + Ribbed TSh-4 Tanker Helmet',
+        hp: 'Soviet Crew',
+        speed: 'Padded Ribs & Red Star',
+        vehicles: 'T-34-76 (1943) · T-34-85 (1944)',
+        isBoss: false,
+      },
+      critter_soviet_bear: {
+        kind: 'soviet_bear',
+        faction: 'soviet',
+        label: 'Cinnamon Brown Bear (Ushanka)',
+        category: 'Soviet Heavy Tank Commander',
+        gun: '56×42 Forest Bear + Soviet Fur Ushanka',
+        hp: 'Soviet Crew',
+        speed: 'Fluffy Earflaps & Red Star',
+        vehicles: 'KV-1 (1941) · IS-2 (1944)',
+        isBoss: false,
+      },
+      critter_soviet_lynx: {
+        kind: 'soviet_lynx',
+        faction: 'soviet',
+        label: 'Steppe Lynx Hunter (Goggles)',
+        category: 'Soviet TD & Assault Gun Commander',
+        gun: '56×42 Tufted Lynx + Tanker Cap & Goggles',
+        hp: 'Soviet Crew',
+        speed: 'Ear Tufts & Brass Goggles',
+        vehicles: 'SU-85 · SU-152 · ISU-152 "Zveroboy"',
+        isBoss: false,
+      },
+      critter_soviet_hedgehog: {
+        kind: 'soviet_hedgehog',
+        faction: 'soviet',
+        label: 'Artillery Hedgehog (SSh-40)',
+        category: 'Soviet Artillery & AT Gun Crew',
+        gun: '56×42 Plush Hedgehog + SSh-40 Steel Helmet',
+        hp: 'Soviet Crew',
+        speed: 'Flared Steel Helmet & Quills',
+        vehicles: '76mm ZiS-3 · 100mm BS-3 · 203mm B-4',
         isBoss: false,
       },
       critter_fox: {
         kind: 'fox',
-        label: 'Bashful Fox Cub (Reference)',
+        faction: 'soviet',
+        label: 'Bashful Fox Cub (Hero)',
         category: 'Player Commander · KV-2 (M1940)',
         gun: '64×48 Sculpted Plush + Goggles',
         hp: 'Hero',
         speed: 'Scarf & Ears',
         vehicles: 'Soviet KV-2 (Model 1940)',
+        isBoss: false,
+      },
+      critter_soviet_rabbit: {
+        kind: 'soviet_rabbit',
+        faction: 'soviet',
+        label: 'Cavalry Rabbit Trooper (Pilotka)',
+        category: 'Foxhole HQ Allied Commander · BT-7',
+        gun: '56×42 Jellycat Bunny + Crimson-Piped Pilotka',
+        hp: 'Soviet Ally',
+        speed: 'Upright Ears & Tilted Cap',
+        vehicles: 'Soviet BT-7 (Model 1937) Escort',
         isBoss: false,
       },
       critter_marshal_bear: {
@@ -379,13 +483,28 @@
         isBoss: false,
       },
     };
-    const CRITTER_ORDER = Object.keys(CRITTER_SPECS);
+    const SOVIET_CRITTER_ORDER = Object.keys(CRITTER_SPECS).filter((k) => CRITTER_SPECS[k].faction === 'soviet');
+    const GERMAN_CRITTER_ORDER = Object.keys(CRITTER_SPECS).filter((k) => CRITTER_SPECS[k].faction !== 'soviet');
 
-    const VEHICLE_ORDER = [
-      // Brand-new Foxhole HQ Soviet Support Assets pinned first for review!
+    const SOVIET_ARMOR_ORDER = [
+      't34_76',
+      't34_85',
+      'kv1',
+      'is2',
+      'su85',
+      'su152',
+      'isu152',
+      'kv2_player',
       'bt7_ally',
       'il2_ally',
       'katyusha_rocket',
+    ];
+    const SOVIET_EMP_ORDER = [
+      'zis3',
+      'bs3',
+      'b4_203mm',
+    ];
+    const GERMAN_ORDER = [
       // Fortified Emplacements & 600mm Karl-Gerät Siege Mortar
       'karl_gerat',
       'pantherturm',
@@ -420,7 +539,6 @@
       'wespe',
       'pak40',
       'opel_supply',
-      'kv2_player',
     ];
 
     function buildSoloCritterDisplay(kind) {
@@ -447,6 +565,26 @@
         rabbit.position.set(0, 0.9, 0);
         rabbit.scale.setScalar(1.85);
         wrap.add(rabbit);
+      } else if (kind === 'soviet_husky') {
+        const husky = buildPlushSovietHusky();
+        husky.position.set(0, 0.9, 0);
+        husky.scale.setScalar(1.85);
+        wrap.add(husky);
+      } else if (kind === 'soviet_bear') {
+        const bear = buildPlushSovietBear();
+        bear.position.set(0, 0.9, 0);
+        bear.scale.setScalar(1.85);
+        wrap.add(bear);
+      } else if (kind === 'soviet_lynx') {
+        const lynx = buildPlushSovietLynx();
+        lynx.position.set(0, 0.9, 0);
+        lynx.scale.setScalar(1.85);
+        wrap.add(lynx);
+      } else if (kind === 'soviet_hedgehog') {
+        const hog = buildPlushSovietHedgehog();
+        hog.position.set(0, 0.9, 0);
+        hog.scale.setScalar(1.85);
+        wrap.add(hog);
       } else {
         const head = buildCritterHeadModel(kind);
         head.position.set(0, 0.88, 0);
@@ -469,7 +607,26 @@
           vehicles: cs.vehicles,
           radius: 0.95,
           isBoss: cs.isBoss,
+          isSoviet: cs.faction === 'soviet',
           isCritter: true,
+        };
+      }
+      if (SOVIET_UNIT_SPECS[key]) {
+        const spec = SOVIET_UNIT_SPECS[key];
+        const ent = new SovietUnitEntity(key, 0, 0);
+        return {
+          root: ent.root,
+          entity: ent,
+          label: spec.name,
+          category: spec.category,
+          gun: spec.gunDesc,
+          hp: `${spec.hp} HP`,
+          speed: spec.speed === 0 ? 'Static' : String(spec.speed),
+          weight: `${spec.massTons} t · ${spec.caliberMm} mm`,
+          radius: spec.radius,
+          isBoss: false,
+          isSoviet: true,
+          sovietSpec: spec,
         };
       }
       if (key === 'bt7_ally') {
@@ -749,6 +906,7 @@
         showVehicleControls &&
         (key === 'kv2_player' ||
           key === 'bt7_ally' ||
+          (SOVIET_UNIT_SPECS[key] && !SOVIET_UNIT_SPECS[key].isCasemate) ||
           (ENEMY_SPECS[key] && !ENEMY_SPECS[key].isCasemate && ENEMY_SPECS[key].shotDamage > 0));
       document.getElementById('btn-turret-turn').style.display = canTurnTurret ? '' : 'none';
 
@@ -796,15 +954,21 @@
                   ? 'Armored Ground-Attack Plane (1:1 Scale)'
                   : key === 'katyusha_rocket'
                     ? '132 mm Fin-Stabilized Rocket'
-                    : ENEMY_SPECS[key]?.isCasemate
-                    ? 'Casemate (No Turret)'
-                    : ENEMY_SPECS[key]?.isStatic
-                      ? (key === 'karl_gerat'
-                        ? 'Static Turntable (360°)'
-                        : ENEMY_SPECS[key].maxTraverse
-                          ? `Static Emplacement (±${Math.round((ENEMY_SPECS[key].maxTraverse * 180) / Math.PI)}°)`
-                          : 'Static Emplacement (360°)')
-                      : 'Turreted'
+                    : SOVIET_UNIT_SPECS[key]
+                      ? (SOVIET_UNIT_SPECS[key].isCasemate
+                        ? `Casemate · ${SOVIET_UNIT_SPECS[key].commander}`
+                        : SOVIET_UNIT_SPECS[key].isStatic
+                          ? `Static Emplacement (±${Math.round((SOVIET_UNIT_SPECS[key].maxTraverse * 180) / Math.PI)}°) · ${SOVIET_UNIT_SPECS[key].commander}`
+                          : `Turreted · ${SOVIET_UNIT_SPECS[key].commander}`)
+                      : ENEMY_SPECS[key]?.isCasemate
+                        ? 'Casemate (No Turret)'
+                        : ENEMY_SPECS[key]?.isStatic
+                          ? (key === 'karl_gerat'
+                            ? 'Static Turntable (360°)'
+                            : ENEMY_SPECS[key].maxTraverse
+                              ? `Static Emplacement (±${Math.round((ENEMY_SPECS[key].maxTraverse * 180) / Math.PI)}°)`
+                              : 'Static Emplacement (360°)')
+                          : 'Turreted'
           }</strong></div>
         `;
 
@@ -909,10 +1073,11 @@
         const card = document.createElement('div');
         card.className = 'card';
         card.dataset.key = key;
+        const safeAlt = item.label.replace(/"/g, '&quot;');
         card.innerHTML = `
           <div class="card-thumbs">
-            <img src="${front34}" alt="${item.label} 3/4 view" />
-            <img src="${sideView}" alt="${item.label} side view" />
+            <img src="${front34}" alt="${safeAlt} 3/4 view" />
+            <img src="${sideView}" alt="${safeAlt} side view" />
           </div>
           <div class="card-body">
             <div class="card-cat ${item.isBoss ? 'boss' : ''}">${item.category}</div>
@@ -928,32 +1093,65 @@
       }
     }
 
-    const critterGridEl = document.getElementById('critter-grid');
-    const gridEl = document.getElementById('grid');
-    appendGalleryCards(critterGridEl, CRITTER_ORDER);
-    appendGalleryCards(gridEl, VEHICLE_ORDER);
+    const sovietWrapEl = document.getElementById('soviet-wrap');
+    const germanWrapEl = document.getElementById('german-wrap');
+    const critterWrapEl = document.getElementById('critter-wrap');
 
-    // Tab switching between Plush Commanders Close-Up and All 27 WWII Vehicles
+    appendGalleryCards(document.getElementById('soviet-armor-grid'), SOVIET_ARMOR_ORDER);
+    appendGalleryCards(document.getElementById('soviet-emp-grid'), SOVIET_EMP_ORDER);
+    appendGalleryCards(document.getElementById('german-grid'), GERMAN_ORDER);
+    appendGalleryCards(document.getElementById('soviet-critter-grid'), SOVIET_CRITTER_ORDER);
+    appendGalleryCards(document.getElementById('german-critter-grid'), GERMAN_CRITTER_ORDER);
+
+    const ALL_SOVIET_KEYS = new Set([...SOVIET_ARMOR_ORDER, ...SOVIET_EMP_ORDER]);
+    const ALL_GERMAN_KEYS = new Set(GERMAN_ORDER);
+
+    function activateTab(tab, autoSelect = true) {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+      sovietWrapEl.classList.toggle('hidden', tab !== 'soviet');
+      germanWrapEl.classList.toggle('hidden', tab !== 'german');
+      critterWrapEl.classList.toggle('hidden', tab !== 'critters');
+      if (!autoSelect) return;
+      if (tab === 'soviet' && !ALL_SOVIET_KEYS.has(currentKey)) {
+        loadInspector('t34_76');
+      } else if (tab === 'german' && !ALL_GERMAN_KEYS.has(currentKey)) {
+        loadInspector('boss_ratte');
+      } else if (tab === 'critters' && !CRITTER_SPECS[currentKey]) {
+        loadInspector('critter_soviet_husky');
+      }
+    }
+
     document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        const tab = btn.dataset.tab;
-        critterGridEl.classList.toggle('hidden', tab !== 'critters');
-        gridEl.classList.toggle('hidden', tab !== 'vehicles');
-        if (tab === 'critters' && !CRITTER_SPECS[currentKey]) {
-          loadInspector('critter_marshal_bear');
-        } else if (tab === 'vehicles' && CRITTER_SPECS[currentKey]) {
-          loadInspector('boss_ratte');
-        }
-      });
+      btn.addEventListener('click', () => activateTab(btn.dataset.tab, true));
     });
 
     // Free offscreen thumbnail context cleanly
     thumbRenderer.dispose();
 
-    loadInspector('bt7_ally');
-    document.getElementById('btn-turntable').classList.add('active');
+    // Optional URL parameter `?unit=t34_76&tab=soviet&compare=1&cam=side` for quick inspection & QA
+    const params = new URLSearchParams(window.location.search);
+    const reqUnit = params.get('unit');
+    const reqTab = params.get('tab');
+    if (params.get('compare') === '1') {
+      compareKV2 = true;
+      document.getElementById('btn-compare').textContent = 'Compare vs KV-2: ON';
+      document.getElementById('btn-compare').classList.add('active');
+    }
+    const initialKey =
+      reqUnit && (ALL_SOVIET_KEYS.has(reqUnit) || ALL_GERMAN_KEYS.has(reqUnit) || CRITTER_SPECS[reqUnit])
+        ? reqUnit
+        : 't34_76';
+    const initialTab = reqTab
+      || (CRITTER_SPECS[initialKey] ? 'critters' : ALL_GERMAN_KEYS.has(initialKey) ? 'german' : 'soviet');
+    activateTab(initialTab, false);
+    loadInspector(initialKey);
+    const reqCam = params.get('cam');
+    if (reqCam) {
+      const btn = document.querySelector(`.cam-btn[data-cam="${reqCam}"]`);
+      if (btn) btn.click();
+    } else {
+      document.getElementById('btn-turntable').classList.add('active');
+    }
 
     function resizeInspector() {
       const rect = inspCanvas.parentElement.getBoundingClientRect();

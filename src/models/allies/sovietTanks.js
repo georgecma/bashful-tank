@@ -1,0 +1,2442 @@
+import * as THREE from 'three';
+import { makeStyledMaterial } from '../../engine/scene.js';
+import {
+  createSideExtrudeGeo,
+  createLoftedArmorGeo,
+  addDetailedTrackRun,
+  addDoubleBaffleMuzzleBrake,
+  addTowHooks,
+  addEngineDeckGrilles,
+  addSpareTrackRow,
+  addWhipAntenna,
+} from '../axis/shared.js';
+import { addSovietRedStar } from './shared.js';
+import { buildPlushSovietHusky, buildPlushSovietBear } from './sovietCritters.js';
+
+// ============================================================================
+// SHARED SOVIET 4BO PALETTE & PROCEDURAL ARMOR HELPERS
+// True 1:1 game scale anchored directly to KV-2 in src/models/kv2Fox.js
+// (KV-2 real 6.79 x 3.32 x 3.25 m -> game 4.85 L x 3.55 W x 3.26 H, deck y=1.48)
+// Facing +Z, watertight outward-lit geometry, zero procedural grid textures.
+// ============================================================================
+
+function makeSovietPalette(e) {
+  return {
+    oliveMain: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.72, metalness: 0.16 })),
+    oliveDark: e._track(makeStyledMaterial(0x3a472b, { roughness: 0.78, metalness: 0.2 })),
+    oliveLight: e._track(makeStyledMaterial(0x5a6b42, { roughness: 0.68, metalness: 0.15 })),
+    steelMat: makeStyledMaterial(0x363b39, { roughness: 0.54, metalness: 0.44 }),
+    darkMat: makeStyledMaterial(0x1d211b, { roughness: 0.92, metalness: 0.14 }),
+    boreMat: makeStyledMaterial(0x0d0d0d, { roughness: 0.96 }),
+    rustMat: makeStyledMaterial(0x523b2c, { roughness: 0.86, metalness: 0.25 }),
+    woodMat: makeStyledMaterial(0x7c5432, { roughness: 0.9 }),
+  };
+}
+
+/**
+ * Smoothly interpolates vertical profile stops `[v, yFrac, sideScale, frontScale, rearScale]`
+ * for cast-steel turrets so lower belly swell, nearly vertical/lightly sloped walls,
+ * rear bustle undercut, and thick rounded roof shoulders read authentically from every angle.
+ */
+function sampleCastStops(stops, v) {
+  if (v <= stops[0][0]) return stops[0];
+  const last = stops[stops.length - 1];
+  if (v >= last[0]) return last;
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = stops[i];
+    const b = stops[i + 1];
+    if (v >= a[0] && v <= b[0]) {
+      const t = (v - a[0]) / (b[0] - a[0]);
+      return [
+        v,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+        a[3] + (b[3] - a[3]) * t,
+        a[4] + (b[4] - a[4]) * t,
+      ];
+    }
+  }
+  return last;
+}
+
+/**
+ * Builds a watertight, outward-lit smooth-shaded cast-steel Soviet turret mesh
+ * (used for T-34-85 bulbous flat-topped cast pear turret and IS-2 sleek boat/teardrop turret).
+ * `profileFn(theta, v)` returns `{ x, y, z }` where `theta` sweeps 0..2π
+ * (`0 = +Z front`, `π/2 = +X right`, `π = -Z rear`) and `v` sweeps 0..1 (base -> roof).
+ */
+function createCastTurretGeo(profileFn, radialSegs = 36, verticalSegs = 12) {
+  const positions = [];
+  const indices = [];
+
+  const pushVert = (x, y, z) => {
+    const idx = positions.length / 3;
+    positions.push(x, y, z);
+    return idx;
+  };
+
+  // Perimeter rings (smooth cast sidewalls + rounded shoulder bevel into flat roof)
+  const rings = [];
+  for (let j = 0; j <= verticalSegs; j++) {
+    const v = j / verticalSegs;
+    const ring = [];
+    for (let i = 0; i < radialSegs; i++) {
+      const theta = (i / radialSegs) * Math.PI * 2;
+      const p = profileFn(theta, v);
+      ring.push(pushVert(p.x, p.y, p.z));
+    }
+    rings.push(ring);
+  }
+
+  for (let j = 0; j < verticalSegs; j++) {
+    const r0 = rings[j];
+    const r1 = rings[j + 1];
+    for (let i = 0; i < radialSegs; i++) {
+      const next = (i + 1) % radialSegs;
+      const a = r0[i];
+      const b = r0[next];
+      const c = r1[i];
+      const d = r1[next];
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  // Broad flat cast roof cap (separate verts for crisp top roof lighting!)
+  const topRingPts = [];
+  let sumX = 0;
+  let sumY = 0;
+  let sumZ = 0;
+  for (let i = 0; i < radialSegs; i++) {
+    const theta = (i / radialSegs) * Math.PI * 2;
+    const p = profileFn(theta, 1);
+    topRingPts.push(p);
+    sumX += p.x;
+    sumY += p.y;
+    sumZ += p.z;
+  }
+  const topCenter = pushVert(sumX / radialSegs, sumY / radialSegs + 0.008, sumZ / radialSegs);
+  const topRim = topRingPts.map((p) => pushVert(p.x, p.y, p.z));
+  for (let i = 0; i < radialSegs; i++) {
+    const next = (i + 1) % radialSegs;
+    indices.push(topCenter, topRim[i], topRim[next]);
+  }
+
+  // Watertight bottom cap
+  const botRingPts = [];
+  let bX = 0;
+  let bY = 0;
+  let bZ = 0;
+  for (let i = 0; i < radialSegs; i++) {
+    const theta = (i / radialSegs) * Math.PI * 2;
+    const p = profileFn(theta, 0);
+    botRingPts.push(p);
+    bX += p.x;
+    bY += p.y;
+    bZ += p.z;
+  }
+  const botCenter = pushVert(bX / radialSegs, bY / radialSegs, bZ / radialSegs);
+  const botRim = botRingPts.map((p) => pushVert(p.x, p.y, p.z));
+  for (let i = 0; i < radialSegs; i++) {
+    const next = (i + 1) % radialSegs;
+    indices.push(botCenter, botRim[next], botRim[i]);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Classic WWII Soviet round headlamp with protective top hood & warm lens (KV-2 1:1 scale).
+ */
+function addSovietHeadlamp(parent, x, y, z, bodyMat, steelMat) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+
+  const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.11), steelMat);
+  bracket.position.set(0, -0.08, -0.025);
+  g.add(bracket);
+
+  const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, 0.2, 12), bodyMat);
+  housing.rotation.x = Math.PI / 2;
+  housing.castShadow = true;
+  g.add(housing);
+
+  const hood = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.132, 0.132, 0.12, 12, 1, true, -Math.PI * 0.5, Math.PI),
+    bodyMat
+  );
+  hood.rotation.x = Math.PI / 2;
+  hood.position.z = 0.095;
+  g.add(hood);
+
+  const lens = new THREE.Mesh(
+    new THREE.CircleGeometry(0.098, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfff4c2 })
+  );
+  lens.position.z = 0.104;
+  g.add(lens);
+
+  parent.add(g);
+  return g;
+}
+
+/**
+ * External Soviet horizontal cylindrical MDSh / fuel drums mounted along rear hull sides
+ * with stamped end rims, twin steel tie-down straps, hull brackets, and filler plugs.
+ */
+function addSovietFuelDrums(parent, xAbs, y, zPositions, bodyMat, trimMat, steelMat, radius = 0.16, len = 0.72) {
+  for (const side of [-1, 1]) {
+    for (const dz of zPositions) {
+      const drum = new THREE.Group();
+      drum.position.set(side * xAbs, y, dz);
+
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 14), bodyMat);
+      tank.rotation.x = Math.PI / 2;
+      tank.castShadow = true;
+      tank.receiveShadow = true;
+      drum.add(tank);
+
+      // Stamped steel end-cap rings
+      for (const ez of [-len * 0.46, len * 0.46]) {
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.014, radius + 0.014, 0.042, 14), trimMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.z = ez;
+        drum.add(rim);
+      }
+
+      // Twin mounting straps & hull support brackets
+      for (const sz of [-len * 0.28, len * 0.28]) {
+        const strap = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.018, radius + 0.018, 0.038, 14), steelMat);
+        strap.rotation.x = Math.PI / 2;
+        strap.position.z = sz;
+        drum.add(strap);
+
+        const mount = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.05), steelMat);
+        mount.position.set(-side * (radius * 0.85), -radius * 0.45, sz);
+        drum.add(mount);
+      }
+
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.04, 8), steelMat);
+      cap.position.set(0, radius + 0.014, 0);
+      drum.add(cap);
+
+      parent.add(drum);
+    }
+  }
+}
+
+/**
+ * Adds a Soviet circular turret hatch (open with dark recessed interior + flipped lid,
+ * or closed with dome & grab handle).
+ */
+function addSovietRoundHatch(parent, x, y, z, radius, bodyMat, rimMat, darkMat, { open = false, lidDir = 'back', cupolaH = 0.055 } = {}) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.06, cupolaH, 18), rimMat);
+  collar.position.y = cupolaH * 0.5;
+  collar.castShadow = true;
+  g.add(collar);
+
+  if (open) {
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius * 0.82, cupolaH + 0.018, 16), darkMat);
+    hole.position.y = cupolaH * 0.5;
+    g.add(hole);
+
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.88, radius * 0.88, 0.048, 16), bodyMat);
+    if (lidDir === 'front') {
+      lid.position.set(0, cupolaH + radius * 0.78, radius * 0.96);
+      lid.rotation.x = 1.18;
+    } else if (lidDir === 'left') {
+      lid.position.set(-radius * 0.96, cupolaH + radius * 0.78, 0);
+      lid.rotation.z = 1.18;
+    } else {
+      lid.position.set(0, cupolaH + radius * 0.78, -radius * 0.96);
+      lid.rotation.x = -1.18;
+    }
+    lid.castShadow = true;
+    g.add(lid);
+  } else {
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.86, radius * 0.94, 0.05, 16), bodyMat);
+    dome.position.y = cupolaH + 0.022;
+    dome.castShadow = true;
+    g.add(dome);
+
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.55, 0.032, 0.038), rimMat);
+    handle.position.set(0, cupolaH + 0.062, 0);
+    g.add(handle);
+  }
+
+  parent.add(g);
+  return g;
+}
+
+/**
+ * Adds a Soviet armored commander's cupola with vision-slit perimeter blocks,
+ * dark open interior, and flipped-back armored hatch lid.
+ */
+function addSovietCupola(parent, x, y, z, radius, height, bodyMat, rimMat, darkMat, slitCount = 5) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.07, height, 20), rimMat);
+  drum.position.y = height * 0.5;
+  drum.castShadow = true;
+  g.add(drum);
+
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.78, radius * 0.78, height + 0.02, 18), darkMat);
+  hole.position.y = height * 0.5;
+  g.add(hole);
+
+  // Armored perimeter vision slits around cupola ring
+  for (let i = 0; i < slitCount; i++) {
+    const a = (i / slitCount) * Math.PI * 2;
+    const bx = Math.sin(a) * (radius * 0.98);
+    const bz = Math.cos(a) * (radius * 0.98);
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.04, 0.05), darkMat);
+    slit.position.set(bx, height * 0.62, bz);
+    slit.rotation.y = a;
+    g.add(slit);
+  }
+
+  // Flipped-back heavy hatch lid
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.86, radius * 0.86, 0.048, 18), bodyMat);
+  lid.position.set(0, height + radius * 0.72, -radius * 0.92);
+  lid.rotation.x = -1.24;
+  lid.castShadow = true;
+  g.add(lid);
+
+  parent.add(g);
+  return g;
+}
+
+/**
+ * Adds Soviet infantry grab handrails along turret sides.
+ */
+function addTurretHandrails(parent, sideX, y, zFront, zRear, mat, tiltZ = 0.2) {
+  const len = Math.abs(zFront - zRear);
+  const zMid = (zFront + zRear) * 0.5;
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, len, 6), mat);
+    rail.rotation.x = Math.PI / 2;
+    rail.position.set(side * sideX, y, zMid);
+    parent.add(rail);
+
+    for (const pz of [zFront - 0.08, zRear + 0.08]) {
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 6), mat);
+      stand.rotation.z = Math.PI / 2 + side * tiltZ;
+      stand.position.set(side * (sideX - 0.045), y, pz);
+      parent.add(stand);
+    }
+  }
+}
+
+/**
+ * Places a crisp upright Soviet Red Star cleanly flush on a sloped/angled turret face
+ * using 'YXZ' Euler ordering so `slopeRad` leans the decal backward onto the sloped
+ * armor without rotating the star in its own plane.
+ */
+function addSlopedSovietRedStar(parent, x, y, z, size, yawRad, slopeRad) {
+  const star = addSovietRedStar(parent, x, y, z, size, 'front');
+  star.rotation.order = 'YXZ';
+  star.rotation.set(-slopeRad, yawRad, 0);
+  return star;
+}
+
+/**
+ * Adds a triangular welded steel KV-style fender support gusset bracket.
+ */
+function createTriangularGussetGeo(width, height, thickness = 0.05) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(width, 0);
+  shape.lineTo(0, height);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+  geo.translate(0, 0, -thickness / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Adds a rear ball-mounted DT machine gun to heavy tank turret bustles (KV-1, IS-2).
+ */
+function addRearBallMg(parent, x, y, z, steelMat, darkMat) {
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 10), steelMat);
+  ball.position.set(x, y, z);
+  parent.add(ball);
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.17, 0.07, 12), darkMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(x, y, z + 0.04);
+  parent.add(collar);
+
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.36, 8), steelMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(x, y, z - 0.2);
+  parent.add(barrel);
+}
+
+/**
+ * Shared T-34 Chassis Builder (used by both T-34-76 Model 1943 and T-34-85 Model 1944):
+ * - True 1:1 KV-2-anchored footprint: 4.36 L (z = -2.18..+2.18) x 3.16 W, deck y = 1.36 u
+ * - Iconic straight 60° continuous sloped upper glacis + short lower glacis V-nose
+ * - Sloped upper hull sides (±1.46 -> ±1.06) overhanging 5 Christie road wheels (returnRollers: 0)
+ * - Sloped rear transmission plate with round access hatch & twin angled exhaust cowls
+ * - Flush driver's hatch (front-left glacis), armored ball bow MG (front-right glacis)
+ * - Left hull headlamp, tow hooks, spare track links on nose, 2 external fuel drums per side
+ * - Rectangular central radiator louver grille + rear air intake grate behind turret
+ */
+function buildT34HullBase(e, mats) {
+  const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, rustMat } = mats;
+
+  // 5 Christie road wheels, rear drive sprocket, zero return rollers!
+  // Sleek historic T-34 L:W stance: L = 4.36 u x outer fender W = 2.42 u (L:W = 1.80:1, real 2.03:1)
+  addDetailedTrackRun(e, {
+    trackX: 0.98,
+    trackW: 0.42,
+    length: 4.2,
+    trackTopY: 0.86,
+    wheelCount: 5,
+    wheelR: 0.33,
+    returnRollers: 0,
+    rearDrive: true,
+    fenderColor: 0x3a472b,
+    wheelColor: 0x3f4c30,
+  });
+
+  // Lower hull tub (width = 1.54 -> ±0.77 flush to inner track edge 0.77, sharp V-nose prow z = +2.18)
+  const lowerProfile = [
+    [-1.92, 0.32],
+    [1.86, 0.32],
+    [2.18, 0.82],
+    [-2.1, 0.82],
+  ];
+  const lowerHull = new THREE.Mesh(createSideExtrudeGeo(lowerProfile, 1.54), oliveDark);
+  lowerHull.castShadow = true;
+  lowerHull.receiveShadow = true;
+  e.root.add(lowerHull);
+
+  // Upper sloped T-34 armored superstructure: y = 0.82 -> hull deck y = 1.28 (height = 0.46)
+  // Continuous 60° front glacis (dz = 0.82, dy = 0.46 -> 60.7° from vertical!), sloped sides ±1.14 -> ±0.84!
+  const upperHullGeo = createLoftedArmorGeo(
+    [
+      [-1.14, -2.1],
+      [1.14, -2.1],
+      [1.14, 2.18],
+      [-1.14, 2.18],
+    ],
+    [
+      [-0.84, -1.74],
+      [0.84, -1.74],
+      [0.84, 1.36],
+      [-0.84, 1.36],
+    ],
+    0.46
+  );
+  const upperHull = new THREE.Mesh(upperHullGeo, oliveMain);
+  upperHull.position.y = 0.82;
+  upperHull.castShadow = true;
+  upperHull.receiveShadow = true;
+  e.root.add(upperHull);
+
+  // Iconic T-34 interlocking front nose weld beam along prow edge
+  const noseBeam = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.068, 0.08), oliveDark);
+  noseBeam.position.set(0, 0.82, 2.18);
+  e.root.add(noseBeam);
+
+  // Front glacis slope angle: atan2(0.46, 0.82) = 0.511 rad (~60.7° from vertical)
+  const glacisRotX = Math.atan2(0.46, 0.82);
+
+  // Flush driver's armored hatch on front-LEFT (+X) glacis + twin periscope hood covers
+  const driverHatch = new THREE.Group();
+  driverHatch.position.set(0.32, 1.092, 1.71);
+  driverHatch.rotation.x = glacisRotX;
+  const hatchPlate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.052, 0.42), oliveDark);
+  hatchPlate.castShadow = true;
+  driverHatch.add(hatchPlate);
+  for (const px of [-0.095, 0.095]) {
+    const periscope = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.048, 0.072), oliveMain);
+    periscope.position.set(px, 0.04, 0.065);
+    driverHatch.add(periscope);
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.022, 0.024), darkMat);
+    slit.position.set(px, 0.042, 0.102);
+    driverHatch.add(slit);
+  }
+  e.root.add(driverHatch);
+
+  // Armored ball bow MG on front-RIGHT (-X) glacis
+  const mgMount = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.155, 0.09, 12), oliveDark);
+  mgMount.rotation.x = glacisRotX;
+  mgMount.position.set(-0.38, 1.072, 1.75);
+  e.root.add(mgMount);
+
+  const mgBall = new THREE.Mesh(new THREE.SphereGeometry(0.098, 12, 10), steelMat);
+  mgBall.position.set(-0.38, 1.08, 1.79);
+  e.root.add(mgBall);
+
+  const bowMg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.3, 8), steelMat);
+  bowMg.rotation.x = Math.PI / 2;
+  bowMg.position.set(-0.38, 1.08, 1.95);
+  e.root.add(bowMg);
+
+  // Classic Soviet headlamp mounted on LEFT (+X) front hull cheek
+  addSovietHeadlamp(e.root, 0.96, 1.16, 1.4, oliveDark, steelMat);
+
+  // Heavy front & rear tow hooks + spare track links bolted across lower nose glacis
+  addTowHooks(e.root, 0.68, 0.8, 2.22, steelMat);
+  addTowHooks(e.root, 0.68, 0.8, -2.14, steelMat);
+  addSpareTrackRow(e.root, 0, 0.945, 1.98, 4, glacisRotX, 0, 0.94);
+
+  // 3 compact U-shaped hull side handrails along both sloped upper hull sides (Munster #0159!)
+  for (const side of [-1, 1]) {
+    for (const hz of [0.82, 0.3, -0.22]) {
+      const hr = new THREE.Group();
+      hr.position.set(side * 0.94, 1.15, hz);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.36, 8), steelMat);
+      bar.rotation.x = Math.PI / 2;
+      bar.position.x = side * 0.065;
+      hr.add(bar);
+      for (const pz of [-0.16, 0.16]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.09, 6), steelMat);
+        post.rotation.z = Math.PI / 2;
+        post.position.set(side * 0.025, 0, pz);
+        hr.add(post);
+      }
+      e.root.add(hr);
+    }
+  }
+
+  // Sloped rear transmission plate: round bolted access hatch + twin angled armored exhaust cowls
+  const rearSlopeRotX = -Math.atan2(0.46, 0.36);
+  const rearHatch = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.065, 18), oliveDark);
+  rearHatch.rotation.x = rearSlopeRotX;
+  rearHatch.position.set(0, 1.05, -1.93);
+  e.root.add(rearHatch);
+
+  const rearHatchCap = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.075, 18), oliveMain);
+  rearHatchCap.rotation.x = rearSlopeRotX;
+  rearHatchCap.position.set(0, 1.056, -1.936);
+  e.root.add(rearHatchCap);
+
+  // Twin iconic T-34 angled rear exhaust pipe shrouds + dark exhaust nozzles
+  for (const side of [-1, 1]) {
+    const exGroup = new THREE.Group();
+    exGroup.position.set(side * 0.5, 1.08, -1.94);
+
+    const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.17, 0.28), oliveDark);
+    shroud.rotation.x = 0.35;
+    shroud.castShadow = true;
+    exGroup.add(shroud);
+
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.07, 0.28, 10), rustMat);
+    pipe.rotation.x = Math.PI / 2 - 0.3;
+    pipe.position.set(0, -0.022, -0.12);
+    exGroup.add(pipe);
+
+    const tip = new THREE.Mesh(new THREE.CircleGeometry(0.048, 8), darkMat);
+    tip.rotation.y = Math.PI;
+    tip.rotation.x = 0.3;
+    tip.position.set(0, -0.064, -0.26);
+    exGroup.add(tip);
+
+    e.root.add(exGroup);
+  }
+
+  // External horizontal cylindrical fuel drums along rear upper hull sides (2 per side!)
+  addSovietFuelDrums(e.root, 1.09, 1.17, [-0.74, -1.52], oliveMain, oliveDark, steelMat, 0.145, 0.68);
+
+  // =========================================================================
+  // AUTHENTIC T-34 ENGINE DECK (verified vs Sinsheim rear 3/4 & UTZ 1943 Top.png):
+  //   1) Central raised rectangular armored engine access hatch (solid 4BO olive + ribs)
+  //   2) Solid flanking olive engine-bay deck panels
+  //   3) Slotted side air-intake louver strips along outer left & right deck shoulders
+  //   4) Wide flat 3-bay rectangular rear transmission intake mesh grille + corner grab loops
+  // =========================================================================
+  // 1) Central raised hinged engine access hatch directly behind turret
+  const centerHatchFrame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.055, 0.84), oliveDark);
+  centerHatchFrame.position.set(0, 1.3, -0.84);
+  centerHatchFrame.castShadow = true;
+  e.root.add(centerHatchFrame);
+
+  const centerHatchLid = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.05, 0.76), oliveLight);
+  centerHatchLid.position.set(0, 1.32, -0.84);
+  centerHatchLid.castShadow = true;
+  e.root.add(centerHatchLid);
+
+  for (const rx of [-0.14, 0.14]) {
+    const bead = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, 0.66), oliveDark);
+    bead.position.set(rx, 1.35, -0.84);
+    e.root.add(bead);
+  }
+
+  // 2) Flanking solid olive deck covers + 3) Slotted outer-shoulder air-intake louvers
+  for (const side of [-1, 1]) {
+    const sideDeck = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.035, 0.8), oliveMain);
+    sideDeck.position.set(side * 0.54, 1.292, -0.84);
+    e.root.add(sideDeck);
+
+    const louverHood = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.042, 0.62), oliveDark);
+    louverHood.position.set(side * 0.79, 1.285, -0.86);
+    louverHood.rotation.z = -side * 0.52;
+    e.root.add(louverHood);
+
+    for (let s = -3; s <= 3; s++) {
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.025, 0.046), darkMat);
+      slot.position.set(side * 0.81, 1.294, -0.86 + s * 0.082);
+      slot.rotation.z = -side * 0.52;
+      e.root.add(slot);
+    }
+  }
+
+  // 4) Wide flat 3-bay rectangular rear transmission air-intake mesh grille (z = -1.48)
+  const intakeFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.052, 0.34), oliveDark);
+  intakeFrame.position.set(0, 1.296, -1.48);
+  e.root.add(intakeFrame);
+
+  const intakeRecess = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.038, 0.24), darkMat);
+  intakeRecess.position.set(0, 1.312, -1.48);
+  e.root.add(intakeRecess);
+
+  for (const rx of [-0.34, 0.34]) {
+    const divBar = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.05, 0.26), oliveMain);
+    divBar.position.set(rx, 1.318, -1.48);
+    e.root.add(divBar);
+  }
+  for (const tz of [-0.06, 0.06]) {
+    const crossBar = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.036, 0.026), oliveDark);
+    crossBar.position.set(0, 1.32, -1.48 + tz);
+    e.root.add(crossBar);
+  }
+
+  for (const side of [-1, 1]) {
+    const grab = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.055, 0.14), steelMat);
+    grab.position.set(side * 0.65, 1.32, -1.48);
+    e.root.add(grab);
+  }
+
+  // Fender stowage box on exposed LEFT (+X) front fender shelf
+  const fenderBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.17, 0.68), oliveDark);
+  fenderBox.position.set(1.08, 1.07, 0.64);
+  fenderBox.castShadow = true;
+  e.root.add(fenderBox);
+}
+
+// ============================================================================
+// 1. T-34-76 MODEL 1943 — HEXAGONAL ("GAIKA") TURRET & 76.2mm F-34
+//    Verified vs Munster #0158/#0159, Sinsheim rear, & UTZ 1943 Top.png:
+//    - Sleek T-34 hull: 4.36 L x 2.42 W (L:W = 1.80:1, deck y = 1.28 u)
+//    - Low broad hexagonal turret: L = 1.72 x W = 1.38 x H = 0.64 (H:L = 0.37:1!)
+//    - Single-facet rear-side handrail (never crosses the hexagonal corner!)
+//    - Right-side sloped hull whip antenna pot just behind front glacis seam!
+// ============================================================================
+export function buildT34_76Model(e) {
+  const mats = makeSovietPalette(e);
+  const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat } = mats;
+
+  buildT34HullBase(e, mats);
+
+  // Authentic T-34-76 Model 1943 Radio Whip Antenna Pot mounted on a welded side bracket
+  // on the UPPER-RIGHT (-X) sloped hull side wall just behind the front glacis seam
+  // (matches Panzermuseum_Munster_2010_0159.JPG & UTZ Top.png!)
+  const antMount = new THREE.Group();
+  antMount.position.set(-1.02, 1.14, 1.24);
+  const antBracket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), oliveDark);
+  antBracket.position.set(0.04, -0.02, 0);
+  antMount.add(antBracket);
+  const antPot = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.15, 12), oliveDark);
+  antPot.position.set(-0.04, 0.04, 0);
+  antPot.castShadow = true;
+  antMount.add(antPot);
+  const antRubber = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.046, 0.1, 10), darkMat);
+  antRubber.position.set(-0.04, 0.15, 0);
+  antMount.add(antRubber);
+  e.root.add(antMount);
+  addWhipAntenna(e.root, -1.06, 1.32, 1.24, 1.65);
+
+  // Turret pivot seated forward-mid at z = +0.34, y = 1.28
+  e.turret.position.set(0, 1.28, 0.34);
+  e.root.add(e.turret);
+
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.07, 20), oliveDark);
+  ring.position.y = 0.025;
+  e.turret.add(ring);
+
+  // Authentic LOW, ELONGATED Hexagonal ("Gaika") Turret (L = 1.72, W = 1.38, H = 0.64 -> H:L = 0.37:1!):
+  // Widest corners sit forward-of-center (z = +0.12) beside the twin round hatches,
+  // tapering cleanly rearward to the narrower rear plate (z = -0.92)!
+  const hexBot = [
+    [-0.36, -0.92], // 0: rear-right
+    [0.36, -0.92],  // 1: rear-left
+    [0.69, 0.12],   // 2: mid-front-left widest corner
+    [0.44, 0.8],    // 3: front-left
+    [-0.44, 0.8],   // 4: front-right
+    [-0.69, 0.12],  // 5: mid-front-right widest corner
+  ];
+  const hexTop = [
+    [-0.28, -0.78],
+    [0.28, -0.78],
+    [0.54, 0.1],
+    [0.34, 0.64],
+    [-0.34, 0.64],
+    [-0.54, 0.1],
+  ];
+  const hexH = 0.64; // Roof at y_world = 1.28 + 0.04 + 0.64 = 1.96 u!
+  const hexTurretGeo = createLoftedArmorGeo(hexBot, hexTop, hexH);
+  const turretBody = new THREE.Mesh(hexTurretGeo, oliveMain);
+  turretBody.position.y = 0.04;
+  turretBody.castShadow = true;
+  turretBody.receiveShadow = true;
+  e.turret.add(turretBody);
+
+  // Subtle welded roof rim cap (top y_world = 1.99)
+  const roofCap = new THREE.Mesh(
+    createLoftedArmorGeo(
+      hexTop.map(([x, z]) => [x * 0.96, z * 0.96]),
+      hexTop.map(([x, z]) => [x * 0.91, z * 0.92]),
+      0.035
+    ),
+    oliveLight
+  );
+  roofCap.position.y = 0.675;
+  e.turret.add(roofCap);
+
+  // Twin side-by-side round Model 1943 roof hatches ("Mickey Mouse" layout!)
+  // Left hatch (+X) open so Guards Husky faces +Z unobstructed; right hatch (-X) closed!
+  addSovietRoundHatch(e.turret, 0.24, 0.705, 0.04, 0.21, oliveMain, oliveDark, darkMat, {
+    open: true,
+    lidDir: 'back',
+    cupolaH: 0.048,
+  });
+  addSovietRoundHatch(e.turret, -0.24, 0.705, 0.04, 0.205, oliveMain, oliveDark, darkMat, {
+    open: false,
+    cupolaH: 0.045,
+  });
+
+  // Forward-left gunner periscope & centered rear dome ventilator (matches Top.png!)
+  const periscope = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.12), oliveDark);
+  periscope.position.set(0.2, 0.74, 0.42);
+  e.turret.add(periscope);
+
+  const ventBase = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.145, 0.045, 14), oliveDark);
+  ventBase.position.set(0, 0.72, -0.44);
+  e.turret.add(ventBase);
+  const ventDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.125, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    oliveMain
+  );
+  ventDome.scale.set(1, 0.55, 1);
+  ventDome.position.set(0, 0.74, -0.44);
+  e.turret.add(ventDome);
+
+  // Exact surface point & outward normal on a hexagonal turret facet
+  const facetFrame = (b0, b1, t0, t1, u, v, sideSign) => {
+    const bx = b0[0] + (b1[0] - b0[0]) * u;
+    const bz = b0[1] + (b1[1] - b0[1]) * u;
+    const tx = t0[0] + (t1[0] - t0[0]) * u;
+    const tz = t0[1] + (t1[1] - t0[1]) * u;
+    const px = bx + (tx - bx) * v;
+    const py = 0.04 + hexH * v;
+    const pz = bz + (tz - bz) * v;
+    const edgeH = new THREE.Vector3(b1[0] - b0[0], 0, b1[1] - b0[1]).normalize();
+    const edgeV = new THREE.Vector3(tx - bx, hexH, tz - bz).normalize();
+    const norm = new THREE.Vector3().crossVectors(edgeV, edgeH).normalize();
+    if (Math.sign(norm.x) !== sideSign) norm.negate();
+    return { pos: new THREE.Vector3(px, py, pz), norm, tangent: edgeH };
+  };
+
+  // Single-facet details on BOTH sides of the hexagonal turret (verified vs Munster #0159!):
+  // - Front-side cheek facet (2->3 left, 4->5 right): Red Star + vision slit + pistol port plug!
+  // - Rear-side facet (1->2 left, 5->0 right): SINGLE horizontal handrail strictly on ONE facet!
+  for (const side of [-1, 1]) {
+    const fb0 = side > 0 ? hexBot[2] : hexBot[4];
+    const fb1 = side > 0 ? hexBot[3] : hexBot[5];
+    const ft0 = side > 0 ? hexTop[2] : hexTop[4];
+    const ft1 = side > 0 ? hexTop[3] : hexTop[5];
+
+    const starF = facetFrame(fb0, fb1, ft0, ft1, side > 0 ? 0.48 : 0.52, 0.54, side);
+    const starYaw = Math.atan2(starF.norm.x, starF.norm.z);
+    const starSlope = Math.asin(Math.max(-0.9, Math.min(0.9, starF.norm.y)));
+    addSlopedSovietRedStar(
+      e.turret,
+      starF.pos.x + starF.norm.x * 0.014,
+      starF.pos.y + starF.norm.y * 0.014,
+      starF.pos.z + starF.norm.z * 0.014,
+      0.32,
+      starYaw,
+      starSlope
+    );
+
+    const slitF = facetFrame(fb0, fb1, ft0, ft1, side > 0 ? 0.24 : 0.76, 0.62, side);
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.032, 0.045), darkMat);
+    slit.position.copy(slitF.pos).addScaledVector(slitF.norm, 0.012);
+    slit.rotation.order = 'YXZ';
+    slit.rotation.set(-starSlope, starYaw, 0);
+    e.turret.add(slit);
+
+    const portF = facetFrame(fb0, fb1, ft0, ft1, side > 0 ? 0.24 : 0.76, 0.36, side);
+    const port = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.05, 8), oliveDark);
+    port.position.copy(portF.pos).addScaledVector(portF.norm, 0.015);
+    port.rotation.z = Math.PI / 2;
+    e.turret.add(port);
+
+    // Rear-side facet ONLY: Single horizontal tubular grab rail seated strictly on ONE facet!
+    const rb0 = side > 0 ? hexBot[1] : hexBot[5];
+    const rb1 = side > 0 ? hexBot[2] : hexBot[0];
+    const rt0 = side > 0 ? hexTop[1] : hexTop[5];
+    const rt1 = side > 0 ? hexTop[2] : hexTop[0];
+
+    const railA = facetFrame(rb0, rb1, rt0, rt1, 0.22, 0.68, side);
+    const railB = facetFrame(rb0, rb1, rt0, rt1, 0.78, 0.68, side);
+    const pA = railA.pos.clone().addScaledVector(railA.norm, 0.075);
+    const pB = railB.pos.clone().addScaledVector(railB.norm, 0.075);
+    const railDir = new THREE.Vector3().subVectors(pB, pA);
+    const railLen = railDir.length();
+    const railMid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+
+    const railBar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, railLen + 0.04, 8), steelMat);
+    railBar.position.copy(railMid);
+    railBar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), railDir.clone().normalize());
+    e.turret.add(railBar);
+
+    for (const endF of [railA, railB]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.095, 6), steelMat);
+      post.position.copy(endF.pos).addScaledVector(endF.norm, 0.038);
+      post.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), endF.norm);
+      e.turret.add(post);
+    }
+  }
+
+  // Rear turret plate welded crew brackets (matches Sinsheim rear photo!)
+  for (const bx of [-0.14, 0.14]) {
+    const brk = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.032, 0.055), oliveDark);
+    brk.position.set(bx, 0.34, -0.88);
+    e.turret.add(brk);
+  }
+
+  // Rounded cast front mantlet shield & boxy F-34 recoil housing (matches Munster #0159!)
+  const mantletDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.56, 16), oliveDark);
+  mantletDrum.rotation.z = Math.PI / 2;
+  mantletDrum.position.set(0, 0.36, 0.76);
+  mantletDrum.castShadow = true;
+  e.turret.add(mantletDrum);
+
+  const recoilHood = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.38), oliveMain);
+  recoilHood.position.set(0, 0.36, 0.88);
+  recoilHood.castShadow = true;
+  e.turret.add(recoilHood);
+
+  // Coaxial DT machine gun port on right of mantlet
+  const coax = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.2, 8), steelMat);
+  coax.rotation.x = Math.PI / 2;
+  coax.position.set(-0.2, 0.36, 0.94);
+  e.turret.add(coax);
+
+  // Recoiling 76.2mm F-34 Gun Barrel (overhangs +0.65 u past hull nose z = +2.18 -> world z = +2.83!)
+  e.barrelGroup = new THREE.Group();
+  e.barrelGroup.position.set(0, 0.36, 0.9); // World pivot z = 0.34 + 0.90 = 1.24
+  e.turret.add(e.barrelGroup);
+
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.104, 0.78, 14), oliveMain);
+  sleeve.rotation.x = Math.PI / 2;
+  sleeve.position.z = 0.14;
+  sleeve.castShadow = true;
+  e.barrelGroup.add(sleeve);
+
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 1.3, 16), steelMat);
+  tube.rotation.x = Math.PI / 2;
+  tube.position.z = 0.94; // Tip at z_local = 1.59 -> world z = 1.24 + 1.59 = 2.83 (+0.65 u past nose!)
+  tube.castShadow = true;
+  e.barrelGroup.add(tube);
+
+  const bore = new THREE.Mesh(new THREE.CircleGeometry(0.034, 12), boreMat);
+  bore.position.z = 1.594;
+  e.barrelGroup.add(bore);
+
+  e.muzzle.position.set(0, 0, 1.6);
+  e.barrelGroup.add(e.muzzle);
+
+  // Guards Husky commander (scale 0.78) peeking naturally out of the left (+X) open turret hatch!
+  const husky = buildPlushSovietHusky();
+  husky.scale.setScalar(0.78);
+  husky.position.set(0.24, 0.94, 0.04);
+  e.turret.add(husky);
+  e.commanderHead = husky;
+}
+
+/**
+ * Builds a closed clockwise 2D rounded-corner polygon polyline (XZ) from vertex list + fillet radii,
+ * returning evenly-indexed perimeter samples starting at front-center (0, +zFront) going clockwise
+ * (+X left -> -Z rear -> -X right -> +Z front) to match `createCastTurretGeo` winding.
+ */
+function buildRoundedHexPlanform(verts, fillets, segsPerEdge = 6, segsPerCorner = 6) {
+  const n = verts.length;
+  const raw = [];
+  const pushUnique = (x, z) => {
+    if (raw.length > 0) {
+      const prev = raw[raw.length - 1];
+      if (Math.hypot(x - prev[0], z - prev[1]) < 1e-4) return;
+    }
+    raw.push([x, z]);
+  };
+
+  for (let i = 0; i < n; i++) {
+    const prev = verts[(i - 1 + n) % n];
+    const curr = verts[i];
+    const next = verts[(i + 1) % n];
+    const r = fillets[i];
+
+    const vInX = prev[0] - curr[0];
+    const vInZ = prev[1] - curr[1];
+    const lenIn = Math.hypot(vInX, vInZ);
+    const vOutX = next[0] - curr[0];
+    const vOutZ = next[1] - curr[1];
+    const lenOut = Math.hypot(vOutX, vOutZ);
+
+    const dIn = Math.min(r, lenIn * 0.46);
+    const dOut = Math.min(r, lenOut * 0.46);
+
+    const pIn = [curr[0] + (vInX / lenIn) * dIn, curr[1] + (vInZ / lenIn) * dIn];
+    const pOut = [curr[0] + (vOutX / lenOut) * dOut, curr[1] + (vOutZ / lenOut) * dOut];
+
+    // Quadratic Bezier rounded cast corner around `curr`
+    for (let s = 0; s <= segsPerCorner; s++) {
+      const t = s / segsPerCorner;
+      const omt = 1 - t;
+      const x = omt * omt * pIn[0] + 2 * omt * t * curr[0] + t * t * pOut[0];
+      const z = omt * omt * pIn[1] + 2 * omt * t * curr[1] + t * t * pOut[1];
+      pushUnique(x, z);
+    }
+
+    // Straight-ish cast wall segment to next corner's entry point
+    const nextNext = verts[(i + 2) % n];
+    const nInX = curr[0] - next[0];
+    const nInZ = curr[1] - next[1];
+    const nLenIn = Math.hypot(nInX, nInZ);
+    const nDIn = Math.min(fillets[(i + 1) % n], nLenIn * 0.46);
+    const nextPIn = [next[0] + (nInX / nLenIn) * nDIn, next[1] + (nInZ / nLenIn) * nDIn];
+
+    for (let s = 1; s < segsPerEdge; s++) {
+      const t = s / segsPerEdge;
+      const x = pOut[0] + (nextPIn[0] - pOut[0]) * t;
+      const z = pOut[1] + (nextPIn[1] - pOut[1]) * t;
+      pushUnique(x, z);
+    }
+  }
+  return raw;
+}
+
+/**
+ * Resamples a closed 2D polyline to exact `count` uniform arc-length samples starting near (0, +z).
+ */
+function resampleClosedPlanform(pts, count = 72) {
+  const n = pts.length;
+  // Find point closest to front-center (x ≈ 0, z > 0) to start cleanly at front
+  let startIdx = 0;
+  let bestScore = -1e9;
+  for (let i = 0; i < n; i++) {
+    const score = pts[i][1] - Math.abs(pts[i][0]) * 4.0;
+    if (score > bestScore) {
+      bestScore = score;
+      startIdx = i;
+    }
+  }
+
+  const ordered = [];
+  for (let i = 0; i < n; i++) ordered.push(pts[(startIdx + i) % n]);
+
+  const cum = [0];
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const a = ordered[i];
+    const b = ordered[(i + 1) % n];
+    total += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    cum.push(total);
+  }
+
+  const out = [];
+  let seg = 0;
+  for (let k = 0; k < count; k++) {
+    const target = (k / count) * total;
+    while (seg < n - 1 && cum[seg + 1] < target) seg++;
+    const segLen = cum[seg + 1] - cum[seg] || 1e-6;
+    const t = (target - cum[seg]) / segLen;
+    const a = ordered[seg];
+    const b = ordered[(seg + 1) % n];
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  }
+  return out;
+}
+
+// ============================================================================
+// 2. T-34-85 MODEL 1944 — SCULPTED ROUNDED-HEXAGONAL CAST TURRET & FLUSH ZiS-S-53
+//    Verified vs 4-view blueprint (the-blueprints.com), o5m6.de top-down plans,
+//    Bovington Tank Museum #2334 mantlet close-up, Kubinka #35 side profile, & net-maquettes:
+//    - Sleek T-34 hull: 4.36 L x 2.42 W (deck y = 1.28)
+//    - Large rounded-hexagonal cast turret: 2.18 L x 1.82 W x 0.78 H (L:W = 1.20:1, H:L = 0.36:1)
+//    - Flush curved ZiS-S-53 gun mantlet seamlessly integrated into cast front cheeks
+//    - Lower cast undercut + rear bustle overhang clearing engine deck cleanly at 360°
+//    - Roof y = 2.10, cupola top ~2.25, muzzle world z = +3.68 (+1.50 u overhang)
+// ============================================================================
+export function buildT34_85Model(e) {
+  const mats = makeSovietPalette(e);
+  const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat } = mats;
+
+  buildT34HullBase(e, mats);
+
+  // Authentic T-34-85 Model 1944 armored radio antenna pot on UPPER-RIGHT (-X) hull side wall
+  // just ahead of the turret (verified vs o5m6.de top-down plan & Kubinka #35 side profile!)
+  const antMount = new THREE.Group();
+  antMount.position.set(-1.02, 1.14, 1.24);
+  const antBracket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), oliveDark);
+  antBracket.position.set(0.04, -0.02, 0);
+  antMount.add(antBracket);
+  const antPot = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.15, 12), oliveDark);
+  antPot.position.set(-0.04, 0.04, 0);
+  antPot.castShadow = true;
+  antMount.add(antPot);
+  const antRubber = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.046, 0.1, 10), darkMat);
+  antRubber.position.set(-0.04, 0.15, 0);
+  antMount.add(antRubber);
+  const antWhip = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.015, 1.85, 6), steelMat);
+  antWhip.position.set(-0.04, 1.07, 0);
+  antMount.add(antWhip);
+  e.root.add(antMount);
+
+  // Enlarged 1,600mm turret ring seated at z = +0.36, y = 1.28
+  e.turret.position.set(0, 1.28, 0.36);
+  e.root.add(e.turret);
+
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.73, 0.77, 0.09, 28), oliveDark);
+  ring.position.y = 0.04;
+  e.turret.add(ring);
+
+  // -------------------------------------------------------------------------
+  // SCULPTED ROUNDED-HEXAGONAL T-34-85 CAST TURRET (72 radial x 16 vertical)
+  // Refined against Kubinka #35 side profile, Bovington #2334 front mantlet,
+  // 4-view blueprint (the-blueprints.com), & o5m6.de top-down plan:
+  //   - Crisp straight-sloped cast walls + broad flat welded roof (NOT a dome!)
+  //   - Unmistakable 6-sided rounded hexagon:
+  //       Front brow W = 0.96, Max shoulder W = 1.88 (at z = -0.10), Rear bustle W = 1.12
+  //       Total L = 2.24 (z = -1.18..+1.06), Total H = 0.72 (H:L = 0.321:1, roof y_world = 2.04)
+  // -------------------------------------------------------------------------
+  const hexVerts = [
+    [0.48, 1.0], // V0: Front-Left rounded cheek corner
+    [0.94, -0.1], // V1: Mid-Left widest hexagonal shoulder (flanking cupola)
+    [0.56, -1.16], // V2: Rear-Left squared-off rounded bustle corner
+    [-0.56, -1.16], // V3: Rear-Right squared-off rounded bustle corner
+    [-0.94, -0.1], // V4: Mid-Right widest hexagonal shoulder (flanking loader hatch)
+    [-0.48, 1.0], // V5: Front-Right rounded cheek corner
+  ];
+  const hexFillets = [0.2, 0.22, 0.18, 0.18, 0.22, 0.2];
+  const planSamples = resampleClosedPlanform(buildRoundedHexPlanform(hexVerts, hexFillets, 7, 6), 72);
+
+  // Subtle realistic cast front nose sweep (+0.06 -> z = +1.06) & subtle rear bustle bow (-0.02 -> z = -1.18)
+  const sculptedPlan = planSamples.map(([px, pz]) => {
+    let x = px;
+    let z = pz;
+    if (pz > 0.78) {
+      const f = Math.max(0, 1 - (px / 0.54) * (px / 0.54));
+      z += 0.06 * f * f;
+    } else if (pz < -0.96) {
+      const r = Math.max(0, 1 - (px / 0.58) * (px / 0.58));
+      z -= 0.02 * r * r;
+    }
+    return [x, z];
+  });
+
+  // Vertical sculpting stops: [v, yFrac, sideScale, frontScale, rearScale, ringBlend]
+  // Straight-sloped cast walls (~16-18 deg) + almost-vertical rear bustle + crisp broad flat roof!
+  const t3485H = 0.72;
+  const vertStops = [
+    [0.0, 0.0, 0.78, 0.74, 0.64, 0.84], // Circular collar seated on 1,600mm ring (y = 0.00)
+    [0.09, 0.08, 0.9, 0.88, 0.84, 0.36], // Crisp lower cast undercut throat
+    [0.18, 0.17, 0.99, 0.985, 0.99, 0.0], // Lower cast overhang belt (Bovington #2334!)
+    [0.3, 0.29, 1.0, 1.0, 1.0, 0.0], // Peak lower cast belt width
+    [0.58, 0.58, 0.935, 0.982, 0.978, 0.0], // Straight sloped cast armor wall (~17 deg)
+    [0.86, 0.87, 0.865, 0.928, 0.948, 0.0], // Upper sloped cast armor wall right below roof
+    [0.94, 0.955, 0.838, 0.892, 0.93, 0.0], // Tight cast bevel into flat roof
+    [1.0, 1.0, 0.818, 0.865, 0.918, 0.0], // Broad flat welded roof perimeter (y = 0.72)
+  ];
+
+  const sampleVertStops = (v) => {
+    if (v <= 0) return vertStops[0];
+    if (v >= 1) return vertStops[vertStops.length - 1];
+    for (let i = 0; i < vertStops.length - 1; i++) {
+      const a = vertStops[i];
+      const b = vertStops[i + 1];
+      if (v >= a[0] && v <= b[0]) {
+        const t = (v - a[0]) / (b[0] - a[0]);
+        return a.map((av, idx) => av + (b[idx] - av) * t);
+      }
+    }
+    return vertStops[vertStops.length - 1];
+  };
+
+  // Evaluate exact 3D sculpted turret surface point at perimeter index `idx` (0..71) and height `v` (0..1)
+  const evalT3485TurretPoint = (idx, v) => {
+    const [px, pz] = sculptedPlan[((idx % 72) + 72) % 72];
+    const [, yFrac, sideScale, frontScale, rearScale, ringBlend] = sampleVertStops(v);
+
+    const zScale = pz >= 0 ? frontScale : rearScale;
+    let x = px * sideScale;
+    let z = pz * zScale;
+
+    // Smoothly blend the bottom throat into the circular 1,600mm turret ring (r = 0.74)
+    if (ringBlend > 0) {
+      const rLen = Math.hypot(px, pz) || 1;
+      const cx = (px / rLen) * 0.74;
+      const cz = (pz / rLen) * 0.74;
+      x = x * (1 - ringBlend) + cx * ringBlend;
+      z = z * (1 - ringBlend) + cz * ringBlend;
+    }
+
+    let y = yFrac * t3485H;
+
+    // Lift underside of overhanging rear bustle cleanly above the engine hatch (clears at 360 deg!)
+    if (v < 0.16 && pz < -0.55) {
+      const rearFactor = Math.min(1, (-pz - 0.55) / 0.58);
+      const liftFactor = (1 - v / 0.16) * rearFactor;
+      y += 0.1 * liftFactor;
+    }
+
+    // Subtle crisp front brow roll right over the top edge of the flush gun mantlet
+    if (v > 0.84 && pz > 0.72) {
+      const fwdFactor = Math.min(1, (pz - 0.72) / 0.34);
+      const topFactor = (v - 0.84) / 0.16;
+      y -= 0.032 * fwdFactor * fwdFactor * topFactor;
+    }
+
+    return { x, y, z };
+  };
+
+  // Build watertight smooth-shaded sculpted T-34-85 cast turret mesh (72 x 16)
+  const radialSegs = 72;
+  const vertSegs = 16;
+  const turretPos = [];
+  const turretIdx = [];
+  const pushV = (x, y, z) => {
+    const idx = turretPos.length / 3;
+    turretPos.push(x, y, z);
+    return idx;
+  };
+
+  const rings = [];
+  for (let j = 0; j <= vertSegs; j++) {
+    const v = j / vertSegs;
+    const rArr = [];
+    for (let i = 0; i < radialSegs; i++) {
+      const pt = evalT3485TurretPoint(i, v);
+      rArr.push(pushV(pt.x, pt.y, pt.z));
+    }
+    rings.push(rArr);
+  }
+  for (let j = 0; j < vertSegs; j++) {
+    const r0 = rings[j];
+    const r1 = rings[j + 1];
+    for (let i = 0; i < radialSegs; i++) {
+      const next = (i + 1) % radialSegs;
+      turretIdx.push(r0[i], r0[next], r1[i], r0[next], r1[next], r1[i]);
+    }
+  }
+
+  // Flat welded roof cap (separate verts for crisp flat top roof shading!)
+  const topPts = [];
+  let sx = 0,
+    sy = 0,
+    sz = 0;
+  for (let i = 0; i < radialSegs; i++) {
+    const pt = evalT3485TurretPoint(i, 1);
+    topPts.push(pt);
+    sx += pt.x;
+    sy += pt.y;
+    sz += pt.z;
+  }
+  const topCenter = pushV(sx / radialSegs, t3485H + 0.003, sz / radialSegs - 0.04);
+  const topRim = topPts.map((pt) => pushV(pt.x, pt.y, pt.z));
+  for (let i = 0; i < radialSegs; i++) {
+    const next = (i + 1) % radialSegs;
+    turretIdx.push(topCenter, topRim[i], topRim[next]);
+  }
+
+  // Watertight bottom cap
+  const botPts = [];
+  let bx = 0,
+    by = 0,
+    bz = 0;
+  for (let i = 0; i < radialSegs; i++) {
+    const pt = evalT3485TurretPoint(i, 0);
+    botPts.push(pt);
+    bx += pt.x;
+    by += pt.y;
+    bz += pt.z;
+  }
+  const botCenter = pushV(bx / radialSegs, by / radialSegs, bz / radialSegs);
+  const botRim = botPts.map((pt) => pushV(pt.x, pt.y, pt.z));
+  for (let i = 0; i < radialSegs; i++) {
+    const next = (i + 1) % radialSegs;
+    turretIdx.push(botCenter, botRim[next], botRim[i]);
+  }
+
+  const turretGeo = new THREE.BufferGeometry();
+  turretGeo.setAttribute('position', new THREE.Float32BufferAttribute(turretPos, 3));
+  turretGeo.setIndex(turretIdx);
+  turretGeo.computeVertexNormals();
+
+  const turretBody = new THREE.Mesh(turretGeo, oliveMain);
+  turretBody.position.y = 0.04;
+  turretBody.castShadow = true;
+  turretBody.receiveShadow = true;
+  e.turret.add(turretBody);
+
+  // Subtle recessed welded flat-roof hexagonal perimeter seam (matches o5m6.de & #300 roof detail!)
+  const roofWeldPts = [];
+  for (let i = 0; i < radialSegs; i++) {
+    const pt = topPts[i];
+    if (pt.z < 0.72) {
+      roofWeldPts.push(new THREE.Vector3(pt.x * 0.92, 0.04 + t3485H + 0.004, pt.z * 0.92));
+    }
+  }
+  if (roofWeldPts.length > 4) {
+    const weldCurve = new THREE.CatmullRomCurve3(roofWeldPts, false);
+    const weldMesh = new THREE.Mesh(new THREE.TubeGeometry(weldCurve, 48, 0.011, 5, false), oliveDark);
+    e.turret.add(weldMesh);
+  }
+
+  // -------------------------------------------------------------------------
+  // FLUSH INTEGRATED CAST ZiS-S-53 GUN MANTLET (verified vs Bovington #2334!)
+  // Same 4BO olive paint as turret cheeks, curving flush (+0.022 u) into the
+  // turret nose with crisp recessed vertical cheek seam grooves, bolted top
+  // rain-guard lip, & smooth compact cast trunnion boss — ZERO boxy snout!
+  // -------------------------------------------------------------------------
+  const mCols = 14;
+  const mRows = 12;
+  const mPos = [];
+  const mIdx = [];
+  const mHalfW = 0.295;
+  const evalMantletPt = (u, vNorm, proud = 0.022) => {
+    const x = (u * 2 - 1) * mHalfW;
+    const vT = 0.18 + vNorm * 0.7; // spans y = 0.16..0.68 across front face
+    const [, yFrac, , frontScale] = sampleVertStops(vT);
+    const y = 0.04 + yFrac * t3485H;
+    const xNorm = x / 0.54;
+    const baseZ = (1.0 + 0.06 * Math.pow(Math.max(0, 1 - xNorm * xNorm), 2)) * frontScale;
+    const cylBulge = Math.cos((vNorm - 0.45) * Math.PI * 0.92) * 0.024;
+    const edgeTuck = 1 - Math.pow(Math.abs(u * 2 - 1), 6) * 0.35;
+    const z = baseZ + (proud + cylBulge) * edgeTuck;
+    return { x, y, z };
+  };
+
+  for (let r = 0; r <= mRows; r++) {
+    const vn = r / mRows;
+    for (let c = 0; c <= mCols; c++) {
+      const u = c / mCols;
+      const pt = evalMantletPt(u, vn, 0.022);
+      mPos.push(pt.x, pt.y, pt.z);
+    }
+  }
+  const stride = mCols + 1;
+  for (let r = 0; r < mRows; r++) {
+    for (let c = 0; c < mCols; c++) {
+      const a = r * stride + c;
+      const b = a + 1;
+      const d = (r + 1) * stride + c;
+      const f = d + 1;
+      mIdx.push(a, b, f, a, f, d);
+    }
+  }
+  const mantletGeo = new THREE.BufferGeometry();
+  mantletGeo.setAttribute('position', new THREE.Float32BufferAttribute(mPos, 3));
+  mantletGeo.setIndex(mIdx);
+  mantletGeo.computeVertexNormals();
+  const flushMantlet = new THREE.Mesh(mantletGeo, oliveMain);
+  flushMantlet.castShadow = true;
+  e.turret.add(flushMantlet);
+
+  // Two crisp dark recessed vertical cheek seam grooves framing the flush mantlet (Bovington #2334!)
+  for (const side of [-1, 1]) {
+    const seamPts = [];
+    for (let k = 0; k <= 10; k++) {
+      const pt = evalMantletPt(side > 0 ? 1 : 0, k / 10, 0.015);
+      seamPts.push(new THREE.Vector3(pt.x + side * 0.007, pt.y, pt.z));
+    }
+    const seamCurve = new THREE.CatmullRomCurve3(seamPts);
+    const seamMesh = new THREE.Mesh(new THREE.TubeGeometry(seamCurve, 12, 0.017, 6, false), darkMat);
+    e.turret.add(seamMesh);
+  }
+
+  // Iconic bolted armored rectangular rain-guard strip flush along top edge of mantlet on roof brow!
+  const rainGuard = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.028, 0.16), oliveDark);
+  rainGuard.position.set(0, 0.74, 0.85);
+  rainGuard.rotation.x = 0.18;
+  rainGuard.castShadow = true;
+  e.turret.add(rainGuard);
+  for (const bx of [-0.23, -0.075, 0.075, 0.23]) {
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.016, 6), steelMat);
+    bolt.position.set(bx, 0.758, 0.85);
+    bolt.rotation.x = 0.18;
+    e.turret.add(bolt);
+  }
+
+  // Smoothly blended compact cast gun trunnion boss / cradle shroud (Bovington #2334 & Kubinka #35!)
+  const gunAxisY = 0.395;
+  const bossProfile = [
+    new THREE.Vector2(0.185, 0.0), // Smooth wide cast flare seated seamlessly in flush mantlet
+    new THREE.Vector2(0.165, 0.06),
+    new THREE.Vector2(0.142, 0.15),
+    new THREE.Vector2(0.122, 0.24),
+    new THREE.Vector2(0.104, 0.3), // Compact rounded front collar hugging 85mm barrel
+    new THREE.Vector2(0.078, 0.31),
+  ];
+  const gunBoss = new THREE.Mesh(new THREE.LatheGeometry(bossProfile, 18), oliveMain);
+  gunBoss.rotation.x = Math.PI / 2;
+  gunBoss.position.set(0, gunAxisY, 1.02); // Projects cleanly only +0.25 u past flush mantlet face!
+  gunBoss.castShadow = true;
+  e.turret.add(gunBoss);
+
+  // Coaxial DT machine gun port (-X right) & gunner's telescopic sight port (+X left) on flush mantlet
+  const coaxPort = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.06, 10), darkMat);
+  coaxPort.rotation.x = Math.PI / 2;
+  coaxPort.position.set(-0.19, gunAxisY + 0.02, 1.06);
+  e.turret.add(coaxPort);
+
+  const coaxTip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.11, 8), steelMat);
+  coaxTip.rotation.x = Math.PI / 2;
+  coaxTip.position.set(-0.19, gunAxisY + 0.02, 1.09);
+  e.turret.add(coaxTip);
+
+  const sightPort = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.05, 10), darkMat);
+  sightPort.rotation.x = Math.PI / 2;
+  sightPort.position.set(0.18, gunAxisY + 0.035, 1.06);
+  e.turret.add(sightPort);
+
+  // -------------------------------------------------------------------------
+  // ROOF FITTINGS (verified vs o5m6.de top-down, net-maquettes, & #300 turret detail)
+  // -------------------------------------------------------------------------
+  // Prominent cylindrical LEFT (+X) commander's cupola (Guards Husky peeking out!)
+  addSovietCupola(e.turret, 0.3, 0.755, -0.22, 0.27, 0.15, oliveMain, oliveDark, darkMat, 5);
+
+  // RIGHT (-X) circular loader's hatch (slightly further forward than cupola!)
+  addSovietRoundHatch(e.turret, -0.29, 0.755, -0.08, 0.22, oliveMain, oliveDark, darkMat, {
+    open: false,
+    cupolaH: 0.045,
+  });
+
+  // Signature 1944 T-34-85 twin side-by-side rear roof ventilator domes (o5m6.de & net-maquettes!)
+  for (const vx of [-0.23, 0.23]) {
+    const ventBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.155, 0.04, 16), oliveDark);
+    ventBase.position.set(vx, 0.765, -0.78);
+    e.turret.add(ventBase);
+
+    const ventDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.142, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      oliveMain
+    );
+    ventDome.scale.set(1, 0.5, 1);
+    ventDome.position.set(vx, 0.78, -0.78);
+    ventDome.castShadow = true;
+    e.turret.add(ventDome);
+  }
+
+  // Twin forward armored periscope hoods flanking roof brow (o5m6.de top-down!)
+  for (const [px, pz] of [
+    [0.28, 0.36],
+    [-0.28, 0.28],
+  ]) {
+    const peri = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.075, 0.12), oliveDark);
+    peri.position.set(px, 0.78, pz);
+    e.turret.add(peri);
+  }
+
+  // -------------------------------------------------------------------------
+  // SIDE WALL DETAILS — EXACT SURFACE SAMPLING ALONG ROUNDED-HEXAGONAL FACETS
+  // - Front-side cheek: flush Soviet Red Star + vision slit + pistol port plug
+  // - Rear-side bustle wall: SINGLE horizontal tubular handrail strictly on rear flank!
+  // -------------------------------------------------------------------------
+  const surfaceFrame = (zTarget, vTarget, sideSign) => {
+    let bestI = 0;
+    let bestErr = 1e9;
+    for (let i = 0; i < radialSegs; i++) {
+      const pt = evalT3485TurretPoint(i, vTarget);
+      if (Math.sign(pt.x) !== sideSign || Math.abs(pt.x) < 0.35) continue;
+      const err = Math.abs(pt.z - zTarget);
+      if (err < bestErr) {
+        bestErr = err;
+        bestI = i;
+      }
+    }
+    const pC = evalT3485TurretPoint(bestI, vTarget);
+    const pNext = evalT3485TurretPoint((bestI + 1) % radialSegs, vTarget);
+    const pPrev = evalT3485TurretPoint((bestI - 1 + radialSegs) % radialSegs, vTarget);
+    const pUp = evalT3485TurretPoint(bestI, Math.min(1, vTarget + 0.06));
+    const pDn = evalT3485TurretPoint(bestI, Math.max(0, vTarget - 0.06));
+
+    const tanH = new THREE.Vector3(pNext.x - pPrev.x, 0, pNext.z - pPrev.z).normalize();
+    const tanV = new THREE.Vector3(pUp.x - pDn.x, pUp.y - pDn.y, pUp.z - pDn.z).normalize();
+    const norm = new THREE.Vector3().crossVectors(tanV, tanH).normalize();
+    if (norm.x * sideSign < 0) norm.negate();
+    return {
+      pos: new THREE.Vector3(pC.x, pC.y + 0.04, pC.z),
+      norm,
+    };
+  };
+
+  for (const side of [-1, 1]) {
+    // Crisp flush Red Star centered on the broad sloped front-mid cheek
+    const starF = surfaceFrame(0.14, 0.56, side);
+    const starYaw = Math.atan2(starF.norm.x, starF.norm.z);
+    const starSlope = Math.asin(Math.max(-0.9, Math.min(0.9, starF.norm.y)));
+    addSlopedSovietRedStar(
+      e.turret,
+      starF.pos.x + starF.norm.x * 0.015,
+      starF.pos.y + starF.norm.y * 0.015,
+      starF.pos.z + starF.norm.z * 0.015,
+      0.38,
+      starYaw,
+      starSlope
+    );
+
+    // Armored vision slit & pistol port plug on cheek (Kubinka #35 & #300!)
+    const slitF = surfaceFrame(0.46, 0.62, side);
+    const slitYaw = Math.atan2(slitF.norm.x, slitF.norm.z);
+    const slitSlope = Math.asin(Math.max(-0.9, Math.min(0.9, slitF.norm.y)));
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.04), darkMat);
+    slit.position.copy(slitF.pos).addScaledVector(slitF.norm, 0.01);
+    slit.rotation.order = 'YXZ';
+    slit.rotation.set(-slitSlope, slitYaw, 0);
+    e.turret.add(slit);
+
+    const portF = surfaceFrame(0.4, 0.36, side);
+    const port = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.055, 8), oliveDark);
+    port.position.copy(portF.pos).addScaledVector(portF.norm, 0.014);
+    port.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), portF.norm);
+    e.turret.add(port);
+
+    // SINGLE horizontal tubular handrail strictly along the angled rear-side bustle wall (net-maquettes & #300!)
+    const railA = surfaceFrame(-0.38, 0.65, side);
+    const railB = surfaceFrame(-0.9, 0.65, side);
+    const pA = railA.pos.clone().addScaledVector(railA.norm, 0.072);
+    const pB = railB.pos.clone().addScaledVector(railB.norm, 0.072);
+    const railDir = new THREE.Vector3().subVectors(pB, pA);
+    const railLen = railDir.length();
+    const railMid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+
+    const railBar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, railLen + 0.04, 8), steelMat);
+    railBar.position.copy(railMid);
+    railBar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), railDir.clone().normalize());
+    e.turret.add(railBar);
+
+    for (const endF of [railA, railB]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.092, 6), steelMat);
+      post.position.copy(endF.pos).addScaledVector(endF.norm, 0.036);
+      post.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), endF.norm);
+      e.turret.add(post);
+    }
+  }
+
+  // Rear bustle handrail & lifting loops (visible in net-maquettes & 4-view blueprint!)
+  const rearBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.38, 8), steelMat);
+  rearBar.rotation.z = Math.PI / 2;
+  rearBar.position.set(0, 0.49, -1.17);
+  e.turret.add(rearBar);
+  for (const rx of [-0.17, 0.17]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.08, 6), steelMat);
+    post.rotation.x = Math.PI / 2;
+    post.position.set(rx, 0.49, -1.13);
+    e.turret.add(post);
+  }
+
+  // -------------------------------------------------------------------------
+  // LONG SLENDER 85mm ZiS-S-53 GUN BARREL (+1.50 u overhang past hull nose!)
+  // Deeply seated inside flush mantlet for clean recoil without exposing gaps
+  // -------------------------------------------------------------------------
+  e.barrelGroup = new THREE.Group();
+  e.barrelGroup.position.set(0, gunAxisY, 1.07); // World pivot z = 0.36 + 1.07 = 1.43
+  e.turret.add(e.barrelGroup);
+
+  // Rear recessed recoil shank (stays tucked inside cast gunBoss even at full recoil!)
+  const recoilShank = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.62, 16), oliveMain);
+  recoilShank.rotation.x = Math.PI / 2;
+  recoilShank.position.z = 0.16;
+  recoilShank.castShadow = true;
+  e.barrelGroup.add(recoilShank);
+
+  // Long slender tapered 85 mm barrel tube -> tip at z_local = 2.25 -> world z = 1.43 + 2.25 = +3.68 (+1.50 u past nose!)
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.068, 1.89, 16), steelMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.z = 1.305;
+  barrel.castShadow = true;
+  e.barrelGroup.add(barrel);
+
+  const muzzleLip = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.051, 0.062, 14), steelMat);
+  muzzleLip.rotation.x = Math.PI / 2;
+  muzzleLip.position.z = 2.22;
+  e.barrelGroup.add(muzzleLip);
+
+  const bore = new THREE.Mesh(new THREE.CircleGeometry(0.038, 12), boreMat);
+  bore.position.z = 2.254;
+  e.barrelGroup.add(bore);
+
+  e.muzzle.position.set(0, 0, 2.26);
+  e.barrelGroup.add(e.muzzle);
+
+  // Guards Husky commander (scale 0.82) peeking naturally out of the LEFT (+X) commander's cupola!
+  const husky = buildPlushSovietHusky();
+  husky.scale.setScalar(0.82);
+  husky.position.set(0.3, 1.02, -0.22);
+  e.turret.add(husky);
+  e.commanderHead = husky;
+}
+
+// ============================================================================
+// 3. KV-1 MODEL 1941 — WELDED SLAB-SIDED TURRET & 76.2mm ZiS-5
+//    True KV-2-anchored scale (SAME CHASSIS SIZE AS KV-2!):
+//    Hull 4.82 L x 3.52 W (deck 1.46), Turret 1.82 L x 1.50 W x 0.88 H -> roof 2.38, H ~2.58
+// ============================================================================
+export function buildKv1Model(e) {
+  const mats = makeSovietPalette(e);
+  const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat, rustMat, woodMat } = mats;
+
+  // Heavy KV suspension: 6 road wheels, 3 return rollers, rear drive sprocket!
+  // Outer fender width = 2 * (1.44 + 0.56 * 0.57) = 3.518 u (exact 3.52 u!)
+  addDetailedTrackRun(e, {
+    trackX: 1.44,
+    trackW: 0.56,
+    length: 4.66,
+    trackTopY: 1.0,
+    wheelCount: 6,
+    wheelR: 0.31,
+    returnRollers: 3,
+    rearDrive: true,
+    fenderColor: 0x3a472b,
+    wheelColor: 0x3f4c30,
+  });
+
+  // Authentic stepped KV-1 hull (L = 4.82: z = -2.41..+2.41, width = 2.32 -> ±1.16 flush to inner tracks!)
+  // Lower nose -> near-horizontal step shelf -> sharp near-vertical driver breastplate ->
+  // flat deck at y = 1.46 (matching KV-2's 1.48!) -> rounded KV rear upper deck transition!
+  const kvHullProfile = [
+    [-2.14, 0.36],
+    [2.0, 0.36],
+    [2.41, 0.86], // Nose prow
+    [1.58, 1.04], // Gently sloped horizontal front step shelf
+    [1.46, 1.46], // Sharp near-vertical driver breastplate beneath turret ring
+    [-1.62, 1.46], // Flat main deck & engine deck
+    [-2.04, 1.4], // Iconic rounded KV rear upper transition
+    [-2.3, 1.18],
+    [-2.41, 0.86],
+  ];
+  const mainHull = new THREE.Mesh(createSideExtrudeGeo(kvHullProfile, 2.32), oliveMain);
+  mainHull.castShadow = true;
+  mainHull.receiveShadow = true;
+  e.root.add(mainHull);
+
+  // Iconic KV-series triangular steel fender gusset brackets resting on top of fenders (y = 1.12)
+  const gussetGeo = createTriangularGussetGeo(0.46, 0.28, 0.05);
+  for (const side of [-1, 1]) {
+    for (const bz of [-1.8, -0.9, 0.0, 0.9, 1.76]) {
+      const gusset = new THREE.Mesh(gussetGeo, oliveDark);
+      gusset.position.set(side * 1.16, 1.12, bz);
+      if (side < 0) gusset.rotation.y = Math.PI;
+      e.root.add(gusset);
+    }
+  }
+
+  // Central armored driver visor hood on the near-vertical breastplate
+  const visorHood = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.24), oliveDark);
+  visorHood.position.set(0, 1.28, 1.56);
+  visorHood.castShadow = true;
+  e.root.add(visorHood);
+
+  const visorSlit = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.05), darkMat);
+  visorSlit.position.set(0, 1.28, 1.685);
+  e.root.add(visorSlit);
+
+  // Authentic KV-1 front hull orientation (+X = LEFT, -X = RIGHT, verified vs o5m6.de & Moscow museum!):
+  // Vehicle-RIGHT (-X) bow DT machine gun ball mount + armored shroud
+  const bowMount = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.14, 14), oliveDark);
+  bowMount.rotation.x = Math.PI / 2;
+  bowMount.position.set(-0.62, 1.26, 1.54);
+  e.root.add(bowMount);
+
+  const bowBall = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), steelMat);
+  bowBall.position.set(-0.62, 1.26, 1.59);
+  e.root.add(bowBall);
+
+  const bowMg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.36, 8), steelMat);
+  bowMg.rotation.x = Math.PI / 2;
+  bowMg.position.set(-0.62, 1.26, 1.77);
+  e.root.add(bowMg);
+
+  // Vehicle-LEFT (+X) Soviet headlamp on front glacis shelf + Vehicle-RIGHT (-X) hull radio antenna pot
+  addSovietHeadlamp(e.root, 0.72, 1.22, 1.72, oliveDark, steelMat);
+
+  const antPot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.16, 12), oliveDark);
+  antPot.position.set(-0.88, 1.52, 1.32);
+  e.root.add(antPot);
+  const antWhip = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.016, 1.9, 6), steelMat);
+  antWhip.position.set(-0.88, 2.52, 1.32);
+  e.root.add(antWhip);
+
+  // Bolted spare track links across the front step shelf + heavy front & rear tow hooks
+  const stepSlopeRotX = Math.atan2(0.18, 0.83);
+  addSpareTrackRow(e.root, 0, 0.99, 1.98, 5, stepSlopeRotX, 0, 1.12);
+  addTowHooks(e.root, 0.88, 0.84, 2.46, steelMat);
+  addTowHooks(e.root, 0.88, 0.86, -2.44, steelMat);
+
+  // =========================================================================
+  // AUTHENTIC KV-1 MODEL 1941 REAR ENGINE & TRANSMISSION DECK
+  // Verified vs KV-1 M1941 Welded Turret 4-View Blueprint (the-blueprints.com),
+  // Taigen KV-1E & Trumpeter 1/35 overhead photos:
+  //   1) Forward engine bay (z = -0.82..-1.44): central raised bolted 4BO-olive
+  //      rectangular engine access hatch flanked by twin narrow rectangular
+  //      radiator intake louver grilles + twin DECK-MOUNTED exhaust manifolds!
+  //   2) Transverse bolted bulkhead seam + narrow slotted air-exhaust bar (z = -1.46)
+  //   3) Solid 4BO-olive rear transmission deck (z = -1.50..-2.04):
+  //      EXACTLY TWO LARGE ROUND BOLTED HATCHES SIDE-BY-SIDE (left & right!)
+  //   4) Clean smooth curved solid 4BO-olive KV-1 rear roll-down overhang!
+  // =========================================================================
+  // 1) Central raised rectangular bolted 4BO-olive engine access hatch
+  const engHatchFrame = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.055, 0.6), oliveDark);
+  engHatchFrame.position.set(0, 1.48, -1.12);
+  engHatchFrame.castShadow = true;
+  e.root.add(engHatchFrame);
+
+  const engHatchLid = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.048, 0.5), oliveLight);
+  engHatchLid.position.set(0, 1.5, -1.12);
+  engHatchLid.castShadow = true;
+  e.root.add(engHatchLid);
+
+  for (const bx of [-0.26, 0, 0.26]) {
+    for (const bz of [-0.91, -1.33]) {
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 6), oliveDark);
+      bolt.position.set(bx, 1.53, bz);
+      e.root.add(bolt);
+    }
+  }
+
+  // Flanking left & right narrow rectangular radiator air-intake louver grilles (x = ±0.68, z = -1.12)
+  for (const side of [-1, 1]) {
+    const grFrame = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.052, 0.62), oliveDark);
+    grFrame.position.set(side * 0.68, 1.48, -1.12);
+    e.root.add(grFrame);
+
+    const grWell = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.042, 0.54), darkMat);
+    grWell.position.set(side * 0.68, 1.494, -1.12);
+    e.root.add(grWell);
+
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.048, 0.54), oliveMain);
+    spine.position.set(side * 0.68, 1.498, -1.12);
+    e.root.add(spine);
+    for (let s = 0; s < 6; s++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.022, 0.026), oliveDark);
+      slat.position.set(side * 0.68, 1.515, -0.9 - s * 0.086);
+      e.root.add(slat);
+    }
+  }
+
+  // Twin KV-1 deck-mounted exhaust pipes terminating cleanly ON TOP of the engine deck
+  for (const side of [-1, 1]) {
+    const exMount = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.2), oliveDark);
+    exMount.position.set(side * 0.99, 1.51, -0.9);
+    exMount.castShadow = true;
+    e.root.add(exMount);
+
+    const exPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.48, 10), rustMat);
+    exPipe.rotation.x = Math.PI / 2;
+    exPipe.position.set(side * 0.99, 1.525, -1.18);
+    exPipe.castShadow = true;
+    e.root.add(exPipe);
+
+    const exCap = new THREE.Mesh(new THREE.CircleGeometry(0.046, 8), darkMat);
+    exCap.rotation.y = Math.PI;
+    exCap.position.set(side * 0.99, 1.525, -1.422);
+    e.root.add(exCap);
+  }
+
+  // 2) Transverse bolted bulkhead seam strip + narrow slotted cooling air-exhaust bar (z = -1.46)
+  const bulkheadStrip = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.036, 0.075), oliveDark);
+  bulkheadStrip.position.set(0, 1.472, -1.46);
+  e.root.add(bulkheadStrip);
+
+  const airOutlet = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.032, 0.045), darkMat);
+  airOutlet.position.set(0, 1.482, -1.46);
+  e.root.add(airOutlet);
+
+  // 3) AUTHENTIC KV-1 REAR TRANSMISSION DECK:
+  //    EXACTLY TWO LARGE ROUND BOLTED HATCHES SIDE-BY-SIDE (left +0.47 & right -0.47, z = -1.78)!
+  for (const side of [-1, 1]) {
+    const hx = side * 0.47;
+    const hz = -1.78;
+    const hatchBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, 0.055, 22), oliveDark);
+    hatchBase.position.set(hx, 1.476, hz);
+    hatchBase.castShadow = true;
+    e.root.add(hatchBase);
+
+    const hatchLid = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.285, 0.04, 22), oliveLight);
+    hatchLid.position.set(hx, 1.5, hz);
+    hatchLid.castShadow = true;
+    e.root.add(hatchLid);
+
+    for (let b = 0; b < 8; b++) {
+      const a = (b / 8) * Math.PI * 2;
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.024, 6), steelMat);
+      bolt.position.set(hx + Math.cos(a) * 0.295, 1.512, hz + Math.sin(a) * 0.295);
+      e.root.add(bolt);
+    }
+
+    const grab = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.026, 0.028), steelMat);
+    grab.position.set(hx, 1.528, hz);
+    e.root.add(grab);
+  }
+
+  // Twin compact bolted rear lifting eyes right ahead of the smooth curved KV-1 rear roll-down overhang
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.018, 6, 10), steelMat);
+    eye.position.set(side * 0.92, 1.46, -2.0);
+    e.root.add(eye);
+  }
+
+  // Authentic KV-scale fender stowage toolboxes & pioneer shovel (neatly sized so triangular gussets stay visible!)
+  const frontBoxR = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.25, 0.94), oliveDark);
+  frontBoxR.position.set(1.44, 1.245, 0.5);
+  frontBoxR.castShadow = true;
+  e.root.add(frontBoxR);
+
+  const shovelHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.94, 6), woodMat);
+  shovelHandle.rotation.x = Math.PI / 2;
+  shovelHandle.position.set(1.44, 1.395, 0.5);
+  e.root.add(shovelHandle);
+
+  const shovelBlade = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.03, 0.22), steelMat);
+  shovelBlade.position.set(1.44, 1.395, 1.0);
+  e.root.add(shovelBlade);
+
+  const rearBoxR = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.25, 0.88), oliveDark);
+  rearBoxR.position.set(1.44, 1.245, -0.84);
+  rearBoxR.castShadow = true;
+  e.root.add(rearBoxR);
+
+  const rearBoxL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.25, 0.98), oliveDark);
+  rearBoxL.position.set(-1.44, 1.245, -0.78);
+  rearBoxL.castShadow = true;
+  e.root.add(rearBoxL);
+
+  // =========================================================================
+  // KV-1 MODEL 1941 SHARP-CORNERED HEXAGONAL WELDED TURRET & STEPPED REAR BUSTLE
+  // Verified vs Parola Tank Museum dead-on side close-up (PanzerPlace), KV-1 M1941
+  // Welded Turret 4-View Blueprint, & Finnish "Klimi" side profile:
+  //   - Low subtle turret ring lip (y = 0.00 -> 0.045) — NOT a tall protruding pedestal!
+  //   - Front ~55% of the welded turret goes ALL THE WAY DOWN flush on the hull deck
+  //     (y_local = 0.04 -> 0.82, full 0.78 u height!).
+  //   - Right behind the mid-side bend, the bottom edge steps diagonally UP (~55 deg)
+  //     from y_local = 0.04 to y_local = 0.25, making the rear bustle literally SHORTER
+  //     (0.57 u tall vs 0.78 u front!) with a crisp open gap underneath ONLY the rear bustle!
+  //   - Pure 6-sided flat-plated welded hexagon from top view (2 sharp front + 2 sharp rear corners).
+  // =========================================================================
+  e.turret.position.set(0, 1.46, 0.56);
+  e.root.add(e.turret);
+
+  // Armored cylindrical turret-ring drum (r = 0.755 -> 0.795, y = 0.00 -> 0.26):
+  // Sized right up to the inner wall envelope (0.761 -> 0.805) so it stays hidden
+  // inside the full-height front half with zero poke-through, while transitioning
+  // almost smoothly flush into the sloped turret sides behind the diagonal step
+  // (matches Parola KV-1E side close-up!), leaving the rear bustle tip cleanly overhanging!
+  const ringLip = new THREE.Mesh(new THREE.CylinderGeometry(0.795, 0.825, 0.05, 32), oliveDark);
+  ringLip.position.y = 0.025;
+  e.turret.add(ringLip);
+
+  const ringDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.755, 0.795, 0.23, 32), oliveMain);
+  ringDrum.position.y = 0.145;
+  ringDrum.castShadow = true;
+  ringDrum.receiveShadow = true;
+  e.turret.add(ringDrum);
+
+  // Exact coplanar 6-sided welded hexagonal turret with stepped shorter rear bustle!
+  const kvYLow = 0.04; // Forward half sits flush on hull roof (y_world = 1.50)
+  const kvYBustle = 0.25; // Rear bustle bottom sits stepped UP (+0.21 u shorter -> crisp gap!)
+  const kvRoofY = 0.82; // Flat horizontal welded roof (y_world = 1.46 + 0.82 = 2.28)
+  const kvFullH = kvRoofY - kvYLow; // 0.78 u full height at front half
+
+  // Pure 6-vertex sharp hexagonal blueprint cross-sections at y = kvYLow (0.04) and y = kvRoofY (0.82)
+  const kvHexBot = [
+    [-0.64, -1.3], // 0: Rear-Right sharp corner
+    [0.64, -1.3], // 1: Rear-Left sharp corner
+    [0.86, -0.14], // 2: Mid-Left widest hexagonal bend (step start!)
+    [0.62, 0.86], // 3: Front-Left sharp corner
+    [-0.62, 0.86], // 4: Front-Right sharp corner
+    [-0.86, -0.14], // 5: Mid-Right widest hexagonal bend (step start!)
+  ];
+  const kvHexTop = [
+    [-0.49, -1.14], // 0: Rear-Right roof corner
+    [0.49, -1.14], // 1: Rear-Left roof corner
+    [0.69, -0.12], // 2: Mid-Left roof bend
+    [0.5, 0.72], // 3: Front-Left roof corner
+    [-0.5, 0.72], // 4: Front-Right roof corner
+    [-0.69, -0.12], // 5: Mid-Right roof bend
+  ];
+
+  // Interpolate exact point on any sloped turret plate at height `y` so stepped edges stay 100% coplanar!
+  const evalWallPt = (b0, b1, t0, t1, u, y) => {
+    const v = (y - kvYLow) / kvFullH;
+    const bx = b0[0] + (b1[0] - b0[0]) * u;
+    const bz = b0[1] + (b1[1] - b0[1]) * u;
+    const tx = t0[0] + (t1[0] - t0[0]) * u;
+    const tz = t0[1] + (t1[1] - t0[1]) * u;
+    return [bx + (tx - bx) * v, y, bz + (tz - bz) * v];
+  };
+
+  // Build watertight flat-shaded welded turret BufferGeometry with exact Parola stepped rear bustle!
+  const kvPos = [];
+  const pushTri = (a, b, c) => {
+    kvPos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+  const pushQuad = (a, b, c, d) => {
+    pushTri(a, b, c);
+    pushTri(a, c, d);
+  };
+
+  // Helper: orient quad outward relative to turret interior center (0, 0.45, -0.15)
+  const addOutwardQuad = (p0, p1, p2, p3) => {
+    const e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+    const e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+    const nx = e1[1] * e2[2] - e1[2] * e2[1];
+    const ny = e1[2] * e2[0] - e1[0] * e2[2];
+    const nz = e1[0] * e2[1] - e1[1] * e2[0];
+    const cx = (p0[0] + p1[0] + p2[0] + p3[0]) * 0.25;
+    const cy = (p0[1] + p1[1] + p2[1] + p3[1]) * 0.25 - 0.45;
+    const cz = (p0[2] + p1[2] + p2[2] + p3[2]) * 0.25 + 0.15;
+    if (nx * cx + ny * cy + nz * cz >= 0) {
+      pushQuad(p0, p1, p2, p3);
+    } else {
+      pushQuad(p0, p3, p2, p1);
+    }
+  };
+
+  // Full-height forward & front-cheek flat welded plates (y = 0.04 -> 0.82):
+  // Front-Left (2->3), Front (3->4), Front-Right (4->5)
+  for (const [i0, i1] of [
+    [2, 3],
+    [3, 4],
+    [4, 5],
+  ]) {
+    const p0 = evalWallPt(kvHexBot[i0], kvHexBot[i1], kvHexTop[i0], kvHexTop[i1], 0, kvYLow);
+    const p1 = evalWallPt(kvHexBot[i0], kvHexBot[i1], kvHexTop[i0], kvHexTop[i1], 1, kvYLow);
+    const p2 = evalWallPt(kvHexBot[i0], kvHexBot[i1], kvHexTop[i0], kvHexTop[i1], 1, kvRoofY);
+    const p3 = evalWallPt(kvHexBot[i0], kvHexBot[i1], kvHexTop[i0], kvHexTop[i1], 0, kvRoofY);
+    addOutwardQuad(p0, p1, p2, p3);
+  }
+
+  // Shorter lifted rear bustle flat plate (0->1, y = 0.25 -> 0.82!)
+  const rB0 = evalWallPt(kvHexBot[0], kvHexBot[1], kvHexTop[0], kvHexTop[1], 0, kvYBustle);
+  const rB1 = evalWallPt(kvHexBot[0], kvHexBot[1], kvHexTop[0], kvHexTop[1], 1, kvYBustle);
+  const rT1 = evalWallPt(kvHexBot[0], kvHexBot[1], kvHexTop[0], kvHexTop[1], 1, kvRoofY);
+  const rT0 = evalWallPt(kvHexBot[0], kvHexBot[1], kvHexTop[0], kvHexTop[1], 0, kvRoofY);
+  addOutwardQuad(rB0, rB1, rT1, rT0);
+
+  // Rear-Left (1->2) & Rear-Right (5->0) flat welded side plates with exact Parola ~55-deg upward step!
+  // Step rises from Mid-bend (z = -0.14, y = 0.04) back to uStep (z ≈ -0.35, y = 0.25), then flat to rear!
+  const stepFrac = 0.18; // ~0.21 u horizontal run for +0.21 u vertical rise (~45-50 deg crisp welded step!)
+  // Left rear-side wall (edge 1=rear -> 2=mid): step top at u = 1 - stepFrac = 0.82
+  const lRearBot = evalWallPt(kvHexBot[1], kvHexBot[2], kvHexTop[1], kvHexTop[2], 0, kvYBustle);
+  const lStepTop = evalWallPt(kvHexBot[1], kvHexBot[2], kvHexTop[1], kvHexTop[2], 1 - stepFrac, kvYBustle);
+  const lMidBot = evalWallPt(kvHexBot[1], kvHexBot[2], kvHexTop[1], kvHexTop[2], 1, kvYLow);
+  const lMidTop = evalWallPt(kvHexBot[1], kvHexBot[2], kvHexTop[1], kvHexTop[2], 1, kvRoofY);
+  const lStepRoof = evalWallPt(kvHexBot[1], kvHexBot[2], kvHexTop[1], kvHexTop[2], 1 - stepFrac, kvRoofY);
+  const lRearTop = evalWallPt(kvHexBot[1], kvHexBot[2], kvHexTop[1], kvHexTop[2], 0, kvRoofY);
+  addOutwardQuad(lRearBot, lStepTop, lStepRoof, lRearTop);
+  addOutwardQuad(lStepTop, lMidBot, lMidTop, lStepRoof);
+
+  // Right rear-side wall (edge 5=mid -> 0=rear): step top at u = stepFrac = 0.18
+  const rMidBot = evalWallPt(kvHexBot[5], kvHexBot[0], kvHexTop[5], kvHexTop[0], 0, kvYLow);
+  const rStepTop = evalWallPt(kvHexBot[5], kvHexBot[0], kvHexTop[5], kvHexTop[0], stepFrac, kvYBustle);
+  const rRearBot2 = evalWallPt(kvHexBot[5], kvHexBot[0], kvHexTop[5], kvHexTop[0], 1, kvYBustle);
+  const rRearTop2 = evalWallPt(kvHexBot[5], kvHexBot[0], kvHexTop[5], kvHexTop[0], 1, kvRoofY);
+  const rStepRoof = evalWallPt(kvHexBot[5], kvHexBot[0], kvHexTop[5], kvHexTop[0], stepFrac, kvRoofY);
+  const rMidTop = evalWallPt(kvHexBot[5], kvHexBot[0], kvHexTop[5], kvHexTop[0], 0, kvRoofY);
+  addOutwardQuad(rMidBot, rStepTop, rStepRoof, rMidTop);
+  addOutwardQuad(rStepTop, rRearBot2, rRearTop2, rStepRoof);
+
+  // Crisp flat hexagonal roof plate (y = kvRoofY = 0.82, facing +Y)
+  const roofCenter = [0, kvRoofY, -0.18];
+  for (let i = 0; i < 6; i++) {
+    const a = [kvHexTop[i][0], kvRoofY, kvHexTop[i][1]];
+    const b = [kvHexTop[(i + 1) % 6][0], kvRoofY, kvHexTop[(i + 1) % 6][1]];
+    pushTri(roofCenter, b, a);
+  }
+
+  // Watertight underside plates:
+  // 1) Horizontal lifted rear bustle underside floor (y = kvYBustle = 0.25, facing -Y!)
+  addOutwardQuad(rB0, rB1, lStepTop, rStepTop);
+  // 2) Angled welded bulkhead step connecting forward turret base (y = 0.04) up to bustle floor (y = 0.25)!
+  addOutwardQuad(rStepTop, lStepTop, lMidBot, rMidBot);
+  // 3) Forward turret floor cap (y = 0.04, closing front half cleanly!)
+  const fLBot = [kvHexBot[3][0], kvYLow, kvHexBot[3][1]];
+  const fRBot = [kvHexBot[4][0], kvYLow, kvHexBot[4][1]];
+  addOutwardQuad(rMidBot, lMidBot, fLBot, fRBot);
+
+  const kv1TurretGeo = new THREE.BufferGeometry();
+  kv1TurretGeo.setAttribute('position', new THREE.Float32BufferAttribute(kvPos, 3));
+  kv1TurretGeo.computeVertexNormals();
+
+  const turretBody = new THREE.Mesh(kv1TurretGeo, oliveMain);
+  turretBody.castShadow = true;
+  turretBody.receiveShadow = true;
+  e.turret.add(turretBody);
+
+  // Subtle welded roof perimeter plate outline matching the hexagonal welded roof!
+  const kvRoofRimPts = kvHexTop.map(([x, z]) => new THREE.Vector3(x * 0.92, kvRoofY + 0.006, z * 0.92));
+  for (let i = 0; i < kvRoofRimPts.length; i++) {
+    const a = kvRoofRimPts[i];
+    const b = kvRoofRimPts[(i + 1) % kvRoofRimPts.length];
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, dir.length(), 5), oliveDark);
+    seg.position.addVectors(a, b).multiplyScalar(0.5);
+    seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    e.turret.add(seg);
+  }
+
+  // Exact facet surface point & outward normal helper for the 6 flat welded hexagonal armor plates
+  const kvFacetFrame = (b0, b1, t0, t1, u, v, sideSign) => {
+    const bx = b0[0] + (b1[0] - b0[0]) * u;
+    const bz = b0[1] + (b1[1] - b0[1]) * u;
+    const tx = t0[0] + (t1[0] - t0[0]) * u;
+    const tz = t0[1] + (t1[1] - t0[1]) * u;
+    const px = bx + (tx - bx) * v;
+    const py = kvYLow + kvFullH * v;
+    const pz = bz + (tz - bz) * v;
+    const edgeH = new THREE.Vector3(b1[0] - b0[0], 0, b1[1] - b0[1]).normalize();
+    const edgeV = new THREE.Vector3(tx - bx, kvFullH, tz - bz).normalize();
+    const norm = new THREE.Vector3().crossVectors(edgeV, edgeH).normalize();
+    if (Math.sign(norm.x) !== sideSign) norm.negate();
+    return { pos: new THREE.Vector3(px, py, pz), norm };
+  };
+
+  for (const side of [-1, 1]) {
+    // Front-side flat welded facet (2->3 left, 4->5 right): flush upright Red Star + front lifting hook
+    const fb0 = side > 0 ? kvHexBot[2] : kvHexBot[4];
+    const fb1 = side > 0 ? kvHexBot[3] : kvHexBot[5];
+    const ft0 = side > 0 ? kvHexTop[2] : kvHexTop[4];
+    const ft1 = side > 0 ? kvHexTop[3] : kvHexTop[5];
+
+    const starF = kvFacetFrame(fb0, fb1, ft0, ft1, side > 0 ? 0.48 : 0.52, 0.54, side);
+    const starYaw = Math.atan2(starF.norm.x, starF.norm.z);
+    const starSlope = Math.asin(Math.max(-0.9, Math.min(0.9, starF.norm.y)));
+    addSlopedSovietRedStar(
+      e.turret,
+      starF.pos.x + starF.norm.x * 0.015,
+      starF.pos.y + starF.norm.y * 0.015,
+      starF.pos.z + starF.norm.z * 0.015,
+      0.4,
+      starYaw,
+      starSlope
+    );
+
+    const fHookF = kvFacetFrame(fb0, fb1, ft0, ft1, side > 0 ? 0.68 : 0.32, 0.88, side);
+    const fHook = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.016, 6, 10), steelMat);
+    fHook.position.copy(fHookF.pos).addScaledVector(fHookF.norm, 0.024);
+    fHook.rotation.y = Math.PI / 2;
+    e.turret.add(fHook);
+
+    // Rear-side flat welded bustle facet (1->2 left, 5->0 right): armored vision slit + pistol port + rear lifting hook
+    // (Positioned cleanly inside the shorter lifted bustle band v = 0.50..0.88!)
+    const rb0 = side > 0 ? kvHexBot[1] : kvHexBot[5];
+    const rb1 = side > 0 ? kvHexBot[2] : kvHexBot[0];
+    const rt0 = side > 0 ? kvHexTop[1] : kvHexTop[5];
+    const rt1 = side > 0 ? kvHexTop[2] : kvHexTop[0];
+
+    const slitF = kvFacetFrame(rb0, rb1, rt0, rt1, side > 0 ? 0.58 : 0.42, 0.72, side);
+    const slitYaw = Math.atan2(slitF.norm.x, slitF.norm.z);
+    const slitSlope = Math.asin(Math.max(-0.9, Math.min(0.9, slitF.norm.y)));
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.034, 0.045), darkMat);
+    slit.position.copy(slitF.pos).addScaledVector(slitF.norm, 0.012);
+    slit.rotation.order = 'YXZ';
+    slit.rotation.set(-slitSlope, slitYaw, 0);
+    e.turret.add(slit);
+
+    const portF = kvFacetFrame(rb0, rb1, rt0, rt1, side > 0 ? 0.48 : 0.52, 0.5, side);
+    const port = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.06, 8), oliveDark);
+    port.position.copy(portF.pos).addScaledVector(portF.norm, 0.015);
+    port.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), portF.norm);
+    e.turret.add(port);
+
+    const rHookF = kvFacetFrame(rb0, rb1, rt0, rt1, side > 0 ? 0.22 : 0.78, 0.88, side);
+    const rHook = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.016, 6, 10), steelMat);
+    rHook.position.copy(rHookF.pos).addScaledVector(rHookF.norm, 0.024);
+    rHook.rotation.y = Math.PI / 2;
+    e.turret.add(rHook);
+  }
+
+  // Rear ball-mounted DT machine gun centered cleanly on the SHORTER LIFTED flat sloped rear bustle plate!
+  const rearMgY = (kvYBustle + kvRoofY) * 0.5; // 0.535
+  const rearMgV = (rearMgY - kvYLow) / kvFullH;
+  const rearMgZ = -1.3 + (-1.14 - -1.3) * rearMgV; // exact sloped rear wall Z at rearMgY
+  addRearBallMg(e.turret, 0, rearMgY, rearMgZ, steelMat, darkMat);
+
+  // Roof fittings (verified vs KV-1 M1941 Welded Turret 4-view blueprint!):
+  // 1) Large central-rear round commander's hatch (open for Cinnamon Bear in Ushanka!)
+  addSovietRoundHatch(e.turret, 0, kvRoofY + 0.005, -0.34, 0.31, oliveMain, oliveDark, darkMat, {
+    open: true,
+    lidDir: 'back',
+    cupolaH: 0.065,
+  });
+
+  // 2) Rear armored mushroom ventilator dome behind commander's hatch
+  const ventBase = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.135, 0.04, 14), oliveDark);
+  ventBase.position.set(0, kvRoofY + 0.015, -0.88);
+  e.turret.add(ventBase);
+  const ventCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.12, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    oliveMain
+  );
+  ventCap.scale.set(1, 0.52, 1);
+  ventCap.position.set(0, kvRoofY + 0.03, -0.88);
+  e.turret.add(ventCap);
+
+  // 3) Armored roof periscope hoods (twin front + commander's left periscope, 4-view blueprint!)
+  for (const [px, pz] of [
+    [-0.32, 0.34],
+    [0.32, 0.34],
+    [0.42, -0.24],
+  ]) {
+    const peri = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.14), oliveDark);
+    peri.position.set(px, kvRoofY + 0.045, pz);
+    e.turret.add(peri);
+  }
+
+  // =========================================================================
+  // ICONIC CURVED VERTICAL-CYLINDRICAL CAST ZiS-5 GUN MANTLET
+  // Hugging the full-height flat sloped welded front turret plate (y = 0.04 -> 0.82)
+  // =========================================================================
+  const gunAxisY = 0.45;
+  const kmCols = 16;
+  const kmRows = 12;
+  const kmPos = [];
+  const kmIdx = [];
+  const kmHalfW = 0.43;
+  const evalKvMantletPt = (u, vNorm) => {
+    const x = (u * 2 - 1) * kmHalfW;
+    const vT = 0.14 + vNorm * 0.78;
+    const y = kvYLow + kvFullH * vT;
+    const baseZ = 0.86 + (0.72 - 0.86) * vT; // exact sloped front welded plate Z
+    const vertArc = Math.sin(vNorm * Math.PI);
+    const sideSoft = 1 - Math.pow(Math.abs(u * 2 - 1), 4) * 0.5;
+    const z = baseZ - 0.025 + 0.24 * vertArc * sideSoft;
+    return { x, y, z };
+  };
+  for (let r = 0; r <= kmRows; r++) {
+    const vn = r / kmRows;
+    for (let c = 0; c <= kmCols; c++) {
+      const pt = evalKvMantletPt(c / kmCols, vn);
+      kmPos.push(pt.x, pt.y, pt.z);
+    }
+  }
+  const kmStride = kmCols + 1;
+  for (let r = 0; r < kmRows; r++) {
+    for (let c = 0; c < kmCols; c++) {
+      const a = r * kmStride + c;
+      const b = a + 1;
+      const d = (r + 1) * kmStride + c;
+      const f = d + 1;
+      kmIdx.push(a, b, f, a, f, d);
+    }
+  }
+  const kvMantletGeo = new THREE.BufferGeometry();
+  kvMantletGeo.setAttribute('position', new THREE.Float32BufferAttribute(kmPos, 3));
+  kvMantletGeo.setIndex(kmIdx);
+  kvMantletGeo.computeVertexNormals();
+
+  const kvMantletShield = new THREE.Mesh(kvMantletGeo, oliveMain);
+  kvMantletShield.castShadow = true;
+  e.turret.add(kvMantletShield);
+
+  // Dark recessed backing tying the curved cast mantlet solidly into the welded front plate
+  const mantletBack = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.8, 18), oliveDark);
+  mantletBack.rotation.z = Math.PI / 2;
+  mantletBack.position.set(0, gunAxisY, 0.78);
+  e.turret.add(mantletBack);
+
+  // Vertical mounting bolt columns on left & right curved mantlet flanks
+  for (const side of [-1, 1]) {
+    for (const vn of [0.22, 0.5, 0.78]) {
+      const pt = evalKvMantletPt(side > 0 ? 0.86 : 0.14, vn);
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.04, 6), steelMat);
+      bolt.rotation.x = Math.PI / 2;
+      bolt.position.set(pt.x, pt.y, pt.z + 0.01);
+      e.turret.add(bolt);
+    }
+  }
+
+  // Bolted top armored rain-guard splash strip right above the curved mantlet brow
+  const kvSplash = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.032, 0.13), oliveDark);
+  kvSplash.position.set(0, kvRoofY - 0.01, 0.75);
+  kvSplash.rotation.x = 0.18;
+  e.turret.add(kvSplash);
+
+  // Smoothly blended rounded cast ZiS-5 gun cradle boss + compact lower recuperator chin
+  const kvBossProfile = [
+    new THREE.Vector2(0.2, 0.0),
+    new THREE.Vector2(0.175, 0.07),
+    new THREE.Vector2(0.148, 0.16),
+    new THREE.Vector2(0.125, 0.25),
+    new THREE.Vector2(0.108, 0.31),
+    new THREE.Vector2(0.082, 0.32),
+  ];
+  const kvGunBoss = new THREE.Mesh(new THREE.LatheGeometry(kvBossProfile, 18), oliveMain);
+  kvGunBoss.rotation.x = Math.PI / 2;
+  kvGunBoss.position.set(0, gunAxisY, 0.96);
+  kvGunBoss.castShadow = true;
+  e.turret.add(kvGunBoss);
+
+  const recupHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.09, 0.32, 12), oliveDark);
+  recupHousing.rotation.x = Math.PI / 2;
+  recupHousing.position.set(0, gunAxisY - 0.105, 1.05);
+  recupHousing.castShadow = true;
+  e.turret.add(recupHousing);
+
+  // Coaxial DT MG (-X right) & gunner's telescopic sight port (+X left) on curved mantlet
+  const coax = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.22, 8), steelMat);
+  coax.rotation.x = Math.PI / 2;
+  coax.position.set(-0.24, gunAxisY, 1.04);
+  e.turret.add(coax);
+
+  const sight = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.027, 0.06, 10), darkMat);
+  sight.rotation.x = Math.PI / 2;
+  sight.position.set(0.23, gunAxisY + 0.03, 1.0);
+  e.turret.add(sight);
+
+  // Recoiling 76.2mm ZiS-5 L/41.5 Gun Barrel (+0.51 u overhang past hull prow z = +2.41 -> world z = +2.92!)
+  e.barrelGroup = new THREE.Group();
+  e.barrelGroup.position.set(0, gunAxisY, 1.08); // World pivot z = 0.56 + 1.08 = 1.64
+  e.turret.add(e.barrelGroup);
+
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.098, 0.66, 14), oliveMain);
+  sleeve.rotation.x = Math.PI / 2;
+  sleeve.position.z = 0.08;
+  sleeve.castShadow = true;
+  e.barrelGroup.add(sleeve);
+
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.068, 1.06, 16), steelMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.z = 0.75; // Tip at z_local = 1.28 -> world z = 1.64 + 1.28 = +2.92 (+0.51 u past prow!)
+  barrel.castShadow = true;
+  e.barrelGroup.add(barrel);
+
+  // Dark recessed hollow 76.2mm ZiS-5 bore
+  const bore = new THREE.Mesh(new THREE.CircleGeometry(0.04, 12), boreMat);
+  bore.position.z = 1.284;
+  e.barrelGroup.add(bore);
+
+  e.muzzle.position.set(0, 0, 1.29);
+  e.barrelGroup.add(e.muzzle);
+
+  // Cinnamon Bear commander in Fur Ushanka (scale 0.88) peeking naturally out of the KV-1 hatch!
+  const bear = buildPlushSovietBear();
+  bear.scale.setScalar(0.88);
+  bear.position.set(0, kvRoofY + 0.3, -0.34);
+  e.turret.add(bear);
+  e.commanderHead = bear;
+}
+
+// ============================================================================
+// 4. IS-2 MODEL 1944 — STRAIGHT SLOPED GLACIS, SLEEK BOAT TURRET & 122mm D-25T
+//    True KV-2-anchored scale (SAME LENGTH AS KV-2!):
+//    Hull 4.84 L x 3.30 W (deck 1.42), Turret 2.28 L x 1.66 W x 0.82 H -> roof 2.28, H ~2.50
+//    Muzzle world z = +4.57 (+2.15 u overhang) with 4BO olive double-baffle slotted brake
+// ============================================================================
+export function buildIs2Model(e) {
+  const mats = makeSovietPalette(e);
+  const { oliveMain, oliveDark, steelMat, darkMat, boreMat, rustMat } = mats;
+
+  // Heavy IS suspension: 6 road wheels, 3 return rollers, rear drive sprocket!
+  // Outer fender width = 2 * (1.35 + 0.52 * 0.57) = 3.293 u (~3.30 u!)
+  addDetailedTrackRun(e, {
+    trackX: 1.35,
+    trackW: 0.52,
+    length: 4.68,
+    trackTopY: 0.98,
+    wheelCount: 6,
+    wheelR: 0.3,
+    returnRollers: 3,
+    rearDrive: true,
+    fenderColor: 0x3a472b,
+    wheelColor: 0x3f4c30,
+  });
+
+  // Watertight lower hull tub (y = 0.34..0.86, ±1.09 flush to inner tracks!) matching cast IS-2 beveled nose
+  const lowerHullGeo = createLoftedArmorGeo(
+    [
+      [-1.0, -2.14],
+      [1.0, -2.14],
+      [1.09, -1.8],
+      [1.09, 1.38],
+      [0.76, 2.04],
+      [-0.76, 2.04],
+      [-1.09, 1.38],
+      [-1.09, -1.8],
+    ],
+    [
+      [-1.06, -2.38],
+      [1.06, -2.38],
+      [1.22, -1.96],
+      [1.22, 1.44],
+      [0.8, 2.42],
+      [-0.8, 2.42],
+      [-1.22, 1.44],
+      [-1.22, -1.96],
+    ],
+    0.52
+  );
+  const lowerHull = new THREE.Mesh(lowerHullGeo, oliveDark);
+  lowerHull.position.y = 0.34;
+  lowerHull.castShadow = true;
+  lowerHull.receiveShadow = true;
+  e.root.add(lowerHull);
+
+  // Upper IS-2 Model 1944 hull (y = 0.86 -> flat engine deck y = 1.42):
+  // STRAIGHT unbroken 60° Model 1944 sloped glacis (dz = 0.94, dy = 0.56 -> 59.2° from vertical!),
+  // tapered cast nose cheeks, long flat engine deck, steeply sloped IS rear plate!
+  const upperHullGeo = createLoftedArmorGeo(
+    [
+      [-1.06, -2.38],
+      [1.06, -2.38],
+      [1.22, -1.96],
+      [1.22, 1.44],
+      [0.8, 2.42],
+      [-0.8, 2.42],
+      [-1.22, 1.44],
+      [-1.22, -1.96],
+    ],
+    [
+      [-0.94, -2.1],
+      [0.94, -2.1],
+      [1.06, -1.78],
+      [1.06, 1.24],
+      [0.72, 1.48],
+      [-0.72, 1.48],
+      [-1.06, 1.24],
+      [-1.06, -1.78],
+    ],
+    0.56
+  );
+  const upperHull = new THREE.Mesh(upperHullGeo, oliveMain);
+  upperHull.position.y = 0.86;
+  upperHull.castShadow = true;
+  upperHull.receiveShadow = true;
+  e.root.add(upperHull);
+
+  // Centered driver's armored visor slit flush on the straight Model 1944 sloped glacis
+  const is2GlacisRotX = Math.atan2(0.56, 0.94);
+  const driverVisor = new THREE.Group();
+  driverVisor.position.set(0, 1.2, 1.88);
+  driverVisor.rotation.x = is2GlacisRotX;
+
+  const visorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.22), oliveDark);
+  driverVisor.add(visorFrame);
+  const visorSlot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.044, 0.06), darkMat);
+  visorSlot.position.set(0, 0.02, 0.105);
+  driverVisor.add(visorSlot);
+  e.root.add(driverVisor);
+
+  // Left headlamp on angled front cheek + spare track links on lower nose + heavy tow hooks
+  addSovietHeadlamp(e.root, -0.98, 1.22, 1.56, oliveDark, steelMat);
+  addSpareTrackRow(e.root, 0, 0.62, 2.25, 3, -0.78, 0, 1.08);
+  addTowHooks(e.root, 0.62, 0.84, 2.46, steelMat);
+  addTowHooks(e.root, 0.84, 0.86, -2.42, steelMat);
+
+  // Long flat IS-2 engine deck (y = 1.42): raised central armored spine + dual louvered radiator grilles
+  const centerSpine = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.095, 1.48), oliveMain);
+  centerSpine.position.set(0, 1.46, -1.28);
+  centerSpine.castShadow = true;
+  e.root.add(centerSpine);
+
+  addEngineDeckGrilles(e.root, 1.435, -1.28, 0.56, 0.72, 1.24, oliveDark);
+
+  // Twin rear exhaust pipes along rear engine deck flanks
+  for (const side of [-1, 1]) {
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.084, 0.58, 10), rustMat);
+    exhaust.rotation.x = Math.PI / 2 + 0.24;
+    exhaust.position.set(side * 0.78, 1.36, -2.08);
+    exhaust.castShadow = true;
+    e.root.add(exhaust);
+
+    const exTip = new THREE.Mesh(new THREE.CircleGeometry(0.056, 8), darkMat);
+    exTip.rotation.y = Math.PI;
+    exTip.position.set(side * 0.78, 1.292, -2.37);
+    e.root.add(exTip);
+  }
+
+  // 2 external horizontal cylindrical fuel drums per side along rear hull!
+  addSovietFuelDrums(e.root, 1.34, 1.28, [-0.74, -1.6], oliveMain, oliveDark, steelMat, 0.165, 0.72);
+
+  // =========================================================================
+  // SLEEK LOW STREAMLINED BOAT / TEARDROP CAST IS-2 TURRET (z = +0.34, y = 1.42)
+  // L = 2.28 u (z = -1.32..+0.96), W = 1.66 u (±0.83), H = 0.82 u -> roof y = 2.28!
+  // Ratio L:H = 2.78:1 — modest ~15° side slope, thick rounded shoulder, wide flat roof!
+  // =========================================================================
+  e.turret.position.set(0, 1.42, 0.34);
+  e.root.add(e.turret);
+
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.83, 0.08, 24), oliveDark);
+  ring.position.y = 0.03;
+  e.turret.add(ring);
+
+  const is2TurretH = 0.82; // Roof at y_world = 1.42 + 0.04 + 0.82 = 2.28!
+  const is2Stops = [
+    // [v,    yFrac, sideScale, frontScale, rearScale]
+    [0.0, 0.0, 0.95, 0.98, 0.78], // Ring fit + sleek undercut under long rear bustle
+    [0.14, 0.13, 0.995, 1.0, 0.93], // Gentle outward lower flank swell
+    [0.26, 0.25, 1.0, 0.99, 1.0], // Max lower-mid flank width (±0.83)
+    [0.5, 0.49, 0.945, 0.95, 0.985], // Modest ~15° inward cast flank slope (NEVER a cone!)
+    [0.72, 0.71, 0.875, 0.89, 0.94], // Upper flank entering thick cast roof shoulder
+    [0.84, 0.83, 0.825, 0.84, 0.895], // Thick softly rounded cast shoulder
+    [0.93, 0.93, 0.775, 0.79, 0.855], // Shoulder roll into flat roof
+    [1.0, 1.0, 0.74, 0.75, 0.82], // Wide flat roof (1.23 u wide!)
+  ];
+
+  const turretGeo = createCastTurretGeo((theta, v) => {
+    const s = Math.sin(theta);
+    const c = Math.cos(theta);
+    const [, yFrac, sideScale, frontScale, rearScale] = sampleCastStops(is2Stops, v);
+
+    const y = yFrac * is2TurretH;
+
+    // Distinct narrower tapered boat prow behind the 122mm mantlet (W_front ≈ 0.86 u),
+    // flaring smoothly into long flat-curved mid cheeks (W_max = 1.66 u),
+    // tapering smoothly into a LONG, ROUNDED-SQUARED OVERHANGING REAR BUSTLE (z_rear = -1.32)!
+    const rearSquare = c < 0 ? 1 + 0.12 * (4 * s * s * c * c) : 1;
+    const frontTaper = c > 0 ? 0.05 * Math.pow(c, 1.4) : 0;
+    const rearTaper = c < 0 ? 0.09 * Math.pow(-c, 1.6) : 0;
+    const rxBase = (0.83 - frontTaper - rearTaper) * rearSquare;
+
+    const zScale = c >= 0 ? frontScale : rearScale;
+    const rzBase = (c >= 0 ? 0.96 : 1.32) * (c < 0 ? 1 + 0.05 * (4 * s * s * c * c) : 1);
+
+    const x = s * rxBase * sideScale;
+    const z = c * rzBase * zScale;
+    return { x, y, z };
+  }, 36, 12);
+
+  const turretBody = new THREE.Mesh(turretGeo, oliveMain);
+  turretBody.position.y = 0.04;
+  turretBody.castShadow = true;
+  turretBody.receiveShadow = true;
+  e.turret.add(turretBody);
+
+  // Prominent left commander's cupola (x = -0.34, z = -0.18 -> cupola top y_world = 2.455, lid ~2.52!)
+  addSovietCupola(e.turret, -0.34, 0.855, -0.18, 0.27, 0.18, oliveMain, oliveDark, darkMat, 5);
+
+  // Right circular loader's hatch
+  addSovietRoundHatch(e.turret, 0.34, 0.855, -0.16, 0.2, oliveMain, oliveDark, darkMat, {
+    open: false,
+    cupolaH: 0.045,
+  });
+
+  // Compact roof-mounted 12.7mm DShK AA Machine Gun on rear-right pintle!
+  const dshk = new THREE.Group();
+  dshk.position.set(0.36, 0.86, -0.52);
+
+  const pintle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.042, 0.26, 8), steelMat);
+  pintle.position.y = 0.13;
+  dshk.add(pintle);
+
+  const dshkGun = new THREE.Group();
+  dshkGun.position.set(0, 0.28, 0.05);
+  dshkGun.rotation.x = -0.18;
+  dshkGun.rotation.y = 0.16;
+
+  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.38), steelMat);
+  dshkGun.add(receiver);
+
+  const ammoBox = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.19), oliveDark);
+  ammoBox.position.set(-0.1, -0.015, 0.03);
+  dshkGun.add(ammoBox);
+
+  const dshkBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.025, 0.58, 8), steelMat);
+  dshkBarrel.rotation.x = Math.PI / 2;
+  dshkBarrel.position.z = 0.45;
+  dshkGun.add(dshkBarrel);
+
+  const dshkBrake = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.048, 0.088), steelMat);
+  dshkBrake.position.z = 0.76;
+  dshkGun.add(dshkBrake);
+
+  const spadeGrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.055, 0.04), darkMat);
+  spadeGrip.position.set(0, 0.014, -0.22);
+  dshkGun.add(spadeGrip);
+
+  dshk.add(dshkGun);
+  e.turret.add(dshk);
+
+  // Rear bustle DT ball MG, side handrails, whip antenna & flush Soviet Red Stars!
+  addRearBallMg(e.turret, 0, 0.44, -1.25, steelMat, darkMat);
+  addTurretHandrails(e.turret, 0.82, 0.52, 0.16, -0.72, steelMat, 0.2);
+  addWhipAntenna(e.turret, -0.56, 0.8, -0.76, 1.85);
+
+  for (const side of [-1, 1]) {
+    addSlopedSovietRedStar(e.turret, side * 0.795, 0.43, -0.2, 0.44, side * (Math.PI / 2 + 0.08), 0.22);
+  }
+
+  // Wide curved cylindrical IS-2 122mm cast mantlet shield
+  const mantletBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.46, 0.3), oliveDark);
+  mantletBase.position.set(0, 0.42, 0.88);
+  mantletBase.castShadow = true;
+  e.turret.add(mantletBase);
+
+  const mantletCurve = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.68, 16), oliveMain);
+  mantletCurve.rotation.z = Math.PI / 2;
+  mantletCurve.position.set(0, 0.42, 0.98);
+  mantletCurve.castShadow = true;
+  e.turret.add(mantletCurve);
+
+  const coax = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.22, 8), steelMat);
+  coax.rotation.x = Math.PI / 2;
+  coax.position.set(0.24, 0.42, 1.12);
+  e.turret.add(coax);
+
+  // Massive Long 122mm D-25T L/43 Gun Barrel (+2.15 u overhang past hull nose z = +2.42 -> world z = +4.57!)
+  e.barrelGroup = new THREE.Group();
+  e.barrelGroup.position.set(0, 0.42, 1.02); // World pivot z = 0.34 + 1.02 = 1.36
+  e.turret.add(e.barrelGroup);
+
+  // Thick armored breech/mantlet collar (extends back to -0.30 for clean heavy recoil travel!)
+  const breechSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.155, 0.92, 16), oliveMain);
+  breechSleeve.rotation.x = Math.PI / 2;
+  breechSleeve.position.z = 0.16;
+  breechSleeve.castShadow = true;
+  e.barrelGroup.add(breechSleeve);
+
+  // Long heavy tapered 122mm D-25T tube
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.098, 2.48, 16), steelMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.z = 1.66; // Ends at z_local = 2.90 cleanly inside double-baffle muzzle brake
+  barrel.castShadow = true;
+  e.barrelGroup.add(barrel);
+
+  // Prominent slotted double-baffle ("T-shaped") 122mm muzzle brake painted 4BO olive + crisp dark side slots + deep hollow bore!
+  const brake = addDoubleBaffleMuzzleBrake(e.barrelGroup, 0, 0, 3.01, 1.12, oliveMain);
+  for (const side of [-1, 1]) {
+    for (const sz of [-0.075, 0.075]) {
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.15, 0.074), boreMat);
+      slot.position.set(side * 0.16, 0, sz);
+      brake.add(slot);
+    }
+  }
+  const deepBore = new THREE.Mesh(new THREE.CircleGeometry(0.092, 14), boreMat);
+  deepBore.position.z = 0.21;
+  brake.add(deepBore);
+
+  // Exact muzzle tip at z_local = 3.21 -> world z = 1.36 + 3.21 = 4.57 (+2.15 u past hull nose!)
+  e.muzzle.position.set(0, 0, 3.22);
+  e.barrelGroup.add(e.muzzle);
+
+  // Cinnamon Bear commander in Fur Ushanka (scale 0.88) peeking out of the IS-2 left cupola!
+  const bear = buildPlushSovietBear();
+  bear.scale.setScalar(0.88);
+  bear.position.set(-0.34, 1.245, -0.18);
+  e.turret.add(bear);
+  e.commanderHead = bear;
+}

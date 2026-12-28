@@ -1,21 +1,30 @@
 # Proportions, Scale Math & Aircraft Modeling Reference
 
-## 1. Global Game Scale (`1 unit ≈ 1.65 m`)
+## 1. Global Game Scale (Anchored to ACTUAL `kv2Fox.js` Measurements!)
 
-All normal vehicles, static emplacements, and support aircraft in *Bashful KV-2* are anchored to the finalized **KV-2 (Model 1940)** hull at **`1 game unit = 1.65 meters`**.
+All normal vehicles and static emplacements in *Bashful KV-2* must be scaled directly to the **actual rendered geometry** of **`src/models/kv2Fox.js`** (the finalized KV-2 hero benchmark), NOT a theoretical number:
 
-$$\text{game units} = \frac{\text{real dimension (m)}}{1.65}$$
+- **Actual `kv2Fox.js` KV-2 (real `6.79 m L × 3.32 m W × 3.25 m H`):**
+  - **Hull Length:** `4.85 u` (`fenders 4.78 u`, mudguard-to-mudguard `4.92 u` → **`~1.40 m/u`**)
+  - **Outer Width:** `3.55 u` (`hull tub 2.52 u`, `trackX = 1.47`, `trackW = 0.58`, fenders `±1.82` → cartoon-realism broad stance!)
+  - **Hull Deck Height:** `1.48 u` (`trackTopY = 1.01 u`)
+  - **Total Height (Turret Roof):** `3.26 u` (`~1.00 m/u` vertically on KV-2; normal tanks with lower turrets scale `~0.80–0.85×` of KV-2 height → `2.45–2.66 u`!)
+
+Always verify new models directly beside `KV-2` via **`Compare vs KV-2: ON`** in `tank-preview.html`:
+- Same-chassis heavies (`KV-1`, `SU-152`, `IS-2`, `ISU-152`, `6.75–6.79 m`) MUST match KV-2's `~4.82–4.85 u` hull length, `~3.28–3.52 u` width, `~1.40–1.48 u` hull deck, and `~0.98–1.01 u` track height!
+- Mediums (`T-34-76`, `T-34-85`, `SU-85`, `6.10 m`) MUST be `~90%` of KV-2 (`~4.36 u L × ~3.16 u W × ~2.38–2.64 u H`, hull deck `~1.34 u`).
 
 ### Verified Benchmark Reference Table
 
-| Vehicle / Asset | Real L × W × H (m) | Game Units (L × W × H) | Key Silhouette Ratio |
+| Vehicle / Asset | Real L × W × H (m) | Actual Game Units (L × W × H) | Key Silhouette Ratio |
 | :--- | :--- | :--- | :--- |
-| **KV-2 (M1940)** *(Benchmark)* | `6.79 × 3.32 × 3.25` | `4.10 × 2.01 × 1.97` | Tall boxy turret, stepped front glacis, twin rear domes |
-| **BT-7 (Model 1937)** | `5.66 × 2.29 × 2.42` | `3.43 × 1.41 × 1.51` | Tall narrow front (`H:W = 1.07:1`), sleek turret (`H:L ≈ 1:2.5`) |
-| **StuG III Ausf. G** | `6.85 (hull 5.40) × 2.95 × 2.16` | `~3.27 × 1.79 × 1.31` | Rectangular casemate + sloped front cheeks + tapered *Schürzen* |
-| **8.8 cm FlaK 36** | `7.62 × 2.30 × 2.10` *(cruciform ~4.6 m)* | `cruciform ~2.8 u`, barrel `~2.9 u` | Unshielded AA/AT gun with twin recuperator tubes above barrel |
-| **600 mm Karl-Gerät** | `11.15 × 3.16 × 4.38` | `~6.75 × 1.92 × 2.65` | Forward-facing exposed mortar elevation trunnions, rear engine deck |
-| **Il-2M3 "Shturmovik"** | `11.65 L × 14.60 Span` | `7.05 L × 8.85 Span` | True 1:1 wingspan vs. KV-2; swept-back arrow-wing, 4.7° dihedral |
+| **KV-2 (M1940)** *(Actual Benchmark)* | `6.79 × 3.32 × 3.25` | `4.85 × 3.55 × 3.26` | Hull deck `1.48 u`, track top `1.01 u`, towering boxy turret |
+| **KV-1 (M1941)** | `6.75 × 3.32 × 2.71` | `4.82 × 3.52 × 2.66` | Same chassis as KV-2 (`deck 1.46 u`), lower welded turret |
+| **IS-2 (M1944)** | `6.77 × 3.09 × 2.73` | `4.84 × 3.30 × 2.65` | Straight sloped glacis, long sleek cast teardrop turret, long 122 mm |
+| **T-34-76 / T-34-85** | `6.10 × 3.00 × 2.60–2.72` | `4.36 × 3.16 × 2.52–2.64` | 90% of KV-2; low bulbous egg-shaped 3-man turret on T-34-85 |
+| **Panther Ausf. G** | `6.87 × 3.27 × 2.99` | `4.36 × 2.94 × 2.45` | Hull deck `1.46 u`, steep 55° glacis |
+| **BT-7 (Model 1937)** | `5.66 × 2.29 × 2.42` | `3.43 × 1.41 × 1.51` | Tall narrow light cavalry stance (`H:W = 1.07:1`) |
+| **Il-2M3 "Shturmovik"** | `11.65 L × 14.60 Span` | `7.05 L × 8.85 Span` | Swept-back arrow-wing, 4.7° dihedral |
 
 > **Boss Scaling Exception:** Stage bosses (e.g., Tiger II, Sturmtiger, Maus, E 100, P. 1000 Ratte) may be scaled up modestly to stand out as bosses in gameplay, while keeping `trueScale: true` accurate in `tank-preview.html` and keeping their internal proportions (`L:W:H`, turret-to-hull, barrel-to-hull) historically faithful.
 
