@@ -7,8 +7,496 @@ import {
   addPlushNeckScarf,
 } from '../axis/critters/plushUtils.js';
 
-// SHARED SOVIET RED STAR DECAL & AUTHENTIC VVS SOVIET CAMO TEXTURES
+// SHARED SOVIET RED STAR DECAL & AUTHENTIC WWII RED ARMY CAMO SYSTEM
 // ============================================================================
+
+const SOVIET_CAMO_TEX_CACHE = new Map();
+
+/**
+ * Generates a seamlessly tileable (3x3 edge-wrapped) WWII Red Army armor paint
+ * CanvasTexture — historically grounded in RKKA 4BO, pre-war 3B, 6K brown, 7K ochre,
+ * MK-7 winter lime whitewash, Leningrad prototype oxide, and 1945 Berlin schemes.
+ */
+export function createSovietPaintMaterial(
+  baseHex,
+  { camo = 'none', roughness = 0.72, metalness = 0.16, seedOffset = 0 } = {}
+) {
+  if (camo === 'none') {
+    return makeStyledMaterial(baseHex, { roughness, metalness });
+  }
+
+  const key = `${baseHex}_${camo}_${seedOffset}`;
+  let tex = SOVIET_CAMO_TEX_CACHE.get(key);
+  if (!tex) {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    const baseCol = new THREE.Color(baseHex);
+    ctx.fillStyle = `#${baseCol.getHexString()}`;
+    ctx.fillRect(0, 0, size, size);
+
+    // Deterministic PRNG for consistent camo across thumbnails & gameplay
+    let seed = ((baseHex ^ (camo.length * 104729) ^ (seedOffset * 7919)) >>> 0) || 1337;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    // Helper: draw an organic rotated ellipse wrapped seamlessly across all 9 tile copies
+    const drawWrappedEllipse = (cx, cy, rx, ry, rot, fill, alpha) => {
+      ctx.fillStyle = fill;
+      ctx.globalAlpha = alpha;
+      for (let ox = -size; ox <= size; ox += size) {
+        for (let oy = -size; oy <= size; oy += size) {
+          ctx.beginPath();
+          ctx.ellipse(cx + ox, cy + oy, rx, ry, rot, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    if (camo === 'winter_wash' || camo === 'winter_heavy') {
+      // Authentic MK-7 / B-1 chalk lime whitewash brushed over 4BO / 3B green,
+      // worn along edges & recesses so dark Soviet olive peaks organically underneath.
+      const washColors =
+        camo === 'winter_heavy'
+          ? ['#e4eaec', '#d4dde0', '#edf1f2']
+          : ['#e1e4da', '#cfd5c8', '#eaece4'];
+      const olivePeek = camo === 'winter_heavy' ? '#314228' : '#4a5a36';
+
+      // Broad chalky lime base coverage (~72%)
+      for (let i = 0; i < 24; i++) {
+        drawWrappedEllipse(
+          rand() * size,
+          rand() * size,
+          30 + rand() * 54,
+          16 + rand() * 34,
+          rand() * Math.PI,
+          washColors[i % washColors.length],
+          0.56 + rand() * 0.24
+        );
+      }
+      // Worn combat rub-through spots revealing underlying 4BO / 3B olive paint
+      for (let i = 0; i < 7; i++) {
+        drawWrappedEllipse(
+          rand() * size,
+          rand() * size,
+          16 + rand() * 30,
+          10 + rand() * 20,
+          rand() * Math.PI,
+          olivePeek,
+          0.42 + rand() * 0.2
+        );
+      }
+      // Hand-painted field lime brush streak lines
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 95; i++) {
+        const sx = rand() * size;
+        const sy = rand() * size;
+        const len = 14 + rand() * 32;
+        const ang = (rand() - 0.5) * 0.45;
+        ctx.strokeStyle = rand() > 0.28 ? '#f2f4ee' : olivePeek;
+        ctx.globalAlpha = rand() > 0.28 ? 0.24 : 0.16;
+        for (let ox = -size; ox <= size; ox += size) {
+          ctx.beginPath();
+          ctx.moveTo(sx + ox, sy);
+          ctx.lineTo(sx + ox + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+          ctx.stroke();
+        }
+      }
+    } else if (camo === 'winter_dark') {
+      // Frosted mud-dusted dark olive for lower hulls, roadwheels, & recessed armor on winter tanks
+      for (let i = 0; i < 14; i++) {
+        drawWrappedEllipse(
+          rand() * size,
+          rand() * size,
+          22 + rand() * 40,
+          14 + rand() * 26,
+          rand() * Math.PI,
+          i % 2 === 0 ? '#cdd4c9' : '#4a5838',
+          0.34
+        );
+      }
+    } else if (camo === 'berlin_olive' || camo === 'parade_emerald' || camo === 'prewar_3b' || camo === 'siege_dark') {
+      // Deep tonal armored finish with subtle authentic painted-steel panel variation
+      const tonalPalettes = {
+        berlin_olive: ['#2f3d26', '#4a5a3a', '#4f5244'],
+        parade_emerald: ['#263a28', '#3c573c', '#2b402d'],
+        prewar_3b: ['#2d3c22', '#445732', '#354728'],
+        siege_dark: ['#2f3830', '#4a3d2f', '#424b47'],
+      };
+      const patches = tonalPalettes[camo];
+      for (let i = 0; i < 14; i++) {
+        drawWrappedEllipse(
+          rand() * size,
+          rand() * size,
+          28 + rand() * 52,
+          18 + rand() * 34,
+          rand() * Math.PI,
+          patches[i % patches.length],
+          camo === 'siege_dark' ? 0.44 : 0.28
+        );
+      }
+    } else {
+      // Multi-color WWII Red Army disruptive field camouflage schemes
+      const palettes = {
+        // 1943-44 NKO 3-Color Summer (4BO base + 6K dark earth-brown + 7K ochre-sand)
+        summer_tri: ['#65442b', '#a89056', '#3d4d2c'],
+        // 1943-44 Recon Woodland 3-Color (richer dark umber & warm tan over 4BO)
+        woodland_tri: ['#5c3e26', '#9a8652', '#364627'],
+        // 1942-43 Southern Steppe (7K khaki-ochre base + 4BO olive + 6K brown bands)
+        steppe_ochre: ['#4a5b35', '#68472c', '#b29f66'],
+        // July 1943 Kursk Heavy Disruptive ("Zveroboy" bold sunlit wheat-ochre & chestnut)
+        kursk_ambush: ['#b09758', '#6f3e24', '#3c4b2b'],
+        // 1944-45 Heavy Forest Bi-Color (deep 4BO + rich 6K chestnut-umber & dark charcoal-pine waves)
+        forest_bicolor: ['#6e4628', '#232c1e', '#7c5331'],
+        // 1938-40 Pre-War RKKA 3-Color Maneuver (3B dark green + russet-brown + ochre)
+        prewar_3b_tri: ['#7d452a', '#ae9456', '#2e4022'],
+        // 1941 Leningrad Siege Experimental Prototype (dark steel-olive + red-oxide primer + slate)
+        factory_oxide: ['#813d2a', '#353e44', '#505b4d'],
+      };
+      const patches = palettes[camo] || palettes.summer_tri;
+      const alphaBase = camo === 'kursk_ambush' || camo === 'prewar_3b_tri' || camo === 'factory_oxide' ? 0.72 : 0.64;
+
+      for (let i = 0; i < 16; i++) {
+        drawWrappedEllipse(
+          rand() * size,
+          rand() * size,
+          28 + rand() * 54,
+          17 + rand() * 34,
+          rand() * Math.PI,
+          patches[i % patches.length],
+          alphaBase
+        );
+      }
+    }
+
+    // Subtle painted steel & field-dust micro-grain
+    ctx.globalAlpha = 0.075;
+    for (let i = 0; i < 320; i++) {
+      ctx.fillStyle = rand() > 0.5 ? '#ffffff' : '#000000';
+      ctx.fillRect(rand() * size, rand() * size, 2 + rand() * 6, 2);
+    }
+    ctx.globalAlpha = 1;
+
+    tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    SOVIET_CAMO_TEX_CACHE.set(key, tex);
+  }
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness,
+    metalness,
+  });
+  mat.userData.isSovietCamo = true;
+  return mat;
+}
+
+/**
+ * Historical WWII Red Army paint scheme presets returning unified tracked armor
+ * materials (`oliveMain`, `oliveDark`, `oliveLight`) plus matching track/fender/wheel colors.
+ */
+const SOVIET_SCHEME_DEFS = {
+  standard_4bo: {
+    mainHex: 0x4d5d38,
+    darkHex: 0x3a472b,
+    lightHex: 0x5a6b42,
+    camoMain: 'none',
+    camoDark: 'none',
+    fenderColor: 0x3a472b,
+    wheelColor: 0x3f4c30,
+  },
+  winter_wash: {
+    mainHex: 0x4c5c38,
+    darkHex: 0x5a644e,
+    lightHex: 0x586842,
+    camoMain: 'winter_wash',
+    camoDark: 'winter_dark',
+    roughness: 0.82,
+    metalness: 0.1,
+    fenderColor: 0x8f9888,
+    wheelColor: 0x586250,
+  },
+  winter_heavy: {
+    mainHex: 0x344528,
+    darkHex: 0x4e5b4e,
+    lightHex: 0x405334,
+    camoMain: 'winter_heavy',
+    camoDark: 'winter_dark',
+    roughness: 0.82,
+    metalness: 0.11,
+    fenderColor: 0x9aa6a8,
+    wheelColor: 0x4c5952,
+  },
+  summer_tri: {
+    mainHex: 0x4f6138,
+    darkHex: 0x3b4929,
+    lightHex: 0x5d7042,
+    camoMain: 'summer_tri',
+    camoDark: 'summer_tri',
+    roughness: 0.72,
+    metalness: 0.16,
+    fenderColor: 0x465232,
+    wheelColor: 0x4d5938,
+  },
+  woodland_tri: {
+    mainHex: 0x4a5b35,
+    darkHex: 0x374526,
+    lightHex: 0x586a40,
+    camoMain: 'woodland_tri',
+    camoDark: 'woodland_tri',
+    roughness: 0.74,
+    metalness: 0.16,
+    fenderColor: 0x434d2f,
+    wheelColor: 0x475134,
+  },
+  steppe_ochre: {
+    mainHex: 0x928554,
+    darkHex: 0x675e3c,
+    lightHex: 0xa49662,
+    camoMain: 'steppe_ochre',
+    camoDark: 'steppe_ochre',
+    roughness: 0.76,
+    metalness: 0.14,
+    fenderColor: 0x736943,
+    wheelColor: 0x665e3d,
+  },
+  kursk_ambush: {
+    mainHex: 0x526138,
+    darkHex: 0x3e4929,
+    lightHex: 0x627344,
+    camoMain: 'kursk_ambush',
+    camoDark: 'kursk_ambush',
+    roughness: 0.73,
+    metalness: 0.16,
+    fenderColor: 0x564c32,
+    wheelColor: 0x4e4830,
+  },
+  forest_bicolor: {
+    mainHex: 0x455532,
+    darkHex: 0x323e24,
+    lightHex: 0x52643c,
+    camoMain: 'forest_bicolor',
+    camoDark: 'forest_bicolor',
+    roughness: 0.74,
+    metalness: 0.18,
+    fenderColor: 0x3a4329,
+    wheelColor: 0x3f472d,
+  },
+  prewar_3b_tri: {
+    mainHex: 0x3b4e2c,
+    darkHex: 0x2d3c21,
+    lightHex: 0x485e36,
+    camoMain: 'prewar_3b_tri',
+    camoDark: 'prewar_3b_tri',
+    roughness: 0.7,
+    metalness: 0.18,
+    fenderColor: 0x3f4329,
+    wheelColor: 0x3b472b,
+  },
+  prewar_3b: {
+    mainHex: 0x344627,
+    darkHex: 0x26341c,
+    lightHex: 0x405430,
+    camoMain: 'prewar_3b',
+    camoDark: 'prewar_3b',
+    roughness: 0.66,
+    metalness: 0.22,
+    fenderColor: 0x2d3c22,
+    wheelColor: 0x334426,
+  },
+  factory_oxide: {
+    mainHex: 0x424f44,
+    darkHex: 0x313b34,
+    lightHex: 0x516052,
+    camoMain: 'factory_oxide',
+    camoDark: 'factory_oxide',
+    roughness: 0.7,
+    metalness: 0.24,
+    fenderColor: 0x4a3d35,
+    wheelColor: 0x3d4642,
+  },
+  berlin_guards: {
+    mainHex: 0x3c4c30,
+    darkHex: 0x2c3823,
+    lightHex: 0x495b3b,
+    camoMain: 'berlin_olive',
+    camoDark: 'berlin_olive',
+    roughness: 0.72,
+    metalness: 0.19,
+    fenderColor: 0x313e28,
+    wheelColor: 0x38452e,
+  },
+  parade_emerald: {
+    mainHex: 0x304731,
+    darkHex: 0x233524,
+    lightHex: 0x3c583d,
+    camoMain: 'parade_emerald',
+    camoDark: 'parade_emerald',
+    roughness: 0.56,
+    metalness: 0.24,
+    fenderColor: 0x283c29,
+    wheelColor: 0x2e4330,
+  },
+  siege_dark: {
+    mainHex: 0x3a4638,
+    darkHex: 0x2b342a,
+    lightHex: 0x475444,
+    camoMain: 'siege_dark',
+    camoDark: 'siege_dark',
+    roughness: 0.7,
+    metalness: 0.26,
+    fenderColor: 0x323b32,
+    wheelColor: 0x364036,
+  },
+};
+
+export function createSovietArmorScheme(
+  e,
+  schemeName = 'standard_4bo',
+  { roughness, metalness } = {}
+) {
+  const def = SOVIET_SCHEME_DEFS[schemeName] || SOVIET_SCHEME_DEFS.standard_4bo;
+  const rMain = roughness ?? def.roughness ?? 0.72;
+  const mMain = metalness ?? def.metalness ?? 0.16;
+
+  return {
+    oliveMain: e._track(
+      createSovietPaintMaterial(def.mainHex, {
+        camo: def.camoMain,
+        roughness: rMain,
+        metalness: mMain,
+        seedOffset: 1,
+      })
+    ),
+    oliveDark: e._track(
+      createSovietPaintMaterial(def.darkHex, {
+        camo: def.camoDark,
+        roughness: Math.min(0.92, rMain + 0.06),
+        metalness: Math.min(0.32, mMain + 0.04),
+        seedOffset: 2,
+      })
+    ),
+    oliveLight: e._track(
+      createSovietPaintMaterial(def.lightHex, {
+        camo: def.camoMain,
+        roughness: Math.max(0.45, rMain - 0.04),
+        metalness: mMain,
+        seedOffset: 3,
+      })
+    ),
+    fenderColor: def.fenderColor,
+    wheelColor: def.wheelColor,
+  };
+}
+
+/**
+ * Ensures every camo-textured Soviet armor mesh (including custom BufferGeometries
+ * like cast turrets, lofted casemates, pike noses, BoxGeometries & ExtrudeGeometries)
+ * has distortion-free world-scaled triplanar box UVs so camouflage bands wrap cleanly
+ * with zero flat-pixel fallbacks or seam stretching.
+ */
+export function ensureSovietCamoUVs(root, texScale = 0.34) {
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const fn = new THREE.Vector3();
+
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const hasCamo = mats.some((m) => m && m.userData && m.userData.isSovietCamo);
+    if (!hasCamo) return;
+
+    let geo = obj.geometry;
+    if (geo.userData && geo.userData._sovietBoxUv) return;
+
+    const needsTriplanar =
+      !geo.attributes.uv || geo.type === 'BoxGeometry' || geo.type === 'ExtrudeGeometry';
+    if (!needsTriplanar) return;
+
+    // Guarantee smooth/flat normals exist before any non-indexed expansion
+    if (!geo.attributes.normal) {
+      geo.computeVertexNormals();
+    }
+
+    // For indexed custom geometries without UVs (e.g. cast turrets), expand to non-indexed
+    // so smooth vertex normals are preserved verbatim while each triangle gets crisp
+    // single-plane triplanar UVs with zero diagonal seam distortion.
+    if (geo.index && !geo.attributes.uv) {
+      geo = geo.toNonIndexed();
+      obj.geometry = geo;
+    }
+
+    const pos = geo.attributes.position;
+    if (!pos) return;
+    const uvs = new Float32Array(pos.count * 2);
+
+    if (!geo.index) {
+      // Per-triangle dominant-axis projection (zero seam stretching across 45° diagonals)
+      for (let i = 0; i + 2 < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i);
+        b.fromBufferAttribute(pos, i + 1);
+        c.fromBufferAttribute(pos, i + 2);
+        ab.subVectors(b, a);
+        ac.subVectors(c, a);
+        fn.crossVectors(ab, ac);
+        const ax = Math.abs(fn.x);
+        const ay = Math.abs(fn.y);
+        const az = Math.abs(fn.z);
+
+        for (let k = 0; k < 3; k++) {
+          const vi = i + k;
+          const px = pos.getX(vi);
+          const py = pos.getY(vi);
+          const pz = pos.getZ(vi);
+          if (ay >= ax && ay >= az) {
+            uvs[vi * 2] = px * texScale;
+            uvs[vi * 2 + 1] = pz * texScale;
+          } else if (ax >= az) {
+            uvs[vi * 2] = pz * texScale;
+            uvs[vi * 2 + 1] = py * texScale;
+          } else {
+            uvs[vi * 2] = px * texScale;
+            uvs[vi * 2 + 1] = py * texScale;
+          }
+        }
+      }
+    } else {
+      // Indexed BoxGeometry: vertices are already split per face with crisp face normals
+      const nrm = geo.attributes.normal;
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i);
+        const py = pos.getY(i);
+        const pz = pos.getZ(i);
+        const ax = Math.abs(nrm.getX(i));
+        const ay = Math.abs(nrm.getY(i));
+        const az = Math.abs(nrm.getZ(i));
+        if (ay >= ax && ay >= az) {
+          uvs[i * 2] = px * texScale;
+          uvs[i * 2 + 1] = pz * texScale;
+        } else if (ax >= az) {
+          uvs[i * 2] = pz * texScale;
+          uvs[i * 2 + 1] = py * texScale;
+        } else {
+          uvs[i * 2] = px * texScale;
+          uvs[i * 2 + 1] = py * texScale;
+        }
+      }
+    }
+
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.userData._sovietBoxUv = true;
+  });
+}
 
 let _redStarTex = null;
 

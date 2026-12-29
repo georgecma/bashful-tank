@@ -234,7 +234,7 @@
       margin: 0 auto;
     }
     .section-heading {
-      margin: 18px 0 10px;
+      margin: 22px 0 10px;
       font-size: 14px;
       font-weight: 900;
       text-transform: uppercase;
@@ -245,9 +245,97 @@
       gap: 8px;
       border-bottom: 1px solid rgba(236, 222, 188, 0.22);
       padding-bottom: 6px;
+      scroll-margin-top: 14px;
     }
     .section-heading:first-child { margin-top: 2px; }
+    .jump-bar + .section-heading { margin-top: 6px; }
     .section-heading.german { color: #b8cad9; }
+    .section-count {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: rgba(255, 217, 125, 0.14);
+      color: #ffd97d;
+      letter-spacing: 0.3px;
+    }
+    .section-heading.german .section-count {
+      background: rgba(184, 202, 217, 0.16);
+      color: #d6e2ec;
+    }
+    .section-top-btn {
+      margin-left: auto;
+      background: transparent;
+      border: 1px solid rgba(236, 222, 188, 0.22);
+      color: rgba(244, 234, 210, 0.72);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .section-top-btn:hover {
+      background: rgba(236, 222, 188, 0.14);
+      color: #fff8e8;
+      border-color: rgba(236, 222, 188, 0.45);
+    }
+    .jump-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin: 0 0 14px;
+      padding: 8px 11px;
+      border-radius: 12px;
+      background: rgba(20, 26, 18, 0.74);
+      border: 1px solid rgba(236, 222, 188, 0.16);
+    }
+    .jump-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: rgba(244, 234, 210, 0.56);
+      margin-right: 2px;
+    }
+    .jump-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, transform 0.1s;
+    }
+    .jump-pill:active { transform: translateY(1px); }
+    .jump-pill.soviet {
+      background: rgba(186, 56, 44, 0.24);
+      color: #ffe8c2;
+      border: 1px solid rgba(255, 198, 125, 0.34);
+    }
+    .jump-pill.soviet:hover {
+      background: rgba(200, 62, 50, 0.54);
+      border-color: #ffd97d;
+      color: #fffaf0;
+    }
+    .jump-pill.german {
+      background: rgba(108, 122, 134, 0.25);
+      color: #dce8f2;
+      border: 1px solid rgba(184, 202, 217, 0.32);
+    }
+    .jump-pill.german:hover {
+      background: rgba(108, 122, 134, 0.55);
+      border-color: #d6e2ec;
+      color: #ffffff;
+    }
+    .jump-count {
+      opacity: 0.74;
+      font-weight: 700;
+    }
     .card-cat.soviet { color: #ff8e7a; }
   </style>
   <script type="importmap">
@@ -297,17 +385,9 @@
     <button class="tab-btn" data-tab="critters">🧸 Plush Commanders (17)</button>
   </div>
 
-  <div class="section-wrap" id="soviet-wrap">
-    <div class="section-heading">🚩 Soviet Tanks, Assault Guns &amp; Support Vehicles</div>
-    <section class="grid" id="soviet-armor-grid"></section>
-    <div class="section-heading">🎯 Soviet Artillery &amp; Anti-Tank Emplacements</div>
-    <section class="grid" id="soviet-emp-grid"></section>
-  </div>
+  <div class="section-wrap" id="soviet-wrap"></div>
 
-  <div class="section-wrap hidden" id="german-wrap">
-    <div class="section-heading german">⚙️ German Axis Vehicles, Super-Heavies &amp; Fortified Emplacements</div>
-    <section class="grid" id="german-grid"></section>
-  </div>
+  <div class="section-wrap hidden" id="german-wrap"></div>
 
   <div class="section-wrap hidden" id="critter-wrap">
     <div class="section-heading">🚩 Soviet Plush Commanders (9)</div>
@@ -522,67 +602,108 @@
     const SOVIET_CRITTER_ORDER = Object.keys(CRITTER_SPECS).filter((k) => CRITTER_SPECS[k].faction === 'soviet');
     const GERMAN_CRITTER_ORDER = Object.keys(CRITTER_SPECS).filter((k) => CRITTER_SPECS[k].faction !== 'soviet');
 
-    const SOVIET_ARMOR_ORDER = [
-      't70m',
-      'ba64b',
-      'su76m',
-      'zsu37',
-      't35',
-      'kv5',
-      'is3',
-      't34_76',
-      't34_85',
-      'kv1',
-      'is2',
-      'su85',
-      'su152',
-      'isu152',
-      'kv2_player',
-      'bt7_ally',
-      'il2_ally',
-      'katyusha_rocket',
+    const SOVIET_SECTIONS = [
+      {
+        id: 'light',
+        icon: '🛡️',
+        label: 'Light Armor & Recon',
+        shortLabel: 'Light Armor',
+        keys: ['ba64b', 't70m', 'bt7_ally'],
+      },
+      {
+        id: 'medium',
+        icon: '⚔️',
+        label: 'Medium Tanks',
+        shortLabel: 'Medium Tanks',
+        keys: ['t34_76', 't34_85'],
+      },
+      {
+        id: 'heavy',
+        icon: '🏰',
+        label: 'Heavy Tanks',
+        shortLabel: 'Heavy Tanks',
+        keys: ['kv1', 'kv2_player', 'is2'],
+      },
+      {
+        id: 'superheavy',
+        icon: '👑',
+        label: 'Super-Heavy Tanks',
+        shortLabel: 'Super-Heavy',
+        keys: ['is3', 't35', 'kv5'],
+      },
+      {
+        id: 'td',
+        icon: '🎯',
+        label: 'Tank Destroyers & Assault Guns',
+        shortLabel: 'TDs & Assault Guns',
+        keys: ['su76m', 'su85', 'su152', 'isu152'],
+      },
+      {
+        id: 'aa_support',
+        icon: '✈️',
+        label: 'Anti-Air & Fire Support',
+        shortLabel: 'AA & Support',
+        keys: ['zsu37', 'il2_ally', 'katyusha_rocket'],
+      },
+      {
+        id: 'emplacements',
+        icon: '💣',
+        label: 'Static Emplacements',
+        shortLabel: 'Emplacements',
+        keys: ['maxim_nest', 'zis3', 'bs3', 'b4_203mm'],
+      },
     ];
-    const SOVIET_EMP_ORDER = [
-      'maxim_nest',
-      'zis3',
-      'bs3',
-      'b4_203mm',
-    ];
-    const GERMAN_ORDER = [
-      // Fortified Emplacements & 600mm Karl-Gerät Siege Mortar
-      'karl_gerat',
-      'pantherturm',
-      'flak88',
-      'nebelwerfer',
-      'mg42_nest',
-      // Stage 4 & 5 Blueprint Super-Heavies & Late-War additions
-      'boss_ratte',
-      'boss_e100',
-      'jpe100',
-      'e75',
-      'e50',
-      'tiger1_e',
-      'ferdinand',
-      'wirbelwind',
-      'hummel',
-      // Stages 1-3 Bosses & Roster
-      'boss_maus',
-      'boss_sturmtiger',
-      'boss_tiger2',
-      'jagdtiger',
-      'panther_g',
-      'jpz4_70',
-      'stug3_g',
-      'stuh42',
-      'pz4_h',
-      'pz4_f1',
-      'pz3_n',
-      'pz3_j',
-      'pz2_luchs',
-      'sdkfz222',
-      'wespe',
-      'pak40',
-      'opel_supply',
+
+    const GERMAN_SECTIONS = [
+      {
+        id: 'light',
+        icon: '🛡️',
+        label: 'Light Armor & Logistics',
+        shortLabel: 'Light Armor',
+        keys: ['sdkfz222', 'pz2_luchs', 'opel_supply'],
+      },
+      {
+        id: 'medium',
+        icon: '⚔️',
+        label: 'Medium Tanks',
+        shortLabel: 'Medium Tanks',
+        keys: ['pz3_j', 'pz3_n', 'pz4_f1', 'pz4_h', 'panther_g', 'e50'],
+      },
+      {
+        id: 'heavy',
+        icon: '🏰',
+        label: 'Heavy Tanks',
+        shortLabel: 'Heavy Tanks',
+        keys: ['tiger1_e', 'boss_tiger2', 'e75'],
+      },
+      {
+        id: 'superheavy',
+        icon: '👑',
+        label: 'Super-Heavy Tanks',
+        shortLabel: 'Super-Heavy',
+        keys: ['boss_maus', 'boss_e100', 'boss_ratte'],
+      },
+      {
+        id: 'td',
+        icon: '🎯',
+        label: 'Tank Destroyers & Assault Guns',
+        shortLabel: 'TDs & Assault Guns',
+        keys: ['stug3_g', 'stuh42', 'jpz4_70', 'ferdinand', 'jagdtiger', 'jpe100', 'boss_sturmtiger'],
+      },
+      {
+        id: 'spg_aa',
+        icon: '💥',
+        label: 'Artillery & Anti-Air',
+        shortLabel: 'Artillery & AA',
+        keys: ['wirbelwind', 'wespe', 'hummel'],
+      },
+      {
+        id: 'emplacements',
+        icon: '💣',
+        label: 'Fortified Emplacements & Siege Artillery',
+        shortLabel: 'Emplacements',
+        keys: ['mg42_nest', 'pak40', 'nebelwerfer', 'flak88', 'pantherturm', 'karl_gerat'],
+      },
     ];
 
     function buildSoloCritterDisplay(kind) {
@@ -1152,18 +1273,64 @@
       }
     }
 
+    function renderSectionedTab(wrapEl, sections, theme) {
+      const jumpBar = document.createElement('nav');
+      jumpBar.className = 'jump-bar';
+      jumpBar.setAttribute('aria-label', `${theme} vehicle categories`);
+
+      const jumpLabel = document.createElement('span');
+      jumpLabel.className = 'jump-label';
+      jumpLabel.textContent = 'Jump to:';
+      jumpBar.appendChild(jumpLabel);
+      wrapEl.appendChild(jumpBar);
+
+      for (const sec of sections) {
+        const anchorId = `sec-${theme}-${sec.id}`;
+
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = `jump-pill ${theme}`;
+        pill.dataset.target = anchorId;
+        pill.innerHTML = `${sec.icon} ${sec.shortLabel} <span class="jump-count">(${sec.keys.length})</span>`;
+        pill.addEventListener('click', () => {
+          const target = document.getElementById(anchorId);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        jumpBar.appendChild(pill);
+
+        const heading = document.createElement('div');
+        heading.className = `section-heading${theme === 'german' ? ' german' : ''}`;
+        heading.id = anchorId;
+        heading.innerHTML = `<span>${sec.icon} ${sec.label}</span><span class="section-count">${sec.keys.length}</span>`;
+
+        const topBtn = document.createElement('button');
+        topBtn.type = 'button';
+        topBtn.className = 'section-top-btn';
+        topBtn.textContent = '↑ Inspector';
+        topBtn.addEventListener('click', () => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+        heading.appendChild(topBtn);
+        wrapEl.appendChild(heading);
+
+        const grid = document.createElement('section');
+        grid.className = 'grid';
+        appendGalleryCards(grid, sec.keys);
+        wrapEl.appendChild(grid);
+      }
+    }
+
     const sovietWrapEl = document.getElementById('soviet-wrap');
     const germanWrapEl = document.getElementById('german-wrap');
     const critterWrapEl = document.getElementById('critter-wrap');
 
-    appendGalleryCards(document.getElementById('soviet-armor-grid'), SOVIET_ARMOR_ORDER);
-    appendGalleryCards(document.getElementById('soviet-emp-grid'), SOVIET_EMP_ORDER);
-    appendGalleryCards(document.getElementById('german-grid'), GERMAN_ORDER);
+    renderSectionedTab(sovietWrapEl, SOVIET_SECTIONS, 'soviet');
+    renderSectionedTab(germanWrapEl, GERMAN_SECTIONS, 'german');
     appendGalleryCards(document.getElementById('soviet-critter-grid'), SOVIET_CRITTER_ORDER);
     appendGalleryCards(document.getElementById('german-critter-grid'), GERMAN_CRITTER_ORDER);
 
-    const ALL_SOVIET_KEYS = new Set([...SOVIET_ARMOR_ORDER, ...SOVIET_EMP_ORDER]);
-    const ALL_GERMAN_KEYS = new Set(GERMAN_ORDER);
+    const ALL_SOVIET_KEYS = new Set(SOVIET_SECTIONS.flatMap((s) => s.keys));
+    const ALL_GERMAN_KEYS = new Set(GERMAN_SECTIONS.flatMap((s) => s.keys));
 
     function activateTab(tab, autoSelect = true) {
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));

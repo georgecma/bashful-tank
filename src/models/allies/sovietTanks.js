@@ -10,7 +10,7 @@ import {
   addSpareTrackRow,
   addWhipAntenna,
 } from '../axis/shared.js';
-import { addSovietRedStar } from './shared.js';
+import { addSovietRedStar, createSovietArmorScheme } from './shared.js';
 import {
   buildPlushSovietHusky,
   buildPlushSovietBear,
@@ -24,11 +24,10 @@ import {
 // Facing +Z, watertight outward-lit geometry, zero procedural grid textures.
 // ============================================================================
 
-function makeSovietPalette(e) {
+function makeSovietPalette(e, scheme = 'standard_4bo') {
+  const armor = createSovietArmorScheme(e, scheme, { roughness: 0.72, metalness: 0.16 });
   return {
-    oliveMain: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.72, metalness: 0.16 })),
-    oliveDark: e._track(makeStyledMaterial(0x3a472b, { roughness: 0.78, metalness: 0.2 })),
-    oliveLight: e._track(makeStyledMaterial(0x5a6b42, { roughness: 0.68, metalness: 0.15 })),
+    ...armor,
     steelMat: makeStyledMaterial(0x363b39, { roughness: 0.54, metalness: 0.44 }),
     darkMat: makeStyledMaterial(0x1d211b, { roughness: 0.92, metalness: 0.14 }),
     boreMat: makeStyledMaterial(0x0d0d0d, { roughness: 0.96 }),
@@ -408,8 +407,8 @@ function buildT34HullBase(e, mats) {
     wheelR: 0.33,
     returnRollers: 0,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x3f4c30,
+    fenderColor: mats.fenderColor,
+    wheelColor: mats.wheelColor,
   });
 
   // Lower hull tub (width = 1.54 -> ±0.77 flush to inner track edge 0.77, sharp V-nose prow z = +2.18)
@@ -638,7 +637,8 @@ function buildT34HullBase(e, mats) {
 //    - Right-side sloped hull whip antenna pot just behind front glacis seam!
 // ============================================================================
 export function buildT34_76Model(e) {
-  const mats = makeSovietPalette(e);
+  // 1942-43 Stalingrad / Kharkov MK-7 Winter Whitewash over 4BO olive
+  const mats = makeSovietPalette(e, 'winter_wash');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat } = mats;
 
   buildT34HullBase(e, mats);
@@ -986,7 +986,8 @@ function resampleClosedPlanform(pts, count = 72) {
 //    - Roof y = 2.10, cupola top ~2.25, muzzle world z = +3.68 (+1.50 u overhang)
 // ============================================================================
 export function buildT34_85Model(e) {
-  const mats = makeSovietPalette(e);
+  // 1944 Operation Bagration NKO Summer 3-Color (4BO + 6K brown + 7K ochre)
+  const mats = makeSovietPalette(e, 'summer_tri');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat } = mats;
 
   buildT34HullBase(e, mats);
@@ -1501,7 +1502,8 @@ export function buildT34_85Model(e) {
 //    Hull 4.82 L x 3.52 W (deck 1.46), Turret 1.82 L x 1.50 W x 0.88 H -> roof 2.38, H ~2.58
 // ============================================================================
 export function buildKv1Model(e) {
-  const mats = makeSovietPalette(e);
+  // 1941-42 Leningrad / Moscow Heavy Winter Whitewash over pre-war 3B green
+  const mats = makeSovietPalette(e, 'winter_heavy');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat, rustMat, woodMat } = mats;
 
   // Heavy KV suspension: 6 road wheels, 3 return rollers, rear drive sprocket!
@@ -1515,8 +1517,8 @@ export function buildKv1Model(e) {
     wheelR: 0.31,
     returnRollers: 3,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x3f4c30,
+    fenderColor: mats.fenderColor,
+    wheelColor: mats.wheelColor,
   });
 
   // Authentic stepped KV-1 hull (L = 4.82: z = -2.41..+2.41, width = 2.32 -> ±1.16 flush to inner tracks!)
@@ -2155,7 +2157,8 @@ export function buildKv1Model(e) {
 //    - Roof y = 2.20, cupola top ~2.36, muzzle world z = +4.57 (+2.15 u overhang)
 // ============================================================================
 export function buildIs2Model(e) {
-  const mats = makeSovietPalette(e);
+  // April-May 1945 Battle of Berlin 7th Guards Heavy Tank Brigade (deep 4BO + white air-ID band)
+  const mats = makeSovietPalette(e, 'berlin_guards');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat, rustMat } = mats;
 
   // Heavy IS suspension: 6 road wheels, 3 return rollers, rear drive sprocket!
@@ -2169,8 +2172,8 @@ export function buildIs2Model(e) {
     wheelR: 0.3,
     returnRollers: 3,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x3f4c30,
+    fenderColor: mats.fenderColor,
+    wheelColor: mats.wheelColor,
   });
 
   // 1) Watertight lower IS-2 hull tub (y = 0.36..0.88):
@@ -2619,6 +2622,53 @@ export function buildIs2Model(e) {
   turretBody.castShadow = true;
   turretBody.receiveShadow = true;
   e.turret.add(turretBody);
+
+  // Iconic Battle of Berlin (May 1945) Painted White Horizontal Air-Recognition Turret Band
+  // wrapping cleanly along both cast cheeks & rear bustle (stopping clear of front mantlet)
+  const berlinStripeMat = e._track(
+    makeStyledMaterial(0xeae6da, { roughness: 0.86, metalness: 0.04 })
+  );
+  berlinStripeMat.polygonOffset = true;
+  berlinStripeMat.polygonOffsetFactor = -2;
+  const bandPos = [];
+  const bandIdx = [];
+  const pushBandV = (x, y, z) => {
+    const id = bandPos.length / 3;
+    bandPos.push(x, y, z);
+    return id;
+  };
+  const vBandLo = 0.67;
+  const vBandHi = 0.8;
+  const bandOff = 0.015;
+  for (let i = 0; i < isRadial; i++) {
+    const next = (i + 1) % isRadial;
+    const p0Lo = evalIs2TurretPt(i, vBandLo);
+    const p1Lo = evalIs2TurretPt(next, vBandLo);
+    if (p0Lo.z > 0.72 || p1Lo.z > 0.72) continue;
+    const p0Hi = evalIs2TurretPt(i, vBandHi);
+    const p1Hi = evalIs2TurretPt(next, vBandHi);
+    const lift = (p) => {
+      const r = Math.hypot(p.x, p.z) || 1;
+      return [p.x + (p.x / r) * bandOff, p.y, p.z + (p.z / r) * bandOff];
+    };
+    const a = pushBandV(...lift(p0Lo));
+    const b = pushBandV(...lift(p1Lo));
+    const c = pushBandV(...lift(p0Hi));
+    const d = pushBandV(...lift(p1Hi));
+    bandIdx.push(a, b, c, b, d, c);
+  }
+  const bandGeo = new THREE.BufferGeometry();
+  bandGeo.setAttribute('position', new THREE.Float32BufferAttribute(bandPos, 3));
+  bandGeo.setIndex(bandIdx);
+  bandGeo.computeVertexNormals();
+  const berlinBandMesh = new THREE.Mesh(bandGeo, berlinStripeMat);
+  berlinBandMesh.position.y = 0.04;
+  e.turret.add(berlinBandMesh);
+
+  // Subtle Berlin 1945 white tactical roof identification bar across rear turret roof
+  const roofBar = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.016, 0.17), berlinStripeMat);
+  roofBar.position.set(0, 0.04 + is2H + 0.012, -0.78);
+  e.turret.add(roofBar);
 
   // Subtle recessed welded roof plate perimeter seam
   const isWeldPts = [];
@@ -3088,7 +3138,8 @@ function createIs3PikeHullGeo() {
 }
 
 export function buildIs3Model(e) {
-  const mats = makeSovietPalette(e);
+  // Sept 1945 Berlin Allied Victory Parade deep satin 4BO-L emerald-olive
+  const mats = makeSovietPalette(e, 'parade_emerald');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat, rustMat } = mats;
 
   // 1) EXPOSED 1945 IS-3 HEAVY RUNNING GEAR (6 closely-packed road wheels, 3 return rollers, rear sprocket)
@@ -3105,8 +3156,8 @@ export function buildIs3Model(e) {
     wheelR: 0.265,
     returnRollers: 3,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x3f4c30,
+    fenderColor: mats.fenderColor,
+    wheelColor: mats.wheelColor,
   });
 
   // 2) WATERTIGHT COPLANAR 2-PLATE PIKE-NOSE IS-3 HULL (y = 0.38..1.33, z = -2.40..+2.50!)

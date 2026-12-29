@@ -8,7 +8,7 @@ import {
   addEngineDeckGrilles,
   addWhipAntenna,
 } from '../axis/shared.js';
-import { addSovietRedStar } from './shared.js';
+import { addSovietRedStar, createSovietArmorScheme } from './shared.js';
 import { buildPlushSovietTiger } from './sovietCritters.js';
 
 // ============================================================================
@@ -17,11 +17,10 @@ import { buildPlushSovietTiger } from './sovietCritters.js';
 // Coordinate convention: +Z forward, +Y up, +X Vehicle LEFT, -X Vehicle RIGHT.
 // ============================================================================
 
-function makeSuperHeavyPalette(e) {
+function makeSuperHeavyPalette(e, scheme = 'standard_4bo') {
+  const armor = createSovietArmorScheme(e, scheme, { roughness: 0.72, metalness: 0.16 });
   return {
-    oliveMain: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.72, metalness: 0.16 })),
-    oliveDark: e._track(makeStyledMaterial(0x3a472b, { roughness: 0.78, metalness: 0.2 })),
-    oliveLight: e._track(makeStyledMaterial(0x5a6b42, { roughness: 0.68, metalness: 0.15 })),
+    ...armor,
     steelMat: makeStyledMaterial(0x363b39, { roughness: 0.54, metalness: 0.44 }),
     trackMat: makeStyledMaterial(0x212224, { roughness: 0.92, metalness: 0.28 }),
     cleatMat: makeStyledMaterial(0x343536, { roughness: 0.88, metalness: 0.36 }),
@@ -381,7 +380,8 @@ function buildT35MgMiniTurret(mats) {
 //      - Rear-LEFT (+X):   45 mm 20-K turret  | Rear-RIGHT (-X): DT MG turret
 // ============================================================================
 export function buildT35Model(e) {
-  const mats = makeSuperHeavyPalette(e);
+  // 1938-40 Pre-War RKKA 3-Color Maneuver Camo (deep 3B forest green + 6K russet + 7K ochre)
+  const mats = makeSuperHeavyPalette(e, 'prewar_3b_tri');
   const { oliveMain, oliveDark, oliveLight, steelMat, trackMat, cleatMat, darkMat, boreMat, rustMat } = mats;
 
   // -------------------------------------------------------------------------
@@ -903,7 +903,8 @@ export function buildT35Model(e) {
 //      - Rear-LEFT (+X) tall commander's MG mini-cupola + Amur Tiger Marshal!
 // ============================================================================
 export function buildKv5Model(e) {
-  const mats = makeSuperHeavyPalette(e);
+  // 1941 Leningrad Kirov Plant Experimental Prototype (dark steel-olive + red-oxide primer + slate)
+  const mats = makeSuperHeavyPalette(e, 'factory_oxide');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat, rustMat } = mats;
 
   // -------------------------------------------------------------------------
@@ -919,8 +920,8 @@ export function buildKv5Model(e) {
     wheelR: 0.295,
     returnRollers: 4,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x52633d,
+    fenderColor: mats.fenderColor,
+    wheelColor: mats.wheelColor,
   });
 
   // -------------------------------------------------------------------------

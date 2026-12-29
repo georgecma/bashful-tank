@@ -31,6 +31,7 @@ import {
 import {
   buildMaximNest,
 } from './sovietMaximNest.js';
+import { ensureSovietCamoUVs } from './shared.js';
 import {
   HIT_FLASH_DURATION,
   COMMANDER_DUCK_DURATION,
@@ -460,6 +461,7 @@ export class SovietUnitEntity {
     this.animClock = 0;
 
     this._buildVisual();
+    ensureSovietCamoUVs(this.root, 0.34);
 
     if (this.commanderHead) {
       tagCommanderRoot(this.commanderHead);

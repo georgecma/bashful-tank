@@ -5,7 +5,7 @@ import {
   addTowHooks,
   addWhipAntenna,
 } from '../axis/shared.js';
-import { addSovietRedStar } from './shared.js';
+import { addSovietRedStar, createSovietArmorScheme } from './shared.js';
 import { buildPlushSovietOtter } from './sovietCritters.js';
 
 // ============================================================================
@@ -18,11 +18,12 @@ import { buildPlushSovietOtter } from './sovietCritters.js';
 //   Forward = +Z | Up = +Y | Vehicle Left = +X | Vehicle Right = -X
 // ============================================================================
 
-function makePalette(e) {
+function makePalette(e, scheme = 'standard_4bo') {
+  const armor = createSovietArmorScheme(e, scheme, { roughness: 0.72, metalness: 0.18 });
   return {
-    olive: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.72, metalness: 0.18 })),
-    darkOlive: e._track(makeStyledMaterial(0x3a472b, { roughness: 0.78, metalness: 0.22 })),
-    lightOlive: e._track(makeStyledMaterial(0x5b6c42, { roughness: 0.68, metalness: 0.18 })),
+    olive: armor.oliveMain,
+    darkOlive: armor.oliveDark,
+    lightOlive: armor.oliveLight,
     interior: e._track(makeStyledMaterial(0x525a4c, { roughness: 0.84, metalness: 0.14 })),
     interiorLight: e._track(makeStyledMaterial(0x888f80, { roughness: 0.82, metalness: 0.1 })),
     steel: makeStyledMaterial(0x363b39, { roughness: 0.5, metalness: 0.54 }),
@@ -710,7 +711,8 @@ function buildSharedSu76Chassis(e, mats, variant = 'su76m') {
 // Real: 5.00 m L x 2.73 m W x 2.17 m H -> Game: 3.57 u L x 2.36 u W x 1.94 u H
 // ============================================================================
 export function buildSu76mModel(e) {
-  const mats = makePalette(e);
+  // 1943 Southern Steppe 7K Khaki-Ochre & 4BO Two-Tone
+  const mats = makePalette(e, 'steppe_ochre');
 
   // Shared 6-wheel SU-76M chassis
   buildSharedSu76Chassis(e, mats, 'su76m');
@@ -1102,7 +1104,8 @@ export function buildSu76mModel(e) {
 // STRICTLY WWII SINGLE-BARREL 37mm 61-K (NOT Cold War twin ZSU-37-2!)
 // ============================================================================
 export function buildZsu37Model(e) {
-  const mats = makePalette(e);
+  // 1945 Late-War Woodland Bi-Color (4BO + dark umber disruptive)
+  const mats = makePalette(e, 'forest_bicolor');
 
   // Shared 6-wheel SU-76M chassis with ZSU-37 flat rear turret deck & side radiator drums
   buildSharedSu76Chassis(e, mats, 'zsu37');
