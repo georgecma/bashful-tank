@@ -27,6 +27,8 @@ function createSovietEmplacementMaterials(e) {
     earth: makeStyledMaterial(0x564632, { roughness: 0.96 }),
     wood: makeStyledMaterial(0x825a34, { roughness: 0.9 }),
     woodDark: makeStyledMaterial(0x5c3c22, { roughness: 0.93 }),
+    logBark: makeStyledMaterial(0x4f3926, { roughness: 0.95 }),
+    logEnd: makeStyledMaterial(0x9a774f, { roughness: 0.9 }),
     bush: makeStyledMaterial(0x475e33, { roughness: 0.94, flatShading: true }),
     leather: makeStyledMaterial(0x4a3121, { roughness: 0.82 }),
     tunic: makeStyledMaterial(0x5a633e, { roughness: 0.88 }),
@@ -435,104 +437,109 @@ function addGunnerTorso(parent, x, y, z, mats, scale = 1.32) {
 
 // ============================================================================
 // 1. 76 mm DIVISIONAL / AT GUN M1942 (ZiS-3)
-// True 1:1 KV-2 Scale | Pit R=1.98 | Shield W=1.44, H=1.20 | 1 wheel/side x=±0.76, R=0.41
-// Barrel tip z=3.55 u | Hedgehog gunner scale=0.86
-// Signature: Prominent single cylindrical recuperator ABOVE barrel, round
-// tubular split trail legs, flat tilted shield + twin rear boxes, compact brake
+// True 1:1 KV-2 Scale (KV-2 6.79 m = 4.85 u -> 1.40 m/u):
+//   Real L = 6.10 m -> 4.36 u (z = -1.66..+2.70) — compact & shorter than KV-2!
+//   Real Barrel w/ brake = 4.115 m -> 2.94 u (z = -0.24..+2.70)
+//   Real W = 1.65 m -> 1.48 u (single GAZ-AA wheel/side x = ±0.66, R = 0.36)
+//   Real H = 1.37 m -> 1.30 u shield top | Pit R = 1.72 u
+// Verified vs All-Pyrenees & Wikipedia ZiS-3 museum walkarounds + Relic brake close-ups:
+//   - ICONIC TRIPLE-TUBE STACK: prominent olive cylindrical recoil buffer ABOVE barrel
+//     AND prominent olive cylindrical recuperator BELOW barrel!
+//   - Authentic 4BO-olive cast tapered double-baffle ZiS-3 muzzle brake
+//   - Flat rearward-tilted shield + twin rear boxes + slender round tubular split trails
 // ============================================================================
 export function buildZis3Nest(e) {
   const mats = createSovietEmplacementMaterials(e);
 
-  // --- STATIONARY HORSESHOE SANDBAG PARAPET ON e.root (front arc only, open rear!) ---
-  addHorseshoeSandbagPit(e.root, 1.98, mats, {
+  // --- STATIONARY COMPACT HORSESHOE SANDBAG PARAPET ON e.root (R = 1.72, open rear!) ---
+  addHorseshoeSandbagPit(e.root, 1.72, mats, {
     arcHalfDeg: 108,
     lowerCount: 9,
     upperCount: 8,
-    bagLen: 0.57,
-    bagR: 0.27,
-    plankSpan: 1.98,
+    bagLen: 0.48,
+    bagR: 0.23,
+    plankSpan: 1.7,
     plankCount: 5,
-    plankStep: 0.35,
-    plankDepth: 0.28,
-    padH: 0.1,
+    plankStep: 0.3,
+    plankDepth: 0.24,
+    padH: 0.09,
   });
 
   // Wooden 76mm Soviet ammo crate at open rear-left (+X, -Z) + spare canisters on rear-right
-  addSovietAmmoCrate(e.root, 1.36, 0.1, -1.5, -0.34, mats, {
-    width: 0.96,
-    height: 0.38,
-    depth: 0.56,
+  addSovietAmmoCrate(e.root, 1.16, 0.09, -1.28, -0.34, mats, {
+    width: 0.82,
+    height: 0.34,
+    depth: 0.48,
     shellCount: 3,
-    shellR: 0.051,
-    shellLen: 0.51,
+    shellR: 0.044,
+    shellLen: 0.44,
     open: true,
   });
 
   for (let c = 0; c < 2; c++) {
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.86, 10), mats.oliveDark);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.74, 10), mats.oliveDark);
     tube.rotation.z = Math.PI / 2;
     tube.rotation.y = -0.22 + c * 0.28;
-    tube.position.set(-1.28, 0.18 + c * 0.16, -1.48 + c * 0.15);
+    tube.position.set(-1.1, 0.16 + c * 0.135, -1.26 + c * 0.13);
     tube.castShadow = true;
     e.root.add(tube);
   }
 
   // --- ROTATING ZiS-3 GUN CARRIAGE ON e.turret ---
-  e.turret.position.set(0, 0.1, 0);
+  e.turret.position.set(0, 0.09, 0);
   e.root.add(e.turret);
 
-  const axleY = 0.41;
-  const axleZ = 0.38;
+  const axleY = 0.36;
+  const axleZ = 0.3;
 
-  // Transverse axle tube + central leaf-spring bolster & pintle saddle
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 1.56, 12), mats.oliveDark);
+  // Transverse axle tube + central bolster & pintle saddle
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 1.36, 12), mats.oliveDark);
   axle.rotation.z = Math.PI / 2;
   axle.position.set(0, axleY, axleZ);
   axle.castShadow = true;
   e.turret.add(axle);
 
-  const axleHousing = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.19, 0.3), mats.oliveDark);
-  axleHousing.position.set(0, axleY + 0.027, axleZ);
+  const axleHousing = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.25), mats.oliveDark);
+  axleHousing.position.set(0, axleY + 0.022, axleZ);
   e.turret.add(axleHousing);
 
-  const carriageSaddle = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.41, 0.57), mats.olive);
-  carriageSaddle.position.set(0, 0.61, 0.27);
+  const carriageSaddle = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.35, 0.46), mats.olive);
+  carriageSaddle.position.set(0, 0.53, 0.2);
   carriageSaddle.castShadow = true;
   e.turret.add(carriageSaddle);
 
-  // 1 GAZ-AA rubber-tired truck wheel per side (x = ±0.76 u, R = 0.41 u)
+  // 1 GAZ-AA rubber-tired truck wheel per side (x = ±0.66 u, R = 0.36 u -> outer W = 1.48 u!)
   for (const side of [-1, 1]) {
-    const wheel = buildSovietArtilleryWheel(0.41, 0.18, mats);
-    wheel.position.set(side * 0.76, axleY, axleZ);
+    const wheel = buildSovietArtilleryWheel(0.36, 0.16, mats);
+    wheel.position.set(side * 0.66, axleY, axleZ);
     e.turret.add(wheel);
     e.wheels.push(wheel);
   }
 
-  // --- ICONIC ZiS-3 TALL FLAT OLIVE SHIELD (W=1.44, H=1.20, tilted rearward ~18°) ---
+  // --- ICONIC ZiS-3 FLAT OLIVE SHIELD (W = 1.24, H = 1.04, tilted rearward ~18°, top y ≈ 1.30 u) ---
   const shieldGroup = new THREE.Group();
-  shieldGroup.position.set(0, 0.94, 0.54);
+  shieldGroup.position.set(0, 0.81, 0.42);
   shieldGroup.rotation.x = -0.314; // ~18° rearward tilt
   e.turret.add(shieldGroup);
 
-  // Custom flat plate silhouette with rounded outer upper corners & central barrel cutout
-  const shW = 1.44;
-  const shH = 1.2;
-  const hw = shW * 0.5; // 0.72
-  const hh = shH * 0.5; // 0.60
-  const slotHalfW = 0.155;
-  const slotBottomY = -0.23;
-  const slotTopY = 0.3;
+  const shW = 1.24;
+  const shH = 1.04;
+  const hw = shW * 0.5; // 0.62
+  const hh = shH * 0.5; // 0.52
+  const slotHalfW = 0.135;
+  const slotBottomY = -0.22;
+  const slotTopY = 0.26;
 
   const shieldShape = new THREE.Shape();
   shieldShape.moveTo(-hw, -hh);
-  shieldShape.lineTo(-hw, hh - 0.19);
-  shieldShape.quadraticCurveTo(-hw, hh, -hw + 0.19, hh);
-  shieldShape.lineTo(hw - 0.19, hh);
-  shieldShape.quadraticCurveTo(hw, hh, hw, hh - 0.19);
+  shieldShape.lineTo(-hw, hh - 0.16);
+  shieldShape.quadraticCurveTo(-hw, hh, -hw + 0.16, hh);
+  shieldShape.lineTo(hw - 0.16, hh);
+  shieldShape.quadraticCurveTo(hw, hh, hw, hh - 0.16);
   shieldShape.lineTo(hw, -hh);
   shieldShape.closePath();
 
-  // Central barrel & recuperator cutout
+  // Central barrel + top/bottom recoil cylinders cutout
   const barrelCutout = new THREE.Path();
   barrelCutout.moveTo(-slotHalfW, slotBottomY);
   barrelCutout.lineTo(slotHalfW, slotBottomY);
@@ -543,754 +550,860 @@ export function buildZis3Nest(e) {
 
   // Gunner's left-side (+X) optical sight cutout
   const sightCutout = new THREE.Path();
-  sightCutout.moveTo(0.28, 0.055);
-  sightCutout.lineTo(0.45, 0.055);
-  sightCutout.lineTo(0.45, 0.26);
-  sightCutout.lineTo(0.28, 0.26);
+  sightCutout.moveTo(0.24, 0.045);
+  sightCutout.lineTo(0.39, 0.045);
+  sightCutout.lineTo(0.39, 0.22);
+  sightCutout.lineTo(0.24, 0.22);
   sightCutout.closePath();
   shieldShape.holes.push(sightCutout);
 
-  const shieldGeo = new THREE.ExtrudeGeometry(shieldShape, { depth: 0.048, bevelEnabled: false });
-  shieldGeo.translate(0, 0, -0.024);
+  const shieldGeo = new THREE.ExtrudeGeometry(shieldShape, { depth: 0.042, bevelEnabled: false });
+  shieldGeo.translate(0, 0, -0.021);
   const shieldPlate = new THREE.Mesh(shieldGeo, mats.olive);
   shieldPlate.castShadow = true;
   shieldPlate.receiveShadow = true;
   shieldGroup.add(shieldPlate);
 
   // Sight port hinged shutter frame on gunner's left (+X)
-  const shutterFrame = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 0.065), mats.oliveDark);
-  shutterFrame.position.set(0.365, 0.155, 0.011);
+  const shutterFrame = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.2, 0.056), mats.oliveDark);
+  shutterFrame.position.set(0.315, 0.135, 0.01);
   shieldGroup.add(shutterFrame);
 
-  const shutterHole = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.16, 0.076), mats.bore);
-  shutterHole.position.set(0.365, 0.155, 0.011);
+  const shutterHole = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.14, 0.066), mats.bore);
+  shutterHole.position.set(0.315, 0.135, 0.01);
   shieldGroup.add(shutterHole);
 
-  const sightHood = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.12), mats.oliveLight);
-  sightHood.position.set(0.365, 0.28, 0.048);
+  const sightHood = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.036, 0.1), mats.oliveLight);
+  sightHood.position.set(0.315, 0.24, 0.042);
   shieldGroup.add(sightHood);
 
   // Rearward-folded top visor flange along the top crest of the ZiS-3 shield
-  const topVisor = new THREE.Mesh(new THREE.BoxGeometry(shW - 0.32, 0.043, 0.175), mats.oliveLight);
-  topVisor.position.set(0, hh - 0.02, -0.088);
+  const topVisor = new THREE.Mesh(new THREE.BoxGeometry(shW - 0.28, 0.038, 0.15), mats.oliveLight);
+  topVisor.position.set(0, hh - 0.018, -0.075);
   topVisor.rotation.x = 0.28;
   topVisor.castShadow = true;
   shieldGroup.add(topVisor);
 
   // Twin rectangular olive tool / ammo boxes bolted on the REAR face of the shield wings!
   for (const side of [-1, 1]) {
-    const rearBox = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.27, 0.15), mats.oliveDark);
-    rearBox.position.set(side * 0.46, -0.19, -0.1);
+    const rearBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.23, 0.13), mats.oliveDark);
+    rearBox.position.set(side * 0.4, -0.16, -0.088);
     rearBox.castShadow = true;
     shieldGroup.add(rearBox);
 
-    const boxLid = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.043, 0.162), mats.oliveLight);
-    boxLid.position.set(side * 0.46, -0.048, -0.1);
+    const boxLid = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.038, 0.14), mats.oliveLight);
+    boxLid.position.set(side * 0.4, -0.038, -0.088);
     shieldGroup.add(boxLid);
-
-    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.074, 0.027), mats.steel);
-    clasp.position.set(side * 0.46, -0.095, -0.178);
-    shieldGroup.add(clasp);
   }
 
   // Sliding center armored mantlet flap bridging the barrel slot
-  const centerBridge = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 0.062), mats.oliveDark);
-  centerBridge.position.set(0, 0.325, 0.019);
+  const centerBridge = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.14, 0.054), mats.oliveDark);
+  centerBridge.position.set(0, 0.28, 0.016);
   shieldGroup.add(centerBridge);
 
   // Hinged lower armored apron hanging beneath the axle
-  const lowerApron = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.26, 0.04), mats.oliveDark);
-  lowerApron.position.set(0, 0.22, 0.66);
+  const lowerApron = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.22, 0.036), mats.oliveDark);
+  lowerApron.position.set(0, 0.19, 0.54);
   lowerApron.rotation.x = -0.12;
   lowerApron.castShadow = true;
   e.turret.add(lowerApron);
 
-  // Rear diagonal shield brace struts connecting shield to carriage
+  // Rear diagonal shield brace struts
   for (const side of [-1, 1]) {
     addStrutBetween(
       e.turret,
-      new THREE.Vector3(side * 0.43, 0.46, 0.27),
-      new THREE.Vector3(side * 0.51, 0.97, 0.47),
+      new THREE.Vector3(side * 0.37, 0.4, 0.21),
+      new THREE.Vector3(side * 0.44, 0.84, 0.36),
+      0.02,
       0.024,
-      0.027,
       mats.steel,
       8
     );
   }
 
-  // --- SLENDER ROUND TUBULAR STEEL SPLIT TRAIL LEGS + TRIANGULAR GROUND SPADES ---
+  // --- SLENDER ROUND TUBULAR STEEL SPLIT TRAIL LEGS + TRIANGULAR GROUND SPADES (to z = -1.66 u!) ---
   for (const side of [-1, 1]) {
-    const hip = new THREE.Vector3(side * 0.22, 0.42, 0.16);
-    const toe = new THREE.Vector3(side * 0.89, 0.1, -1.84);
+    const hip = new THREE.Vector3(side * 0.19, 0.37, 0.12);
+    const toe = new THREE.Vector3(side * 0.78, 0.09, -1.6);
 
-    // Hinge bracket on carriage rear
-    const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.19, 0.24), mats.oliveDark);
+    const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.21), mats.oliveDark);
     hinge.position.copy(hip);
     e.turret.add(hinge);
 
     // Iconic ZiS-3 slender ROUND TUBULAR trail leg!
-    addStrutBetween(e.turret, hip, toe, 0.057, 0.062, mats.olive, 12);
+    addStrutBetween(e.turret, hip, toe, 0.048, 0.054, mats.olive, 12);
 
-    // Mid-trail reinforcing collar band
     const midPt = new THREE.Vector3().addVectors(hip, toe).multiplyScalar(0.52);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.076, 0.11, 10), mats.oliveDark);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.095, 10), mats.oliveDark);
     collar.position.copy(midPt);
     const legDir = new THREE.Vector3().subVectors(toe, hip).normalize();
     collar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), legDir);
     e.turret.add(collar);
 
-    // Triangular ground digging spade anchored into the dirt
     const spadeGroup = new THREE.Group();
-    spadeGroup.position.set(side * 0.92, 0.08, -1.88);
+    spadeGroup.position.set(side * 0.81, 0.075, -1.64);
     spadeGroup.rotation.y = -side * 0.34;
     e.turret.add(spadeGroup);
 
-    const spadePlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.074), mats.steel);
-    spadePlate.position.set(0, 0.027, -0.027);
+    const spadePlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.065), mats.steel);
+    spadePlate.position.set(0, 0.024, -0.024);
     spadePlate.rotation.x = 0.25;
     spadePlate.castShadow = true;
     spadeGroup.add(spadePlate);
 
-    // Triangular flange cheeks bracing the spade blade
     const spadeCheekGeo = createSideExtrudeGeo(
       [
-        [0.027, -0.08],
-        [0.216, 0.027],
-        [0.027, 0.175],
+        [0.024, -0.07],
+        [0.185, 0.024],
+        [0.024, 0.15],
       ],
-      0.043
+      0.038
     );
-    for (const cx of [-0.108, 0.108]) {
+    for (const cx of [-0.092, 0.092]) {
       const cheek = new THREE.Mesh(spadeCheekGeo, mats.oliveDark);
-      cheek.position.set(cx, 0, -0.027);
+      cheek.position.set(cx, 0, -0.024);
       spadeGroup.add(cheek);
     }
 
-    // Tow lunette ring behind spade
-    const towRing = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.024, 6, 12), mats.steel);
+    const towRing = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.02, 6, 12), mats.steel);
     towRing.rotation.x = Math.PI / 2;
-    towRing.position.set(0, 0.068, -0.19);
+    towRing.position.set(0, 0.058, -0.16);
     spadeGroup.add(towRing);
   }
 
   // Cleaning rod strapped neatly along the right (-X) tubular trail leg
   addStrutBetween(
     e.turret,
-    new THREE.Vector3(-0.46, 0.39, -0.46),
-    new THREE.Vector3(-0.84, 0.22, -1.56),
-    0.019,
-    0.019,
+    new THREE.Vector3(-0.4, 0.34, -0.4),
+    new THREE.Vector3(-0.73, 0.19, -1.36),
+    0.016,
+    0.016,
     mats.wood,
     8
   );
 
-  // --- STATIONARY ANGLED U-TROUGH CRADLE, UPPER RECUPERATOR CYLINDER & CONTROLS ---
-  const barrelY = 0.91;
+  // --- ICONIC ZiS-3 TRIPLE-TUBE STACK: PROMINENT CYLINDERS BOTH ABOVE AND BELOW BARREL! ---
+  // Verified directly on All-Pyrenees & Wikipedia ZiS-3 museum photos:
+  //   - Upper olive cylindrical recoil buffer tube ABOVE barrel (r = 0.058, z = 0.26..1.38)
+  //   - Slender 76 mm barrel in the middle (y = barrelY = 0.78)
+  //   - Lower olive cylindrical recuperator tube BELOW barrel (r = 0.062, z = 0.22..1.44)
+  //   - Held cleanly by slim cradle trough rails + twin circular steel yoke bands so BOTH
+  //     top AND bottom olive cylinders read clearly as twin parallel cylinders sandwiching the gun!
+  const barrelY = 0.78;
 
-  // Angled U-trough recoil cradle underneath the barrel
-  const cradleBottom = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.095, 1.43), mats.olive);
-  cradleBottom.position.set(0, barrelY - 0.175, 0.97);
-  cradleBottom.castShadow = true;
-  e.turret.add(cradleBottom);
+  // Slim center guide rails directly under barrel bridging carriage to lower cylinder
+  const cradleSpine = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 1.02), mats.oliveDark);
+  cradleSpine.position.set(0, barrelY - 0.078, 0.74);
+  e.turret.add(cradleSpine);
 
-  for (const side of [-1, 1]) {
-    const troughWall = new THREE.Mesh(new THREE.BoxGeometry(0.049, 0.175, 1.4), mats.oliveDark);
-    troughWall.position.set(side * 0.11, barrelY - 0.108, 0.97);
-    troughWall.rotation.z = side * 0.14;
-    e.turret.add(troughWall);
-  }
+  // 1) PROMINENT EXPOSED LOWER OLIVE CYLINDRICAL RECUPERATOR TUBE BELOW THE BARREL!
+  const lowerRecup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.062, 0.064, 1.24, 14),
+    mats.olive
+  );
+  lowerRecup.rotation.x = Math.PI / 2;
+  lowerRecup.position.set(0, barrelY - 0.132, 0.84); // z = 0.22..1.46
+  lowerRecup.castShadow = true;
+  e.turret.add(lowerRecup);
 
-  // Under-cradle hydraulic buffer tube peeking inside trough
-  const lowerBuffer = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.049, 1.3, 10), mats.gunMetal);
-  lowerBuffer.rotation.x = Math.PI / 2;
-  lowerBuffer.position.set(0, barrelY - 0.115, 1.03);
-  e.turret.add(lowerBuffer);
+  const lowCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.07, 0.072, 14), mats.oliveDark);
+  lowCollar.rotation.x = Math.PI / 2;
+  lowCollar.position.set(0, barrelY - 0.132, 1.46);
+  e.turret.add(lowCollar);
 
-  // PROMINENT SINGLE CYLINDRICAL RECUPERATOR CYLINDER ABOVE THE BARREL (Key ZiS-3 signature!)
+  const lowCap = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.062, 0.085, 12), mats.steel);
+  lowCap.rotation.x = Math.PI / 2;
+  lowCap.position.set(0, barrelY - 0.132, 1.53);
+  e.turret.add(lowCap);
+
+  const lowPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.036, 8), mats.brass);
+  lowPlug.rotation.x = Math.PI / 2;
+  lowPlug.position.set(0, barrelY - 0.132, 1.585);
+  e.turret.add(lowPlug);
+
+  // 2) PROMINENT EXPOSED UPPER OLIVE CYLINDRICAL RECOIL BUFFER TUBE ABOVE THE BARREL!
   const upperRecup = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.068, 0.07, 1.51, 14),
+    new THREE.CylinderGeometry(0.056, 0.058, 1.16, 14),
     mats.olive
   );
   upperRecup.rotation.x = Math.PI / 2;
-  upperRecup.position.set(0, barrelY + 0.17, 1.16);
+  upperRecup.position.set(0, barrelY + 0.132, 0.84); // z = 0.26..1.42
   upperRecup.castShadow = true;
   e.turret.add(upperRecup);
 
-  // Stepped front cap & brass valve plug on the upper recuperator cylinder
-  const recupCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.076, 0.08, 14), mats.steel);
-  recupCollar.rotation.x = Math.PI / 2;
-  recupCollar.position.set(0, barrelY + 0.17, 1.93);
-  e.turret.add(recupCollar);
+  const upCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.064, 0.068, 14), mats.oliveDark);
+  upCollar.rotation.x = Math.PI / 2;
+  upCollar.position.set(0, barrelY + 0.132, 1.42);
+  e.turret.add(upCollar);
 
-  const recupCap = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.065, 0.095, 12), mats.gunMetal);
-  recupCap.rotation.x = Math.PI / 2;
-  recupCap.position.set(0, barrelY + 0.17, 2.01);
-  e.turret.add(recupCap);
+  const upCap = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 0.08, 12), mats.steel);
+  upCap.rotation.x = Math.PI / 2;
+  upCap.position.set(0, barrelY + 0.132, 1.49);
+  e.turret.add(upCap);
 
-  const recupPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.04, 8), mats.brass);
-  recupPlug.rotation.x = Math.PI / 2;
-  recupPlug.position.set(0, barrelY + 0.17, 2.07);
-  e.turret.add(recupPlug);
+  const upPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.034, 8), mats.brass);
+  upPlug.rotation.x = Math.PI / 2;
+  upPlug.position.set(0, barrelY + 0.132, 1.54);
+  e.turret.add(upPlug);
 
-  // Twin steel yoke clamps binding the over-barrel recuperator cleanly to the cradle
-  for (const cz of [0.78, 1.59]) {
-    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.34, 0.074), mats.steel);
-    yoke.position.set(0, barrelY + 0.04, cz);
+  // Twin slim steel vertical yoke clamps uniting upper cylinder, barrel slide & lower cylinder!
+  for (const cz of [0.64, 1.24]) {
+    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.34, 0.058), mats.oliveDark);
+    yoke.position.set(0, barrelY, cz);
     e.turret.add(yoke);
   }
 
   // Twin rear slide rails flanking the sliding-wedge breech block
   for (const side of [-1, 1]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.057, 0.86), mats.steel);
-    rail.position.set(side * 0.155, barrelY - 0.054, -0.08);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.048, 0.72), mats.steel);
+    rail.position.set(side * 0.135, barrelY - 0.045, -0.08);
     e.turret.add(rail);
   }
 
-  // Gunner's spoked elevating & traversing handwheels + panoramic sight on gunner's left (+X)!
-  addSpokedHandwheel(e.turret, 0.34, 0.76, 0.054, 0.142, mats.steel, mats.brass, 'x', 1);
-  addSpokedHandwheel(e.turret, 0.28, 0.59, -0.12, 0.122, mats.steel, mats.brass, 'z', -1);
+  // Gunner's spoked elevating & traversing handwheels + panoramic sight on gunner's left (+X)
+  addSpokedHandwheel(e.turret, 0.29, 0.66, 0.04, 0.122, mats.steel, mats.brass, 'x', 1);
+  addSpokedHandwheel(e.turret, 0.24, 0.51, -0.1, 0.105, mats.steel, mats.brass, 'z', -1);
 
-  const sightMount = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.22, 0.068), mats.steel);
-  sightMount.position.set(0.32, 0.97, 0.22);
+  const sightMount = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.18, 0.058), mats.steel);
+  sightMount.position.set(0.28, 0.84, 0.18);
   e.turret.add(sightMount);
 
-  const sightScope = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.32, 10), mats.gunMetal);
+  const sightScope = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.28, 10), mats.gunMetal);
   sightScope.rotation.x = Math.PI / 2;
-  sightScope.position.set(0.32, 1.07, 0.27);
+  sightScope.position.set(0.28, 0.92, 0.22);
   e.turret.add(sightScope);
 
-  const sightDial = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.068, 10), mats.brass);
-  sightDial.position.set(0.32, 1.12, 0.19);
+  const sightDial = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.058, 10), mats.brass);
+  sightDial.position.set(0.28, 0.96, 0.15);
   e.turret.add(sightDial);
 
-  // --- RECOILING 76 mm BARREL, VERTICAL SLIDING-WEDGE BREECH & COMPACT DOUBLE-BAFFLE MUZZLE BRAKE ---
+  // --- RECOILING 76 mm L/42 BARREL (true 1:1 KV-2 length 2.94 u -> tip z = +2.70 u!) ---
   const barrelGroup = new THREE.Group();
   e.turret.add(barrelGroup);
   e.barrelGroup = barrelGroup;
 
   // Compact vertical sliding-wedge breech block & operating lever
-  const breechBlock = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.4), mats.steel);
-  breechBlock.position.set(0, barrelY, -0.19);
+  const breechBlock = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.34), mats.steel);
+  breechBlock.position.set(0, barrelY, -0.18);
   breechBlock.castShadow = true;
   barrelGroup.add(breechBlock);
 
-  const breechWedge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.19, 0.08), mats.gunMetal);
-  breechWedge.position.set(0, barrelY - 0.027, -0.4);
+  const breechWedge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.068), mats.gunMetal);
+  breechWedge.position.set(0, barrelY - 0.022, -0.35);
   barrelGroup.add(breechWedge);
 
-  const breechLever = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.27, 8), mats.brass);
+  const breechLever = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.23, 8), mats.brass);
   breechLever.rotation.z = Math.PI / 2;
-  breechLever.position.set(-0.2, barrelY + 0.08, -0.27);
+  breechLever.position.set(-0.17, barrelY + 0.068, -0.24);
   barrelGroup.add(breechLever);
 
-  // Rear recoil lug coupling barrel to over-barrel recuperator rod
-  const recoilLug = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.12), mats.steel);
-  recoilLug.position.set(0, barrelY + 0.11, 0.22);
+  // Recoil lugs coupling breech to BOTH upper & lower cylinders!
+  const recoilLug = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.31, 0.1), mats.steel);
+  recoilLug.position.set(0, barrelY, 0.16);
   barrelGroup.add(recoilLug);
 
-  const recupRod = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.46, 8), mats.chrome);
-  recupRod.rotation.x = Math.PI / 2;
-  recupRod.position.set(0, barrelY + 0.17, 0.35);
-  barrelGroup.add(recupRod);
+  for (const sy of [-1, 1]) {
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 8), mats.chrome);
+    rod.rotation.x = Math.PI / 2;
+    rod.position.set(0, barrelY + sy * 0.132, 0.24);
+    barrelGroup.add(rod);
+  }
 
-  // Slender 76 mm L/42 barrel (exposed forward reach past shield z=0.54 -> tip z=3.55 u!)
-  const barrelRear = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.1, 0.92, 14), mats.olive);
+  // Slender smoothly tapering 76.2 mm L/42 barrel (z = -0.02..+2.42 -> muzzle brake to +2.70 u!)
+  const barrelRear = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.078, 0.86, 14), mats.olive);
   barrelRear.rotation.x = Math.PI / 2;
-  barrelRear.position.set(0, barrelY, 0.46);
+  barrelRear.position.set(0, barrelY, 0.4);
   barrelRear.castShadow = true;
   barrelGroup.add(barrelRear);
 
-  const barrelMid = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.086, 1.13, 14), mats.olive);
-  barrelMid.rotation.x = Math.PI / 2;
-  barrelMid.position.set(0, barrelY, 1.48);
-  barrelMid.castShadow = true;
-  barrelGroup.add(barrelMid);
-
-  const barrelFront = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.07, 1.21, 14), mats.olive);
+  const barrelFront = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.066, 1.62, 14), mats.olive);
   barrelFront.rotation.x = Math.PI / 2;
-  barrelFront.position.set(0, barrelY, 2.65);
+  barrelFront.position.set(0, barrelY, 1.62);
   barrelFront.castShadow = true;
   barrelGroup.add(barrelFront);
 
-  // Compact cylindrical double-baffle ZiS-3 muzzle brake (z = 3.24..3.54)
+  // AUTHENTIC 4BO-OLIVE CAST ROUNDED-TAPERED DOUBLE-BAFFLE ZiS-3 MUZZLE BRAKE (z = 2.40..2.70)
+  // Verified directly vs Relic ZiS-3 close-ups & All-Pyrenees museum photo:
+  //   - Smooth conical 4BO-olive rear taper flaring up from barrel tip
+  //   - Cast 4BO-olive rounded-oval body with 2 angled/trapezoidal side blast windows per side
+  //   - Thick curved 4BO-olive center baffle wall + rounded bullnose front crown + deep 76mm bore!
   const brakeGroup = new THREE.Group();
-  brakeGroup.position.set(0, barrelY, 3.4);
+  brakeGroup.position.set(0, barrelY, 2.55);
   barrelGroup.add(brakeGroup);
 
-  const brakeCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.065, 0.08, 14), mats.gunMetal);
-  brakeCollar.rotation.x = Math.PI / 2;
-  brakeCollar.position.z = -0.135;
-  brakeGroup.add(brakeCollar);
+  const rearCone = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.052, 0.075, 16), mats.olive);
+  rearCone.rotation.x = Math.PI / 2;
+  rearCone.position.z = -0.115;
+  rearCone.castShadow = true;
+  brakeGroup.add(rearCone);
 
-  const brakeCore = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.28, 14), mats.gunMetal);
-  brakeCore.rotation.x = Math.PI / 2;
-  brakeCore.castShadow = true;
-  brakeGroup.add(brakeCore);
+  const brakeBody = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.084, 0.2, 16), mats.olive);
+  brakeBody.rotation.x = Math.PI / 2;
+  brakeBody.scale.set(1.06, 0.94, 1.0);
+  brakeBody.position.z = 0.015;
+  brakeBody.castShadow = true;
+  brakeGroup.add(brakeBody);
 
-  // Twin recessed dark side gas-vent slots + thin vertical steel baffle dividers
-  for (const bz of [-0.056, 0.056]) {
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.194, 0.092, 0.065), mats.bore);
-    vent.position.z = bz;
-    brakeGroup.add(vent);
-  }
-  for (const rz of [-0.11, 0, 0.118]) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.097, 0.097, 0.03, 14), mats.steel);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.z = rz;
-    brakeGroup.add(ring);
-  }
+  // Rear larger & front slightly smaller dark recessed side blast windows (matching Relic photo!)
+  const rearVent = new THREE.Mesh(new THREE.BoxGeometry(0.176, 0.084, 0.062), mats.bore);
+  rearVent.position.z = -0.026;
+  brakeGroup.add(rearVent);
 
-  // Dark recessed hollow bore at exact muzzle tip
-  addHollowBore(barrelGroup, 0, barrelY, 3.542, 0.048, mats.bore);
+  const frontVent = new THREE.Mesh(new THREE.BoxGeometry(0.172, 0.074, 0.052), mats.bore);
+  frontVent.position.z = 0.062;
+  brakeGroup.add(frontVent);
 
-  // Exact muzzle anchor inside barrelGroup
-  e.muzzle.position.set(0, barrelY, 3.55);
+  // Smooth bullnose rounded 4BO-olive front crown (NO jagged silver rings!)
+  const frontNose = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.08, 0.036, 16), mats.oliveDark);
+  frontNose.rotation.x = Math.PI / 2;
+  frontNose.position.z = 0.132;
+  brakeGroup.add(frontNose);
+
+  // Dark recessed hollow 76.2 mm bore at exact muzzle tip (z = 2.70)
+  addHollowBore(barrelGroup, 0, barrelY, 2.702, 0.04, mats.bore);
+
+  e.muzzle.position.set(0, barrelY, 2.7);
   barrelGroup.add(e.muzzle);
 
   // --- ARTILLERY HEDGEHOG GUNNER AT GUNNER'S LEFT STATION (+X) ---
-  addGunnerTorso(e.turret, 0.46, 0.54, -0.46, mats, 1.32);
+  addGunnerTorso(e.turret, 0.4, 0.46, -0.4, mats, 1.2);
   e.commanderHead = buildPlushSovietHedgehog();
-  e.commanderHead.scale.setScalar(0.86);
-  e.commanderHead.position.set(0.46, 0.9, -0.46);
+  e.commanderHead.scale.setScalar(0.8);
+  e.commanderHead.position.set(0.4, 0.79, -0.4);
   e.commanderHead.rotation.y = 0;
   e.turret.add(e.commanderHead);
 }
 
 // ============================================================================
+// BS-3 EMPLACEMENT PIT VARIANTS (3 distinct alternatives to contrast with ZiS-3!)
+//   'log'      (Option A): Hexagonal Stacked-Log Timber Dugout + Brass Shell Racks + Scissor Periscope
+//   'camo'     (Option B): 4-Pole Camo-Netted AT Ambush Frame + Earthen Berm + Spent Brass Casings
+//   'concrete' (Option C): Precast Concrete & Earth Heavy AT Breastwork + Ammo Pallets + Shell Bench
+// ============================================================================
+function addBs3LogDugoutPit(root, mats) {
+  const R = 2.28;
+  const padH = 0.1;
+
+  // Angular octagonal dark packed-earth pit foundation
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.34, R + 0.56, padH, 8), mats.earth);
+  pad.position.y = padH * 0.5;
+  pad.rotation.y = Math.PI / 8;
+  pad.receiveShadow = true;
+  root.add(pad);
+
+  // Heavy timber rear loading ramp & sleepers across open rear (-Z)
+  for (let p = 0; p < 5; p++) {
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(2.34, 0.06, 0.32),
+      p % 2 === 0 ? mats.wood : mats.woodDark
+    );
+    plank.position.set(0, padH + 0.012, -0.82 - p * 0.36);
+    plank.receiveShadow = true;
+    root.add(plank);
+  }
+  // Heavy triangular wheel chock beams anchored on the pit floor
+  for (const side of [-1, 1]) {
+    const chock = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.16), mats.woodDark);
+    chock.position.set(side * 0.78, padH + 0.05, 0.05);
+    root.add(chock);
+  }
+
+  // Sharp 5-segment angular stacked pine-log revetment wrapping front & sides!
+  // Vertices forming an unmistakable hexagonal open-rear timber bunker silhouette:
+  const wallPts = [
+    new THREE.Vector3(-2.12, 0, -1.08), // 0: Rear-right corner post
+    new THREE.Vector3(-2.22, 0, 0.72), // 1: Mid-right corner post
+    new THREE.Vector3(-1.12, 0, 2.08), // 2: Front-right corner post
+    new THREE.Vector3(1.12, 0, 2.08), // 3: Front-left corner post
+    new THREE.Vector3(2.22, 0, 0.72), // 4: Mid-left corner post
+    new THREE.Vector3(2.12, 0, -1.08), // 5: Rear-left corner post
+  ];
+
+  // 3 stacked horizontal notched pine logs along each wall segment (front center 2-row for barrel clearance!)
+  for (let s = 0; s < wallPts.length - 1; s++) {
+    const a = wallPts[s];
+    const b = wallPts[s + 1];
+    const isFront = s === 2;
+    const courses = isFront ? 2 : 3;
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const segLen = dir.length() + 0.24; // interlocking notched log overhang at corners!
+    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const yaw = Math.atan2(dir.x, dir.z);
+
+    for (let c = 0; c < courses; c++) {
+      const ly = padH + 0.13 + c * 0.245;
+      const log = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.128, 0.134, segLen, 10),
+        c % 2 === 0 ? mats.logBark : mats.woodDark
+      );
+      log.position.set(mid.x, ly, mid.z);
+      log.rotation.order = 'YXZ';
+      log.rotation.y = yaw;
+      log.rotation.x = Math.PI / 2;
+      log.castShadow = true;
+      log.receiveShadow = true;
+      root.add(log);
+
+      // Pale sawn log end-caps for crisp cartoon-realism readability!
+      for (const endSign of [-1, 1]) {
+        const cap = new THREE.Mesh(new THREE.CircleGeometry(0.112, 10), mats.logEnd);
+        cap.position
+          .set(mid.x, ly, mid.z)
+          .addScaledVector(dir.clone().normalize(), endSign * (segLen * 0.5 + 0.004));
+        cap.lookAt(cap.position.clone().addScaledVector(dir, endSign));
+        root.add(cap);
+      }
+    }
+
+    // Low sloped dark earth berm mounded cleanly outside each timber wall
+    const outNorm = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
+    if (outNorm.dot(mid) < 0) outNorm.negate();
+    const berm = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.34, segLen * 0.92), mats.earth);
+    berm.position.set(mid.x + outNorm.x * 0.3, padH + 0.14, mid.z + outNorm.z * 0.3);
+    berm.rotation.y = yaw;
+    berm.receiveShadow = true;
+    root.add(berm);
+  }
+
+  // Sturdy vertical timber revetment stakes bracing every corner
+  for (const pt of wallPts) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 1.02, 8), mats.woodDark);
+    post.position.set(pt.x, padH + 0.48, pt.z);
+    post.castShadow = true;
+    root.add(post);
+  }
+
+  // Left side timber ammo bay: stacked long 100mm crates + upright timber rack of gleaming brass 100mm rounds!
+  addSovietAmmoCrate(root, 1.62, padH, -1.62, -0.24, mats, {
+    width: 1.24,
+    height: 0.38,
+    depth: 0.56,
+    shellCount: 3,
+    shellR: 0.06,
+    shellLen: 0.72,
+    open: true,
+  });
+  addSovietAmmoCrate(root, 1.68, padH, -0.78, -1.52, mats, {
+    width: 1.06,
+    height: 0.34,
+    depth: 0.52,
+    open: false,
+  });
+
+  // Upright brass 100mm AP shell rack standing neatly inside right timber corner (-X)
+  const rackBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.78), mats.wood);
+  rackBase.position.set(-1.62, padH + 0.04, -1.36);
+  root.add(rackBase);
+  const rackRail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.78), mats.woodDark);
+  rackRail.position.set(-1.62, padH + 0.44, -1.36);
+  root.add(rackRail);
+  for (let i = 0; i < 4; i++) {
+    const sz = -1.64 + i * 0.185;
+    const brass = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.06, 0.62, 10), mats.brass);
+    brass.position.set(-1.62, padH + 0.39, sz);
+    brass.castShadow = true;
+    root.add(brass);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.054, 0.24, 10), mats.warhead);
+    tip.position.set(-1.62, padH + 0.82, sz);
+    root.add(tip);
+  }
+
+  // Iconic Soviet artillery commander's scissor-periscope ("rabbit ears") on tripod on front-right parapet!
+  const periX = -1.78;
+  const periZ = 1.02;
+  const periTop = new THREE.Vector3(periX, padH + 1.18, periZ);
+  for (let l = 0; l < 3; l++) {
+    const a = (l / 3) * Math.PI * 2 + 0.4;
+    addStrutBetween(
+      root,
+      new THREE.Vector3(periX + Math.cos(a) * 0.28, padH + 0.76, periZ + Math.sin(a) * 0.28),
+      periTop,
+      0.018,
+      0.022,
+      mats.steel,
+      6
+    );
+  }
+  const periHead = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.056, 0.14, 10), mats.oliveDark);
+  periHead.position.copy(periTop).add(new THREE.Vector3(0, 0.07, 0));
+  root.add(periHead);
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.3, 8), mats.olive);
+    arm.position.set(periX + s * 0.09, padH + 1.38, periZ);
+    arm.rotation.z = -s * 0.34;
+    root.add(arm);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.07), mats.gunMetal);
+    lens.position.set(periX + s * 0.15, padH + 1.52, periZ + 0.02);
+    root.add(lens);
+  }
+}
+
+// ============================================================================
 // 2. 100 mm FIELD / AT GUN M1944 (BS-3)
-// True 1:1 KV-2 Scale | Pit R=2.42 | Shield W=1.78, H=1.32 (~36° slope)
-// Signature: ICONIC DUAL TIRES PER SIDE (4 WHEELS TOTAL! x=±0.72 & ±0.96, R=0.42),
-// very long sleek 100mm L/53.5 barrel reaching z=4.95 u with CLEAN TOP PROFILE
-// (NO top recuperator!), under-barrel perforated cradle shroud, welded box trails
+// True 1:1 KV-2 Scale (KV-2 6.79 m = 4.85 u -> 1.40 m/u):
+//   Real L = ~8.95 m firing (9.37 m travel) -> 6.38 u (z = -2.14..+4.24; +46% longer than ZiS-3!)
+//   Real Barrel w/ brake = 5.96 m -> 4.26 u (z = -0.02..+4.24; +45% longer than ZiS-3!)
+//   Real W = 2.15 m -> 1.96 u across ICONIC 4 DUAL TIRES (x = ±0.66 & ±0.88, R = 0.39)
+//   Real H = 1.50 m -> 1.46 u shield top
+// Verified vs TVD.IM close-up & toysforboys4.eu museum walkarounds:
+//   - Log-revetted hexagonal timber dugout (Option A) with notched dark pine logs,
+//     vertical corner stakes, upright 100 mm brass shell rack & scissor-periscope tripod
+//   - 4BO-olive heavy smooth cylindrical bullnose double-baffle BS-3 muzzle brake
+//   - Clean rounded semi-cylindrical olive under-barrel recoil cradle (NO top recuperator!)
+//   - 4 dual truck tires, heavy contoured sloped shield, heavy welded rectangular box-section trails
 // ============================================================================
 export function buildBs3Nest(e) {
   const mats = createSovietEmplacementMaterials(e);
 
-  // --- STATIONARY HORSESHOE SANDBAG PARAPET ON e.root (wider pit R=2.42, open rear!) ---
-  addHorseshoeSandbagPit(e.root, 2.42, mats, {
-    arcHalfDeg: 108,
-    lowerCount: 11,
-    upperCount: 10,
-    bagLen: 0.6,
-    bagR: 0.28,
-    plankSpan: 2.46,
-    plankCount: 6,
-    plankStep: 0.35,
-    plankDepth: 0.28,
-    padH: 0.1,
-  });
-
-  // Stacked 100mm wooden shell crates at open rear-left (+X, -Z)
-  addSovietAmmoCrate(e.root, 1.66, 0.1, -1.9, -0.32, mats, {
-    width: 1.18,
-    height: 0.4,
-    depth: 0.62,
-    shellCount: 3,
-    shellR: 0.064,
-    shellLen: 0.72,
-    open: true,
-  });
-  addSovietAmmoCrate(e.root, 1.92, 0.1, -1.12, -0.78, mats, {
-    width: 0.96,
-    height: 0.35,
-    depth: 0.56,
-    open: false,
-  });
-
-  // Spare 100mm steel transport canisters on rear-right duckboard
-  for (let c = 0; c < 2; c++) {
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.096, 1.13, 10), mats.oliveDark);
-    tube.rotation.z = Math.PI / 2;
-    tube.rotation.y = -0.18 + c * 0.24;
-    tube.position.set(-1.58, 0.2 + c * 0.19, -1.85 + c * 0.16);
-    tube.castShadow = true;
-    e.root.add(tube);
-  }
+  // --- STATIONARY LOG-REVETTED HEXAGONAL TIMBER DUGOUT ON e.root (Option A) ---
+  addBs3LogDugoutPit(e.root, mats);
 
   // --- ROTATING BS-3 CARRIAGE ON e.turret ---
   e.turret.position.set(0, 0.1, 0);
   e.root.add(e.turret);
 
-  const axleY = 0.42;
-  const axleZ = 0.46;
+  const axleY = 0.39;
+  const axleZ = 0.42;
 
   // Wide reinforced transverse axle beam & torsion-bar bolster
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.08, 12), mats.oliveDark);
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 1.92, 12), mats.oliveDark);
   axle.rotation.z = Math.PI / 2;
   axle.position.set(0, axleY, axleZ);
   axle.castShadow = true;
   e.turret.add(axle);
 
-  const bolster = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.24, 0.4), mats.oliveDark);
-  bolster.position.set(0, axleY + 0.054, axleZ);
+  const bolster = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.22, 0.36), mats.oliveDark);
+  bolster.position.set(0, axleY + 0.048, axleZ);
   bolster.castShadow = true;
   e.turret.add(bolster);
 
   // Heavy top carriage saddle & welded trunnion cheeks
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.51, 0.73), mats.olive);
-  saddle.position.set(0, 0.69, 0.32);
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.46, 0.66), mats.olive);
+  saddle.position.set(0, 0.64, 0.28);
   saddle.castShadow = true;
   e.turret.add(saddle);
 
-  // ICONIC BS-3 DUAL TIRES PER SIDE (2 tires side-by-side per hub = 4 WHEELS TOTAL!)
+  // ICONIC BS-3 DUAL TIRES PER SIDE (2 chunky tires side-by-side per hub = 4 WHEELS TOTAL!)
   for (const side of [-1, 1]) {
-    // Heavy steel brake drum & hub spacer uniting the twin tires
-    const hubSpacer = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.38, 12), mats.steel);
+    const hubSpacer = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.34, 12), mats.steel);
     hubSpacer.rotation.z = Math.PI / 2;
-    hubSpacer.position.set(side * 0.84, axleY, axleZ);
+    hubSpacer.position.set(side * 0.77, axleY, axleZ);
     e.turret.add(hubSpacer);
 
-    for (const xOffset of [0.72, 0.96]) {
-      const wheel = buildSovietArtilleryWheel(0.42, 0.175, mats);
+    for (const xOffset of [0.66, 0.88]) {
+      const wheel = buildSovietArtilleryWheel(0.39, 0.165, mats);
       wheel.position.set(side * xOffset, axleY, axleZ);
       e.turret.add(wheel);
       e.wheels.push(wheel);
     }
   }
 
-  // --- WIDE, HEAVILY SLOPED (~36° REARWARD) STEPPED/CONTOURED BS-3 GUN SHIELD ---
+  // --- WIDE, HEAVILY SLOPED (~36° REARWARD) STEPPED/CONTOURED BS-3 GUN SHIELD (top y ≈ 1.46 u) ---
   const shieldGroup = new THREE.Group();
-  shieldGroup.position.set(0, 0.98, 0.65);
+  shieldGroup.position.set(0, 0.91, 0.6);
   shieldGroup.rotation.x = -0.628; // ~36° rearward slope!
   e.turret.add(shieldGroup);
 
-  const shW = 1.78;
-  const shH = 1.32;
-  const hw = shW * 0.5; // 0.89
-  const hh = shH * 0.5; // 0.66
+  const shW = 1.64;
+  const shH = 1.22;
+  const hw = shW * 0.5; // 0.82
+  const hh = shH * 0.5; // 0.61
 
-  // Contoured BS-3 silhouette: angled upper outer corners, raised central bridge, stepped left sight cutout!
   const bsShieldShape = new THREE.Shape();
   bsShieldShape.moveTo(-hw, -hh);
-  bsShieldShape.lineTo(-hw, hh - 0.3);
-  bsShieldShape.lineTo(-hw + 0.24, hh - 0.08); // angled upper-right corner
-  bsShieldShape.lineTo(-0.3, hh - 0.08);
-  bsShieldShape.lineTo(-0.22, hh + 0.068); // raised central bridge over barrel slot
-  bsShieldShape.lineTo(0.22, hh + 0.068);
-  bsShieldShape.lineTo(0.3, hh - 0.08);
-  bsShieldShape.lineTo(0.4, hh - 0.08);
-  bsShieldShape.lineTo(0.4, hh - 0.24); // stepped left sight cutout notch (+X)
-  bsShieldShape.lineTo(0.61, hh - 0.24);
-  bsShieldShape.lineTo(0.63, hh - 0.08);
-  bsShieldShape.lineTo(hw - 0.22, hh - 0.08);
-  bsShieldShape.lineTo(hw, hh - 0.3); // angled upper-left corner
+  bsShieldShape.lineTo(-hw, hh - 0.27);
+  bsShieldShape.lineTo(-hw + 0.22, hh - 0.07);
+  bsShieldShape.lineTo(-0.27, hh - 0.07);
+  bsShieldShape.lineTo(-0.2, hh + 0.062);
+  bsShieldShape.lineTo(0.2, hh + 0.062);
+  bsShieldShape.lineTo(0.27, hh - 0.07);
+  bsShieldShape.lineTo(0.37, hh - 0.07);
+  bsShieldShape.lineTo(0.37, hh - 0.22);
+  bsShieldShape.lineTo(0.56, hh - 0.22);
+  bsShieldShape.lineTo(0.58, hh - 0.07);
+  bsShieldShape.lineTo(hw - 0.2, hh - 0.07);
+  bsShieldShape.lineTo(hw, hh - 0.27);
   bsShieldShape.lineTo(hw, -hh);
   bsShieldShape.closePath();
 
-  // Central barrel & under-cradle slot
   const bsBarrelSlot = new THREE.Path();
-  bsBarrelSlot.moveTo(-0.196, -0.35);
-  bsBarrelSlot.lineTo(0.196, -0.35);
-  bsBarrelSlot.lineTo(0.196, 0.34);
-  bsBarrelSlot.lineTo(-0.196, 0.34);
+  bsBarrelSlot.moveTo(-0.18, -0.32);
+  bsBarrelSlot.lineTo(0.18, -0.32);
+  bsBarrelSlot.lineTo(0.18, 0.31);
+  bsBarrelSlot.lineTo(-0.18, 0.31);
   bsBarrelSlot.closePath();
   bsShieldShape.holes.push(bsBarrelSlot);
 
-  const bsShieldGeo = new THREE.ExtrudeGeometry(bsShieldShape, { depth: 0.056, bevelEnabled: false });
-  bsShieldGeo.translate(0, 0, -0.028);
+  const bsShieldGeo = new THREE.ExtrudeGeometry(bsShieldShape, { depth: 0.052, bevelEnabled: false });
+  bsShieldGeo.translate(0, 0, -0.026);
   const bsShieldMesh = new THREE.Mesh(bsShieldGeo, mats.olive);
   bsShieldMesh.castShadow = true;
   bsShieldMesh.receiveShadow = true;
   shieldGroup.add(bsShieldMesh);
 
-  // Subtle top lip reinforcement along raised central bridge
-  const bridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.054, 0.12), mats.oliveLight);
-  bridgeCap.position.set(0, hh + 0.054, -0.04);
+  const bridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.048, 0.11), mats.oliveLight);
+  bridgeCap.position.set(0, hh + 0.048, -0.036);
   shieldGroup.add(bridgeCap);
 
-  // Twin outward-angled front armored housings flanking the cradle slot (iconic BS-3!)
+  // Twin outward-angled front armored wing housings flanking the cradle slot (iconic BS-3!)
   for (const side of [-1, 1]) {
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.59, 0.24), mats.oliveDark);
-    housing.position.set(side * 0.3, -0.054, 0.115);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.54, 0.22), mats.oliveDark);
+    housing.position.set(side * 0.275, -0.048, 0.105);
     housing.rotation.y = side * 0.24;
     housing.castShadow = true;
     shieldGroup.add(housing);
 
-    const housingTop = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.255), mats.oliveLight);
-    housingTop.position.set(side * 0.3, 0.245, 0.115);
+    const housingTop = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.055, 0.235), mats.oliveLight);
+    housingTop.position.set(side * 0.275, 0.225, 0.105);
     housingTop.rotation.y = side * 0.24;
     shieldGroup.add(housingTop);
   }
 
-  // Hinged lower armored apron hanging beneath wide axle
-  const lowerApron = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.32, 0.048), mats.oliveDark);
-  lowerApron.position.set(0, 0.28, 0.97);
+  const lowerApron = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.28, 0.044), mats.oliveDark);
+  lowerApron.position.set(0, 0.26, 0.88);
   lowerApron.rotation.x = -0.24;
   lowerApron.castShadow = true;
   e.turret.add(lowerApron);
 
-  // Diagonal rear shield support braces
   for (const side of [-1, 1]) {
     addStrutBetween(
       e.turret,
-      new THREE.Vector3(side * 0.49, 0.49, 0.32),
-      new THREE.Vector3(side * 0.65, 1.03, 0.57),
+      new THREE.Vector3(side * 0.45, 0.45, 0.29),
+      new THREE.Vector3(side * 0.6, 0.95, 0.52),
+      0.028,
       0.03,
-      0.032,
       mats.steel,
       8
     );
   }
 
-  // --- HEAVY WELDED RECTANGULAR BOX-SECTION SPLIT TRAIL BEAMS + MASSIVE FLANGED SPADES ---
+  // --- HEAVY WELDED RECTANGULAR BOX-SECTION SPLIT TRAIL BEAMS + MASSIVE SPADES (to z = -2.14 u!) ---
   for (const side of [-1, 1]) {
-    const hip = new THREE.Vector3(side * 0.3, 0.46, 0.19);
-    const mid = new THREE.Vector3(side * 0.78, 0.28, -1.13);
-    const toe = new THREE.Vector3(side * 1.24, 0.12, -2.4);
+    const hip = new THREE.Vector3(side * 0.27, 0.42, 0.16);
+    const mid = new THREE.Vector3(side * 0.72, 0.25, -0.98);
+    const toe = new THREE.Vector3(side * 1.14, 0.11, -2.1);
 
-    // Heavy carriage trail hinge gusset
-    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.27, 0.35), mats.oliveDark);
+    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.32), mats.oliveDark);
     gusset.position.copy(hip);
     e.turret.add(gusset);
 
-    // Tapered heavy welded RECTANGULAR BOX-SECTION beam (front thick half -> rear tapered half!)
-    addBoxBeamBetween(e.turret, hip, mid, 0.19, 0.22, mats.olive);
-    addBoxBeamBetween(e.turret, mid, toe, 0.155, 0.18, mats.olive);
+    addBoxBeamBetween(e.turret, hip, mid, 0.175, 0.2, mats.olive);
+    addBoxBeamBetween(e.turret, mid, toe, 0.142, 0.165, mats.olive);
 
-    // Welded top/bottom flange strips & stiffening ribs on box-section trail
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.25, 0.11), mats.oliveDark);
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.1), mats.oliveDark);
     rib.position.copy(mid);
     rib.rotation.y = -side * 0.36;
     e.turret.add(rib);
 
-    // Massive flanged rear digging spade anchored firmly in the ground
     const spadeGroup = new THREE.Group();
-    spadeGroup.position.set(side * 1.28, 0.11, -2.45);
+    spadeGroup.position.set(side * 1.18, 0.1, -2.14);
     spadeGroup.rotation.y = -side * 0.36;
     e.turret.add(spadeGroup);
 
-    const spadeMain = new THREE.Mesh(new THREE.BoxGeometry(0.51, 0.38, 0.1), mats.steel);
-    spadeMain.position.set(0, 0.054, -0.027);
+    const spadeMain = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.09), mats.steel);
+    spadeMain.position.set(0, 0.048, -0.024);
     spadeMain.rotation.x = 0.22;
     spadeMain.castShadow = true;
     spadeGroup.add(spadeMain);
 
-    const spadeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.22, 0.06), mats.gunMetal);
-    spadeBlade.position.set(0, -0.054, -0.08);
+    const spadeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.2, 0.054), mats.gunMetal);
+    spadeBlade.position.set(0, -0.048, -0.072);
     spadeGroup.add(spadeBlade);
 
-    // Flanged triangular reinforcing webs on both sides of spade
     const webGeo = createSideExtrudeGeo(
       [
-        [0.027, -0.08],
-        [0.324, 0.04],
-        [0.027, 0.243],
+        [0.024, -0.072],
+        [0.29, 0.036],
+        [0.024, 0.22],
       ],
-      0.054
+      0.048
     );
-    for (const wx of [-0.19, 0.19]) {
+    for (const wx of [-0.17, 0.17]) {
       const web = new THREE.Mesh(webGeo, mats.oliveDark);
-      web.position.set(wx, 0, -0.027);
+      web.position.set(wx, 0, -0.024);
       spadeGroup.add(web);
     }
 
-    // Heavy rear tow lunette eye
-    const lunette = new THREE.Mesh(new THREE.TorusGeometry(0.108, 0.03, 6, 12), mats.steel);
+    const lunette = new THREE.Mesh(new THREE.TorusGeometry(0.096, 0.026, 6, 12), mats.steel);
     lunette.rotation.x = Math.PI / 2;
-    lunette.position.set(0, 0.08, -0.24);
+    lunette.position.set(0, 0.072, -0.21);
     spadeGroup.add(lunette);
   }
 
-  // Curved steel 100mm shell loading tray slung cleanly between the split trails!
+  // Curved steel 100mm shell loading tray slung cleanly between the split trails
   const trayGroup = new THREE.Group();
-  trayGroup.position.set(0, 0.57, -1.03);
+  trayGroup.position.set(0, 0.52, -0.9);
   e.turret.add(trayGroup);
 
-  const trayFloor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.97), mats.steel);
+  const trayFloor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.036, 0.88), mats.steel);
   trayFloor.castShadow = true;
   trayGroup.add(trayFloor);
 
   for (const side of [-1, 1]) {
-    const trayLip = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.108, 0.97), mats.oliveDark);
-    trayLip.position.set(side * 0.15, 0.047, 0);
+    const trayLip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.098, 0.88), mats.oliveDark);
+    trayLip.position.set(side * 0.14, 0.042, 0);
     trayLip.rotation.z = -side * 0.25;
     trayGroup.add(trayLip);
 
-    // Cross-brace straps suspending tray from the two box-section trails
     addStrutBetween(
       e.turret,
-      new THREE.Vector3(side * 0.15, 0.57, -1.03),
-      new THREE.Vector3(side * 0.7, 0.34, -1.03),
-      0.022,
-      0.022,
+      new THREE.Vector3(side * 0.14, 0.52, -0.9),
+      new THREE.Vector3(side * 0.64, 0.31, -0.9),
+      0.02,
+      0.02,
       mats.steel,
       6
     );
   }
 
   // Ready 100mm shell resting on the loading tray
-  const readyCasing = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.62, 10), mats.brass);
+  const readyCasing = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.058, 0.56, 10), mats.brass);
   readyCasing.rotation.x = Math.PI / 2;
-  readyCasing.position.set(0, 0.08, -0.11);
+  readyCasing.position.set(0, 0.072, -0.1);
   trayGroup.add(readyCasing);
 
-  const readyWarhead = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.27, 10), mats.warhead);
+  const readyWarhead = new THREE.Mesh(new THREE.ConeGeometry(0.054, 0.24, 10), mats.warhead);
   readyWarhead.rotation.x = Math.PI / 2;
-  readyWarhead.position.set(0, 0.08, 0.34);
+  readyWarhead.position.set(0, 0.072, 0.3);
   trayGroup.add(readyWarhead);
 
-  // --- UNDER-BARREL TAPERED CRADLE SHROUD (CLEAN UPPER PROFILE, NO TOP RECUPERATOR!) ---
-  const barrelY = 1.02;
+  // --- CLEAN SEMI-CYLINDRICAL UNDER-BARREL OLIVE RECOIL CRADLE (NO TOP RECUPERATOR!) ---
+  // Verified on toysforboys4.eu BS-3 museum photos: clean smooth rounded olive under-cradle!
+  const barrelY = 0.94;
 
-  // Long tapered armored under-barrel shroud housing recoil & recuperator cylinders underneath
-  const shroudProfile = [
-    [0.32, barrelY - 0.32],
-    [2.27, barrelY - 0.23],
-    [2.38, barrelY - 0.055],
-    [0.32, barrelY - 0.027],
-  ];
-  const cradleShroud = new THREE.Mesh(createSideExtrudeGeo(shroudProfile, 0.32), mats.olive);
-  cradleShroud.castShadow = true;
-  cradleShroud.receiveShadow = true;
-  e.turret.add(cradleShroud);
+  const underCradle = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.126, 1.88, 16), mats.olive);
+  underCradle.rotation.x = Math.PI / 2;
+  underCradle.scale.set(1.18, 0.95, 1.0);
+  underCradle.position.set(0, barrelY - 0.145, 1.2); // z = 0.26..2.14
+  underCradle.castShadow = true;
+  underCradle.receiveShadow = true;
+  e.turret.add(underCradle);
 
-  // Under-cradle recoil & recuperator cylinder front caps protruding cleanly at front of shroud
-  for (const sx of [-0.074, 0.074]) {
-    const underCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.065, 2.1, 12), mats.gunMetal);
-    underCyl.rotation.x = Math.PI / 2;
-    underCyl.position.set(sx, barrelY - 0.18, 1.38);
-    e.turret.add(underCyl);
+  // Stepped armored front cradle cap & twin subtle flush cooling vents
+  const cradleFrontCap = new THREE.Mesh(new THREE.CylinderGeometry(0.106, 0.118, 0.11, 16), mats.oliveDark);
+  cradleFrontCap.rotation.x = Math.PI / 2;
+  cradleFrontCap.scale.set(1.14, 0.92, 1.0);
+  cradleFrontCap.position.set(0, barrelY - 0.145, 2.18);
+  e.turret.add(cradleFrontCap);
 
-    const endCap = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.068, 10), mats.steel);
-    endCap.rotation.x = Math.PI / 2;
-    endCap.position.set(sx, barrelY - 0.18, 2.44);
-    e.turret.add(endCap);
+  for (const sx of [-0.06, 0.06]) {
+    const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.05, 10), mats.steel);
+    plug.rotation.x = Math.PI / 2;
+    plug.position.set(sx, barrelY - 0.145, 2.25);
+    e.turret.add(plug);
   }
 
-  // Dark recessed oval cooling ports along both sides of the tapered BS-3 cradle shroud!
-  for (const side of [-1, 1]) {
-    for (let p = 0; p < 5; p++) {
-      const pz = 0.86 + p * 0.3;
-      const py = barrelY - 0.17 + p * 0.011;
-      const port = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.074, 4, 8), mats.bore);
-      port.rotation.x = Math.PI / 2;
-      port.scale.set(0.35, 1, 1);
-      port.position.set(side * 0.162, py, pz);
-      e.turret.add(port);
-    }
-  }
-
-  // Twin diagonal recoil / equilibrator struts bracing carriage saddle to gun cradle
+  // Twin diagonal equilibrator struts bracing carriage saddle to gun cradle
   for (const side of [-1, 1]) {
     addStrutBetween(
       e.turret,
-      new THREE.Vector3(side * 0.3, 0.49, 0.65),
-      new THREE.Vector3(side * 0.22, 0.97, 0.22),
-      0.049,
-      0.057,
+      new THREE.Vector3(side * 0.27, 0.45, 0.58),
+      new THREE.Vector3(side * 0.2, 0.89, 0.2),
+      0.044,
+      0.052,
       mats.gunMetal,
       10
     );
   }
 
   // Gunner's spoked elevating & traversing handwheels + sight on gunner's left (+X)
-  addSpokedHandwheel(e.turret, 0.42, 0.84, 0.08, 0.162, mats.steel, mats.brass, 'x', 1);
-  addSpokedHandwheel(e.turret, 0.36, 0.65, -0.135, 0.142, mats.steel, mats.brass, 'z', -1);
+  addSpokedHandwheel(e.turret, 0.38, 0.77, 0.07, 0.148, mats.steel, mats.brass, 'x', 1);
+  addSpokedHandwheel(e.turret, 0.32, 0.6, -0.12, 0.128, mats.steel, mats.brass, 'z', -1);
 
-  const bsSightPost = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.068), mats.steel);
-  bsSightPost.position.set(0.43, 1.08, 0.19);
+  const bsSightPost = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.24, 0.062), mats.steel);
+  bsSightPost.position.set(0.39, 1.0, 0.17);
   e.turret.add(bsSightPost);
 
-  const bsSightTube = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.043, 0.38, 10), mats.gunMetal);
+  const bsSightTube = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.34, 10), mats.gunMetal);
   bsSightTube.rotation.x = Math.PI / 2;
-  bsSightTube.position.set(0.43, 1.2, 0.27);
+  bsSightTube.position.set(0.39, 1.11, 0.24);
   e.turret.add(bsSightTube);
 
-  // --- RECOILING VERY LONG 100 mm L/53.5 BARREL (tip z=4.95 u) + ELONGATED DOUBLE-BAFFLE MUZZLE BRAKE ---
+  // --- RECOILING 100 mm L/53.5 BARREL (true 1:1 KV-2 length 4.26 u -> tip z = +4.24 u!) ---
   const barrelGroup = new THREE.Group();
   e.turret.add(barrelGroup);
   e.barrelGroup = barrelGroup;
 
   // Blocky vertical sliding-wedge breech ring & operating lever
-  const breechRing = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.51), mats.steel);
-  breechRing.position.set(0, barrelY, -0.24);
+  const breechRing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.46), mats.steel);
+  breechRing.position.set(0, barrelY, -0.22);
   breechRing.castShadow = true;
   barrelGroup.add(breechRing);
 
-  const breechBlock = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.26, 0.11), mats.gunMetal);
-  breechBlock.position.set(0, barrelY - 0.027, -0.51);
+  const breechBlock = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.23, 0.1), mats.gunMetal);
+  breechBlock.position.set(0, barrelY - 0.024, -0.46);
   barrelGroup.add(breechBlock);
 
-  const breechLever = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.32, 8), mats.brass);
+  const breechLever = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.29, 8), mats.brass);
   breechLever.rotation.z = Math.PI / 2;
-  breechLever.position.set(-0.27, barrelY + 0.12, -0.32);
+  breechLever.position.set(-0.24, barrelY + 0.11, -0.28);
   barrelGroup.add(breechLever);
 
-  // Twin rear recoil guard rails extending aft of the breech
   for (const side of [-1, 1]) {
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.06, 0.57), mats.oliveDark);
-    guard.position.set(side * 0.2, barrelY - 0.054, -0.59);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.054, 0.5), mats.oliveDark);
+    guard.position.set(side * 0.18, barrelY - 0.048, -0.52);
     barrelGroup.add(guard);
   }
 
-  // Very long, sleek tapering 100 mm L/53.5 barrel reaching z=4.95 u!
-  // STRICTLY CLEAN UNOBSTRUCTED UPPER PROFILE!
-  const barrelJacket = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.124, 1.19, 16), mats.olive);
-  barrelJacket.rotation.x = Math.PI / 2;
-  barrelJacket.position.set(0, barrelY, 0.57);
-  barrelJacket.castShadow = true;
-  barrelGroup.add(barrelJacket);
+  // Long sleek continuously tapering 100 mm L/53.5 barrel (z = -0.02..+3.82 -> brake to +4.24 u!)
+  const barrelTube = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.11, 3.86, 18), mats.olive);
+  barrelTube.rotation.x = Math.PI / 2;
+  barrelTube.position.set(0, barrelY, 1.9);
+  barrelTube.castShadow = true;
+  barrelGroup.add(barrelTube);
 
-  const barrelMid = new THREE.Mesh(new THREE.CylinderGeometry(0.089, 0.108, 1.67, 16), mats.olive);
-  barrelMid.rotation.x = Math.PI / 2;
-  barrelMid.position.set(0, barrelY, 1.99);
-  barrelMid.castShadow = true;
-  barrelGroup.add(barrelMid);
-
-  const barrelFront = new THREE.Mesh(new THREE.CylinderGeometry(0.073, 0.089, 1.59, 16), mats.olive);
-  barrelFront.rotation.x = Math.PI / 2;
-  barrelFront.position.set(0, barrelY, 3.62);
-  barrelFront.castShadow = true;
-  barrelGroup.add(barrelFront);
-
-  // Elongated, slightly bulbous BS-3 double-baffle muzzle brake (z = 4.41..4.94)
+  // AUTHENTIC 4BO-OLIVE HEAVY SMOOTH CYLINDRICAL DOUBLE-BAFFLE BS-3 MUZZLE BRAKE (z = 3.80..4.24)
+  // Verified directly on TVD.IM close-up museum photo:
+  //   - Compact stepped conical 4BO-olive rear collar flaring up to thick ~2x diameter drum
+  //   - Heavy smooth bullnose-rounded 4BO-olive cylindrical double-chamber drum (NO thin silver rings!)
+  //   - TWO large crisp rounded-rectangular dark side blast ports separated by thick olive center rib
+  //   - Rounded thick olive muzzle crown + massive deep hollow 100 mm bore at z = 4.24!
   const brakeGroup = new THREE.Group();
-  brakeGroup.position.set(0, barrelY, 4.68);
+  brakeGroup.position.set(0, barrelY, 4.02);
   barrelGroup.add(brakeGroup);
 
-  const rearTaper = new THREE.Mesh(new THREE.CylinderGeometry(0.124, 0.078, 0.12, 16), mats.gunMetal);
-  rearTaper.rotation.x = Math.PI / 2;
-  rearTaper.position.z = -0.21;
-  brakeGroup.add(rearTaper);
+  const rearNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.068, 0.075, 18), mats.oliveDark);
+  rearNeck.rotation.x = Math.PI / 2;
+  rearNeck.position.z = -0.182;
+  rearNeck.castShadow = true;
+  brakeGroup.add(rearNeck);
 
-  // Slightly bulbous central double-chamber baffle body
-  const bulbBody = new THREE.Mesh(new THREE.CylinderGeometry(0.116, 0.127, 0.34, 16), mats.gunMetal);
-  bulbBody.rotation.x = Math.PI / 2;
-  bulbBody.position.z = 0.015;
-  bulbBody.castShadow = true;
-  brakeGroup.add(bulbBody);
+  const rearFlare = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.098, 0.048, 20), mats.olive);
+  rearFlare.rotation.x = Math.PI / 2;
+  rearFlare.position.z = -0.122;
+  brakeGroup.add(rearFlare);
 
-  // Twin wide dark lateral gas-deflector vents & crisp steel baffle rings
-  for (const bz of [-0.065, 0.092]) {
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.127, 0.097), mats.bore);
+  // Thick smooth cylindrical 4BO-olive double-baffle drum body (matches TVD.IM close-up!)
+  const drumBody = new THREE.Mesh(new THREE.CylinderGeometry(0.124, 0.124, 0.28, 20), mats.olive);
+  drumBody.rotation.x = Math.PI / 2;
+  drumBody.position.z = 0.036;
+  drumBody.castShadow = true;
+  brakeGroup.add(drumBody);
+
+  // Twin large crisp rounded dark lateral blast ports cut clean through the olive drum
+  for (const bz of [-0.032, 0.098]) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.254, 0.128, 0.088), mats.bore);
     vent.position.z = bz;
     brakeGroup.add(vent);
   }
-  for (const rz of [-0.142, 0.014, 0.172]) {
-    const baffle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.038, 16), mats.steel);
-    baffle.rotation.x = Math.PI / 2;
-    baffle.position.z = rz;
-    brakeGroup.add(baffle);
-  }
 
-  // Stepped front muzzle lip
-  const frontLip = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.116, 0.068, 16), mats.steel);
-  frontLip.rotation.x = Math.PI / 2;
-  frontLip.position.z = 0.222;
-  brakeGroup.add(frontLip);
+  // Smooth bullnose rounded 4BO-olive front crown + deep recessed hollow 100 mm bore!
+  const frontBullnose = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.124, 0.046, 20), mats.oliveDark);
+  frontBullnose.rotation.x = Math.PI / 2;
+  frontBullnose.position.z = 0.198;
+  frontBullnose.castShadow = true;
+  brakeGroup.add(frontBullnose);
 
-  // Dark recessed hollow bore at exact muzzle tip
-  addHollowBore(barrelGroup, 0, barrelY, 4.94, 0.062, mats.bore);
+  addHollowBore(barrelGroup, 0, barrelY, 4.242, 0.056, mats.bore);
 
-  // Exact muzzle anchor inside barrelGroup
-  e.muzzle.position.set(0, barrelY, 4.95);
+  e.muzzle.position.set(0, barrelY, 4.24);
   barrelGroup.add(e.muzzle);
 
   // --- ARTILLERY HEDGEHOG GUNNER AT GUNNER'S LEFT STATION (+X) ---
-  addGunnerTorso(e.turret, 0.56, 0.58, -0.58, mats, 1.32);
+  addGunnerTorso(e.turret, 0.5, 0.53, -0.52, mats, 1.24);
   e.commanderHead = buildPlushSovietHedgehog();
-  e.commanderHead.scale.setScalar(0.86);
-  e.commanderHead.position.set(0.56, 0.94, -0.58);
+  e.commanderHead.scale.setScalar(0.82);
+  e.commanderHead.position.set(0.5, 0.87, -0.52);
   e.commanderHead.rotation.y = 0;
   e.turret.add(e.commanderHead);
 }
@@ -1326,7 +1439,12 @@ export function buildB4Howitzer(e) {
   }
 
   // --- COMPLETE TRACKED CRAWLER CARRIAGE, BOX-BEAM TRAIL & 203 mm MOUNT ON e.turret ---
+  // Calibrated to exact 1:1 KV-2 scale (KV-2 6.79 m = 4.85 u -> 1.40 m/u):
+  //   Real B-4 firing L = 9.36 m -> 6.68 u (scale 0.92 * 7.26 = 6.68 u!)
+  //   Real barrel = 5.09 m -> 3.64 u (scale 0.92 * 3.96 = 3.64 u!)
+  //   Real track W = 2.49 m -> 2.19 u (scale 0.92 * 2.38 = 2.19 u -> cleanly wider than BS-3 1.96 u!)
   e.turret.position.set(0, 0.06, 0);
+  e.turret.scale.setScalar(0.92);
   e.root.add(e.turret);
 
   // --------------------------------------------------------------------------
@@ -1831,145 +1949,146 @@ export function buildB4Howitzer(e) {
   seatGroup.add(seatBack);
 
   // --- ELEVATED COLOSSAL 203 mm L/25 BARREL & CRADLE (PITCHED UPWARD ~14°!) ---
+  // Verified directly vs DrawingDatabase 2849x1877 B-4 Blueprint, Engines of the Red Army side close-up,
+  // & Net-Maquettes 3/4 front walkaround:
+  //   - Total local barrel length = 3.96 u (-1.10..+2.86 -> scaled 0.92 * 3.96 = 3.64 u = exact 5.09 m!)
+  //   - Upper olive recuperator cylinder spans rear breech (-1.04) to front cradle plane (+0.74) = ~45% of barrel
+  //   - Lower compact olive cradle & enclosed buffer cylinder terminate cleanly at +0.76 (ZERO protruding chrome rods!)
+  //   - Exposed tapering 203 mm barrel protrudes cleanly 2.12 u (+0.74..+2.86 = ~54% of entire barrel length!)
   const gunPivot = new THREE.Group();
   gunPivot.position.set(0, pivotY, pivotZ);
   gunPivot.rotation.x = -0.236; // ~13.5-14° combat / direct-siege elevation!
   e.turret.add(gunPivot);
 
-  // Heavy sliding recoil cradle & slideway trough UNDERNEATH barrel (stationary on gunPivot)
-  const cradleTrough = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, 2.38), mats.oliveDark);
-  cradleTrough.position.set(0, -0.25, 0.5);
+  // Compact olive lower recoil cradle trough UNDERNEATH barrel terminating cleanly at z = +0.76
+  const cradleTrough = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 1.54), mats.oliveDark);
+  cradleTrough.position.set(0, -0.24, -0.01); // spans z = -0.78..+0.76
   cradleTrough.castShadow = true;
   gunPivot.add(cradleTrough);
 
-  for (const rz of [-0.5, 0.25, 1.0, 1.6]) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.105), mats.steel);
+  for (const rz of [-0.62, 0.0, 0.64]) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, 0.095), mats.olive);
     rib.position.set(0, -0.24, rz);
     gunPivot.add(rib);
   }
 
-  // Twin heavy hydraulic recoil buffer cylinders UNDERNEATH the cradle
-  for (const side of [-1, 1]) {
-    const bufCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.114, 2.16, 14), mats.gunMetal);
-    bufCyl.rotation.x = Math.PI / 2;
-    bufCyl.position.set(side * 0.2, -0.32, 0.58);
-    bufCyl.castShadow = true;
-    gunPivot.add(bufCyl);
+  // Compact enclosed olive lower hydraulic recoil buffer cylinder tucked neatly beneath cradle
+  // (Terminates flush at z = +0.78 with bolted olive front end-cap — ZERO ahistorical protruding chrome rods!)
+  const lowerBufCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.132, 1.48, 16), mats.olive);
+  lowerBufCyl.rotation.x = Math.PI / 2;
+  lowerBufCyl.position.set(0, -0.33, 0.02); // z = -0.72..+0.76
+  lowerBufCyl.castShadow = true;
+  gunPivot.add(lowerBufCyl);
 
-    for (const cz of [-0.52, 1.68]) {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.126, 0.126, 0.084, 12), mats.steel);
-      cap.rotation.x = Math.PI / 2;
-      cap.position.set(side * 0.2, -0.32, cz);
-      gunPivot.add(cap);
-    }
-
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 10), mats.chrome);
-    rod.rotation.x = Math.PI / 2;
-    rod.position.set(side * 0.2, -0.32, 1.98);
-    gunPivot.add(rod);
+  for (const cz of [-0.73, 0.77]) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.075, 14), mats.oliveDark);
+    cap.rotation.x = Math.PI / 2;
+    cap.position.set(0, -0.33, cz);
+    gunPivot.add(cap);
   }
 
-  // HUGE BULBOUS CYLINDRICAL RECUPERATOR TUBE ABOVE THE 203 mm BARREL!
-  const upperRecup = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.175, 2.28, 18), mats.olive);
+  // AUTHENTIC PROPORTIONED UPPER RECUPERATOR CYLINDER ABOVE THE 203 mm BARREL!
+  // Spans z = -1.04..+0.72 (length = 1.76 u -> leaves ~54% of the 203 mm barrel cleanly exposed ahead of it!)
+  const upperRecup = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 1.74, 18), mats.olive);
   upperRecup.rotation.x = Math.PI / 2;
-  upperRecup.position.set(0, 0.39, 0.46);
+  upperRecup.position.set(0, 0.37, -0.17); // z = -1.04..+0.70
   upperRecup.castShadow = true;
   gunPivot.add(upperRecup);
 
-  // Bulbous stepped bolted front cap & rear dome on the huge overhead recuperator
-  const frontFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.11, 16), mats.steel);
+  // Compact bolted olive front cap & rear cap on the upper recuperator (terminating at z = +0.74!)
+  const frontFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.184, 0.184, 0.085, 16), mats.oliveDark);
   frontFlange.rotation.x = Math.PI / 2;
-  frontFlange.position.set(0, 0.39, 1.62);
+  frontFlange.position.set(0, 0.37, 0.71);
   gunPivot.add(frontFlange);
 
   const frontDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.168, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    mats.gunMetal
+    new THREE.SphereGeometry(0.155, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    mats.oliveDark
   );
   frontDome.rotation.x = Math.PI / 2;
-  frontDome.position.set(0, 0.39, 1.66);
+  frontDome.position.set(0, 0.37, 0.73);
   gunPivot.add(frontDome);
 
-  const rearCap = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.12, 16), mats.steel);
+  const rearCap = new THREE.Mesh(new THREE.CylinderGeometry(0.178, 0.178, 0.1, 16), mats.oliveDark);
   rearCap.rotation.x = Math.PI / 2;
-  rearCap.position.set(0, 0.39, -0.71);
+  rearCap.position.set(0, 0.37, -1.05);
   gunPivot.add(rearCap);
 
-  // Heavy twin forged cradle yokes clamping the overhead recuperator down to the cradle
-  for (const yz of [-0.2, 1.14]) {
-    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.72, 0.15), mats.steel);
-    yoke.position.set(0, 0.09, yz);
+  // Heavy twin forged cradle yokes clamping the overhead recuperator cleanly down to the cradle
+  for (const yz of [-0.56, 0.48]) {
+    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.68, 0.13), mats.oliveDark);
+    yoke.position.set(0, 0.08, yz);
     gunPivot.add(yoke);
   }
 
-  // Brass hydraulic pressure pipe & gauge along flank of recuperator
-  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.9, 8), mats.brass);
+  // Subtle brass hydraulic pressure pipe along flank of recuperator
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.48, 8), mats.brass);
   pipe.rotation.x = Math.PI / 2;
-  pipe.position.set(0.205, 0.31, 0.44);
+  pipe.position.set(0.195, 0.3, -0.17);
   gunPivot.add(pipe);
 
-  // --- RECOILING COLOSSAL 203 mm L/25 BARREL (~4.25 u) & INTERRUPTED-SCREW BREECH ---
+  // --- RECOILING COLOSSAL 203 mm L/25 BARREL (local 3.96 u -> scaled 3.64 u = exact 5.09 m!) ---
   const barrelGroup = new THREE.Group();
   gunPivot.add(barrelGroup);
   e.barrelGroup = barrelGroup;
 
-  // Massive cylindrical interrupted-screw breech block (z = -1.27..-0.75)
-  const breechDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.52, 18), mats.steel);
+  // Massive cylindrical interrupted-screw breech block (z = -1.10..-0.64)
+  const breechDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.268, 0.46, 18), mats.steel);
   breechDrum.rotation.x = Math.PI / 2;
-  breechDrum.position.set(0, 0, -1.01);
+  breechDrum.position.set(0, 0, -0.87);
   breechDrum.castShadow = true;
   barrelGroup.add(breechDrum);
 
-  const breechDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.21, 0.12, 16), mats.gunMetal);
+  const breechDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.1, 16), mats.gunMetal);
   breechDoor.rotation.x = Math.PI / 2;
-  breechDoor.position.set(0, 0, -1.3);
+  breechDoor.position.set(0, 0, -1.12);
   barrelGroup.add(breechDoor);
 
   // Carrier hinge ring & heavy counterweight crank lever on breech rear
-  const hingeLug = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.38, 0.19), mats.steel);
-  hingeLug.position.set(-0.285, 0, -1.21);
+  const hingeLug = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.35, 0.18), mats.steel);
+  hingeLug.position.set(-0.27, 0, -1.04);
   barrelGroup.add(hingeLug);
 
-  const crankArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.46, 8), mats.brass);
+  const crankArm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.42, 8), mats.brass);
   crankArm.rotation.z = Math.PI / 3;
-  crankArm.position.set(0.22, 0.19, -1.34);
+  crankArm.position.set(0.21, 0.18, -1.16);
   barrelGroup.add(crankArm);
 
-  // Heavy forged rear barrel jacket + recoil lug collar
-  const barrelJacket = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.26, 1.48, 20), mats.olive);
+  // Heavy forged rear barrel jacket seated inside cradle (z = -0.68..+0.74)
+  const barrelJacket = new THREE.Mesh(new THREE.CylinderGeometry(0.228, 0.252, 1.42, 20), mats.olive);
   barrelJacket.rotation.x = Math.PI / 2;
-  barrelJacket.position.set(0, 0, -0.02);
+  barrelJacket.position.set(0, 0, 0.03);
   barrelJacket.castShadow = true;
   barrelGroup.add(barrelJacket);
 
-  const stepRing = new THREE.Mesh(new THREE.CylinderGeometry(0.248, 0.248, 0.14, 20), mats.steel);
+  const stepRing = new THREE.Mesh(new THREE.CylinderGeometry(0.238, 0.238, 0.11, 20), mats.oliveDark);
   stepRing.rotation.x = Math.PI / 2;
-  stepRing.position.set(0, 0, 0.72);
+  stepRing.position.set(0, 0, 0.74);
   barrelGroup.add(stepRing);
 
-  // Thick heavy tapering 203 mm L/25 siege barrel (z = 0.72..2.94 -> total ~4.25 u!)
-  const barrelTube = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.228, 2.22, 20), mats.olive);
+  // Long commanding smoothly-tapering exposed 203 mm L/25 siege barrel (z = +0.74..+2.86 -> 2.12 u exposed!)
+  const barrelTube = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.222, 2.12, 20), mats.olive);
   barrelTube.rotation.x = Math.PI / 2;
-  barrelTube.position.set(0, 0, 1.83);
+  barrelTube.position.set(0, 0, 1.8);
   barrelTube.castShadow = true;
   barrelGroup.add(barrelTube);
 
   // PLAIN THICK-RIMMED OPEN CIRCULAR HOLLOW BORE — STRICTLY NO MUZZLE BRAKE!
-  const muzzleRim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 10, 22), mats.steel);
-  muzzleRim.position.set(0, 0, 2.94);
+  const muzzleRim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.033, 10, 22), mats.steel);
+  muzzleRim.position.set(0, 0, 2.86);
   muzzleRim.castShadow = true;
   barrelGroup.add(muzzleRim);
 
-  const muzzleBand = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.192, 0.12, 20), mats.oliveDark);
+  const muzzleBand = new THREE.Mesh(new THREE.CylinderGeometry(0.186, 0.182, 0.11, 20), mats.oliveDark);
   muzzleBand.rotation.x = Math.PI / 2;
-  muzzleBand.position.set(0, 0, 2.88);
+  muzzleBand.position.set(0, 0, 2.8);
   barrelGroup.add(muzzleBand);
 
   // Deep recessed dark 203 mm open circular hollow bore
-  addHollowBore(barrelGroup, 0, 0, 2.955, 0.132, mats.bore);
+  addHollowBore(barrelGroup, 0, 0, 2.875, 0.125, mats.bore);
 
   // Exact muzzle anchor inside barrelGroup
-  e.muzzle.position.set(0, 0, 2.98);
+  e.muzzle.position.set(0, 0, 2.9);
   barrelGroup.add(e.muzzle);
 
   // --- ARTILLERY HEDGEHOG GUNNER SEATED IN THE LEFT REAR BUCKET SEAT (+X) ---
