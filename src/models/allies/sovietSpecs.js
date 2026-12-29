@@ -4,6 +4,7 @@ import {
   buildT34_85Model,
   buildKv1Model,
   buildIs2Model,
+  buildIs3Model,
 } from './sovietTanks.js';
 import {
   buildSu85Model,
@@ -76,6 +77,20 @@ export const SOVIET_UNIT_SPECS = {
     caliberMm: 122,
     recoilKind: 'heavy_brake',
     commander: 'Cinnamon Bear (Ushanka)',
+  },
+  is3: {
+    name: 'IS-3 (Model 1945 · Object 703)',
+    shortLabel: 'IS-3 (1945)',
+    category: 'Soviet Super-Heavy Breakthrough Tank',
+    gunDesc: '122 mm D-25T L/43 · Pike Nose & Frying-Pan Dome',
+    hp: 375,
+    speed: 3.6,
+    radius: 2.7,
+    weightClass: 'super_heavy',
+    massTons: 46.5,
+    caliberMm: 122,
+    recoilKind: 'heavy_brake',
+    commander: 'Amur Tiger Marshal (Guards Cap)',
   },
   su85: {
     name: 'SU-85 Tank Destroyer',
@@ -325,6 +340,7 @@ export class SovietUnitEntity {
       case 't34_85': return buildT34_85Model(this);
       case 'kv1': return buildKv1Model(this);
       case 'is2': return buildIs2Model(this);
+      case 'is3': return buildIs3Model(this);
       case 'su85': return buildSu85Model(this);
       case 'su152': return buildSu152Model(this);
       case 'isu152': return buildIsu152Model(this);

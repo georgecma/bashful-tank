@@ -11,7 +11,11 @@ import {
   addWhipAntenna,
 } from '../axis/shared.js';
 import { addSovietRedStar } from './shared.js';
-import { buildPlushSovietHusky, buildPlushSovietBear } from './sovietCritters.js';
+import {
+  buildPlushSovietHusky,
+  buildPlushSovietBear,
+  buildPlushSovietTiger,
+} from './sovietCritters.js';
 
 // ============================================================================
 // SHARED SOVIET 4BO PALETTE & PROCEDURAL ARMOR HELPERS
@@ -2913,4 +2917,885 @@ export function buildIs2Model(e) {
   bear.position.set(0.38, isRoofY + 0.36, -0.26);
   e.turret.add(bear);
   e.commanderHead = bear;
+}
+
+// ============================================================================
+// 5. IS-3 (MODEL 1945 · OBJECT 703) — SOVIET SUPER-HEAVY BREAKTHROUGH TANK
+// Cohesive IS-2 / KV-2 chunky chassis + EXACT historical Okolelov turret L:W:H!
+//   - Chassis: 5.04 L (z = -2.40..+2.64 proud pike prow!) x 3.28 W (trackX=±1.32, trackW=0.60)
+//   - Heights: Belly 0.38, Fender 0.99, Deck 1.33, Dome Roof 2.06 (0.26 u lower than IS-2!)
+//   - Turret Dome: EXACT historical Okolelov L:W:H = 1.144 : 1.000 : 0.309
+//                  (2.70 L x 2.36 W x 0.73 H -> sits flush atop 2.40 W upper deck shoulders!)
+//   - Pike Nose: Proud +0.42 u ahead of front tracks (z=+2.64 vs track front +2.22),
+//                upward ^ front chevron, full-width sweeping upper pike cheeks capping
+//                tracks cleanly & rising directly to meet the cast dome base!
+//   - Mantlet: Compact curved vertical-cylinder cast shield nestled cleanly INSIDE
+//              the pinched turret forehead + flanged circular gun-port ring & tapered collar
+//   - Left (+X) open hatch: Amur Tiger Marshal · Right (-X) hatch: 12.7 mm DShK AA MG
+// ============================================================================
+
+/**
+ * Watertight welded IS-3 hull with MATHEMATICALLY COPLANAR 2-PLATE PIKE NOSE!
+ * Verified directly against File:IS-3_frontal_view.JPG & N. Okolelov 1945:
+ *   - The entire frontal upper hull consists of just TWO completely flat steel
+ *     armor plates (Left +X & Right -X), each lying on ONE exact plane:
+ *         z(x, y) = zApex - kx * |x| + ky * (yDeck - y)
+ *     extending continuously all the way from the outer chassis side edge
+ *     (|x| = 1.58) to a single straight welded ridge down the center (x = 0).
+ *   - From above, the two plates form a VERY OBTUSE wedge (~148° prow edge,
+ *     ~127° deck/fender intersection) — zero acute beak and zero side crease!
+ */
+function createIs3PikeHullGeo() {
+  const pos = [];
+  const idx = [];
+
+  const vSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const vCross = (u, v) => [
+    u[1] * v[2] - u[2] * v[1],
+    u[2] * v[0] - u[0] * v[2],
+    u[0] * v[1] - u[1] * v[0],
+  ];
+  const vDot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+
+  const addOutTri = (a, b, c, outHint) => {
+    const n = vCross(vSub(b, a), vSub(c, a));
+    const base = pos.length / 3;
+    if (vDot(n, outHint) >= 0) {
+      pos.push(...a, ...b, ...c);
+    } else {
+      pos.push(...a, ...c, ...b);
+    }
+    idx.push(base, base + 1, base + 2);
+  };
+  const addOutQuad = (a, b, c, d, outHint) => {
+    addOutTri(a, b, c, outHint);
+    addOutTri(a, c, d, outHint);
+  };
+
+  // Key verified hull coordinates (facing +Z, +X = Left, -X = Right)
+  const yBelly = 0.38;
+  const yProwC = 0.86;   // Center pike prow peak (gentle upward ^ chevron!)
+  const yProwS = 0.74;   // Inner-track prow corners
+  const yFend = 0.99;    // Horizontal front mudguard & slim 1945 fender shelf
+  const yDeck = 1.33;    // Flat upper hull deck
+  const yRearC = 0.88;   // Rear transom mid-crease
+
+  const xIn = 1.02;      // Flush to inner track walls (trackX=1.32, trackW=0.60)
+  const xSpon = 1.58;    // Outer chassis side edge over tracks!
+  const xDeck = 1.20;    // Flat upper hull deck shoulder
+
+  // EXACT COPLANAR PIKE PLANE EQUATION: z(x, y) = zApex - kx*|x| + ky*(yDeck - y)
+  // Guarantees 0.0000 non-planarity across the entire Left & Right pike plates!
+  const zApex = 1.64;
+  const kx = 0.50;       // Obtuse 26.6° sweep-back -> 127°–148° VERY OBTUSE from above!
+  const ky = 1.83;       // Classic ~61° IS-3 glacis slope (zProwC = 1.64 + 1.83*0.47 = 2.50!)
+  const pikeZ = (ax, y) => zApex - kx * Math.abs(ax) + ky * (yDeck - y);
+
+  const zProwC = pikeZ(0, yProwC);       // +2.500 (proud ahead of tracks +2.22!)
+  const zProwS = pikeZ(xIn, yProwS);     // +2.210 (meets front of tracks cleanly!)
+  const zMudIn = pikeZ(xIn, yFend);      // +1.752 (where flat pike meets inner mudguard top!)
+  const zSponF = pikeZ(xSpon, yFend);    // +1.472 (where flat pike reaches outer chassis edge!)
+  const zDeckF = pikeZ(xDeck, yDeck);    // +1.040 (where flat pike meets outer deck edge!)
+
+  const zDeckR = -1.94;
+  const zRearC = -2.40;
+  const zBellyF = 1.94;
+  const zBellyR = -2.10;
+
+  // All 6 vertices of each pike plate lie strictly on ONE flat plane!
+  const A = [0, yProwC, zProwC];         // Center prow tip
+  const B = [0, yDeck, zApex];           // Center deck apex
+  const P_L = [xIn, yProwS, zProwS];     // Left inner-track prow corner
+  const P_R = [-xIn, yProwS, zProwS];    // Right inner-track prow corner
+  const M_L = [xIn, yFend, zMudIn];      // Left mudguard-to-pike inner junction
+  const M_R = [-xIn, yFend, zMudIn];     // Right mudguard-to-pike inner junction
+  const S_L = [xSpon, yFend, zSponF];    // Left outer chassis edge corner
+  const S_R = [-xSpon, yFend, zSponF];   // Right outer chassis edge corner
+  const D_L = [xDeck, yDeck, zDeckF];    // Left deck shoulder corner
+  const D_R = [-xDeck, yDeck, zDeckF];   // Right deck shoulder corner
+
+  const BF_L = [xIn, yBelly, zBellyF];
+  const BF_R = [-xIn, yBelly, zBellyF];
+  const BR_L = [xIn, yBelly, zBellyR];
+  const BR_R = [-xIn, yBelly, zBellyR];
+
+  const DR_L = [xDeck, yDeck, zDeckR];
+  const DR_R = [-xDeck, yDeck, zDeckR];
+  const SR_L = [xSpon, yFend, zDeckR];
+  const SR_R = [-xSpon, yFend, zDeckR];
+
+  const RC_L = [xIn, yRearC, zRearC];
+  const RC_R = [-xIn, yRearC, zRearC];
+
+  const TI_RL = [xIn, yFend, zDeckR];
+  const TI_RR = [-xIn, yFend, zDeckR];
+
+  // Exact analytical outward normals of the Left (+X) and Right (-X) flat pike plates
+  const nPikeL = [kx, ky, 1];
+  const nPikeR = [-kx, ky, 1];
+
+  // 1) LOWER GLACIS (gentle upward ^ chevron between tracks — matches File:IS-3_frontal_view.JPG!)
+  addOutTri(A, P_L, BF_L, [0.1, -0.55, 0.85]);
+  addOutTri(A, BF_R, P_R, [-0.1, -0.55, 0.85]);
+  addOutTri(A, BF_L, BF_R, [0, -0.55, 0.85]);
+
+  // 2) TWO SINGLE COMPLETELY FLAT COPLANAR PIKE NOSE ARMOR PLATES (LEFT & RIGHT)!
+  //    Each 5-gon (A -> P -> M -> S -> D -> B) lies 100% on ONE flat plane — zero crease!
+  //    Left (+X) flat pike plate:
+  addOutQuad(A, P_L, M_L, B, nPikeL);
+  addOutQuad(B, M_L, S_L, D_L, nPikeL);
+  //    Right (-X) flat pike plate:
+  addOutQuad(A, B, M_R, P_R, nPikeR);
+  addOutQuad(B, D_R, S_R, M_R, nPikeR);
+
+  // 3) ANGLED 1945 UPPER SIDE SPONSON ARMOR (from S_L -> SR_L -> DR_L -> D_L)
+  addOutQuad(S_L, SR_L, DR_L, D_L, [0.75, 0.66, 0]);
+  addOutQuad(S_R, D_R, DR_R, SR_R, [-0.75, 0.66, 0]);
+
+  // 4) SPONSON UNDERSIDE DECK OVER TRACKS (M -> S -> SR -> TI_R — watertight overhang soffit!)
+  addOutQuad(M_L, S_L, SR_L, TI_RL, [0, -1, 0]);
+  addOutQuad(M_R, TI_RR, SR_R, S_R, [0, -1, 0]);
+
+  // 5) LOWER HULL VERTICAL SIDE TUB WALLS (flush to inner track walls ±1.02)
+  addOutTri(P_L, BF_L, M_L, [1, 0, 0]);
+  addOutTri(P_R, M_R, BF_R, [-1, 0, 0]);
+  addOutQuad(M_L, BF_L, BR_L, TI_RL, [1, 0, 0]);
+  addOutQuad(M_R, TI_RR, BR_R, BF_R, [-1, 0, 0]);
+  addOutTri(TI_RL, BR_L, RC_L, [1, 0, 0]);
+  addOutTri(TI_RR, RC_R, BR_R, [-1, 0, 0]);
+
+  // 6) FLAT UPPER HULL DECK (obtuse V-triangle behind pike crest + main rear engine deck)
+  addOutTri(B, D_L, D_R, [0, 1, 0]);
+  addOutQuad(D_L, DR_L, DR_R, D_R, [0, 1, 0]);
+
+  // 7) SLOPED UPPER REAR TRANSOM (~44°) & REAR SPONSON TRANSITION CORNERS
+  addOutQuad(DR_L, RC_L, RC_R, DR_R, [0, 0.68, -0.73]);
+  addOutTri(DR_L, SR_L, RC_L, [0.45, 0.55, -0.70]);
+  addOutTri(DR_R, RC_R, SR_R, [-0.45, 0.55, -0.70]);
+  addOutTri(SR_L, TI_RL, RC_L, [0.3, -0.5, -0.8]);
+  addOutTri(SR_R, RC_R, TI_RR, [-0.3, -0.5, -0.8]);
+
+  // 8) LOWER REAR TRANSOM & FLAT BELLY PLATE
+  addOutQuad(RC_L, BR_L, BR_R, RC_R, [0, -0.55, -0.83]);
+  addOutQuad(BF_L, BF_R, BR_R, BR_L, [0, -1, 0]);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function buildIs3Model(e) {
+  const mats = makeSovietPalette(e);
+  const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat, rustMat } = mats;
+
+  // 1) EXPOSED 1945 IS-3 HEAVY RUNNING GEAR (6 closely-packed road wheels, 3 return rollers, rear sprocket)
+  const trackWrapper = new THREE.Group();
+  trackWrapper.position.z = -0.06; // spans z = -2.33 .. +2.21 (front track meets inner pike prow at +2.21!)
+  e.root.add(trackWrapper);
+  const trackTarget = { root: trackWrapper, wheels: e.wheels, _track: (m) => e._track(m) };
+  addDetailedTrackRun(trackTarget, {
+    trackX: 1.32,
+    trackW: 0.60,
+    length: 4.54,
+    trackTopY: 0.96,
+    wheelCount: 6,
+    wheelR: 0.265,
+    returnRollers: 3,
+    rearDrive: true,
+    fenderColor: 0x3a472b,
+    wheelColor: 0x3f4c30,
+  });
+
+  // 2) WATERTIGHT COPLANAR 2-PLATE PIKE-NOSE IS-3 HULL (y = 0.38..1.33, z = -2.40..+2.50!)
+  const hullGeo = createIs3PikeHullGeo();
+  const hullMesh = new THREE.Mesh(hullGeo, oliveMain);
+  hullMesh.castShadow = true;
+  hullMesh.receiveShadow = true;
+  e.root.add(hullMesh);
+
+  // Single crisp straight welded central pike ridge bead (A -> B)
+  const pikeSpineCurve = new THREE.LineCurve3(
+    new THREE.Vector3(0, 0.866, 2.506),
+    new THREE.Vector3(0, 1.336, 1.64)
+  );
+  e.root.add(new THREE.Mesh(new THREE.TubeGeometry(pikeSpineCurve, 6, 0.018, 6, false), oliveLight));
+
+  // Slim 1945 horizontal side fenders + authentic File:IS-3_frontal_view.JPG flat front mudguards
+  // mounted right over the front tracks and tucking cleanly beneath the flat pike armor plates!
+  for (const side of [-1, 1]) {
+    // Full-length slim horizontal fender shelf right over upper track run (z = -1.94 .. +1.50)
+    const fenderShelf = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.044, 3.44), oliveDark);
+    fenderShelf.position.set(side * 1.33, 0.985, -0.22);
+    fenderShelf.castShadow = true;
+    e.root.add(fenderShelf);
+
+    // Authentic flat horizontal front mudguard over front track (File:IS-3_frontal_view.JPG!):
+    // Rear edge tucks cleanly under the diagonal pike-to-fender line (+1.47..+1.75), front caps track at +2.24!
+    const fMudguard = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.046, 0.72), oliveMain);
+    fMudguard.position.set(side * 1.33, 0.985, 1.88);
+    fMudguard.castShadow = true;
+    e.root.add(fMudguard);
+
+    // Short front-angled mudguard nose lip & inner vertical splash flange (matches File:IS-3_frontal_view.JPG!)
+    const fLip = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.044, 0.24), oliveMain);
+    fLip.position.set(side * 1.33, 0.915, 2.28);
+    fLip.rotation.x = 0.62;
+    fLip.castShadow = true;
+    e.root.add(fLip);
+
+    const fInnerSide = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.22, 0.56), oliveDark);
+    fInnerSide.position.set(side * 1.03, 0.88, 1.98);
+    e.root.add(fInnerSide);
+
+    // Subtle stiffener bar along upper edge of front mudguard (visible in File:IS-3_frontal_view.JPG!)
+    const fTrim = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.042, 0.06), oliveDark);
+    fTrim.position.set(side * 1.33, 1.022, 2.02);
+    e.root.add(fTrim);
+
+    // Curved rear mudguard flap hugging large rear drive sprocket
+    const rFlap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.048, 0.44), oliveDark);
+    rFlap.position.set(side * 1.33, 0.92, -2.16);
+    rFlap.rotation.x = -0.44;
+    rFlap.castShadow = true;
+    e.root.add(rFlap);
+
+    // 4 subtle 1945 fender clasp latches along angled upper sponson belt
+    for (const lz of [0.95, 0.20, -0.55, -1.35]) {
+      const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.068, 0.075), oliveDark);
+      clasp.position.set(side * 1.54, 1.05, lz);
+      e.root.add(clasp);
+    }
+  }
+
+  // Authentic LOW FLUSH TRIANGULAR DRIVER'S HATCH PLATE right at the pike apex (File:IS-3_frontal_view.JPG!)
+  const drvShape = new THREE.Shape();
+  drvShape.moveTo(0, 0.24);
+  drvShape.lineTo(0.42, -0.10);
+  drvShape.lineTo(-0.42, -0.10);
+  drvShape.closePath();
+  const drvGeo = new THREE.ExtrudeGeometry(drvShape, {
+    depth: 0.032,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.01,
+    bevelSegments: 2,
+  });
+  drvGeo.rotateX(-Math.PI / 2);
+  const drvHatch = new THREE.Mesh(drvGeo, oliveDark);
+  drvHatch.position.set(0, 1.332, 1.52);
+  e.root.add(drvHatch);
+  const drvPeri = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.038, 12), oliveMain);
+  drvPeri.position.set(0, 1.365, 1.54);
+  e.root.add(drvPeri);
+
+  // Vehicle-LEFT (+X) Headlamp mounted on the flat left pike plate right under the turret cheek (File:IS-3_frontal_view.JPG!)
+  // On left pike plane: x=0.74, y=1.18 -> z = 1.64 - 0.50*0.74 + 1.83*(1.33-1.18) = 1.545
+  addSovietHeadlamp(e.root, 0.74, 1.21, 1.56, oliveDark, steelMat);
+  for (const hx of [1.20, 1.34]) {
+    const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.04, 0.11, 8), steelMat);
+    horn.rotation.x = Math.PI / 2;
+    horn.position.set(hx, 1.03, 1.98);
+    e.root.add(horn);
+  }
+
+  // Heavy vertical cast tow hooks proudly mounted on BOTH flat pike cheeks inboard of the fenders
+  // (Exact placement from File:IS-3_frontal_view.JPG: x = ±0.74, y = 0.93 -> pikeZ(0.74, 0.93) = +2.00!)
+  for (const side of [-1, 1]) {
+    const fHook = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.16, 0.15), steelMat);
+    fHook.position.set(side * 0.74, 0.96, 2.02);
+    fHook.rotation.x = 0.44;
+    fHook.rotation.y = side * 0.42;
+    fHook.castShadow = true;
+    e.root.add(fHook);
+
+    const rHook = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.16, 0.14), steelMat);
+    rHook.position.set(side * 0.68, 0.72, -2.33);
+    e.root.add(rHook);
+  }
+
+  // 3) AUTHENTIC 2-ZONE IS-3 REAR ENGINE DECK (Okolelov Top View!)
+  //    Zone 1 (z = -0.94..-1.36): Forward 3-bay longitudinal intake louvers cleanly behind turret rear (-0.92!)
+  for (const bx of [-0.66, 0, 0.66]) {
+    const z1Frame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.042, 0.42), oliveDark);
+    z1Frame.position.set(bx, 1.344, -1.15);
+    e.root.add(z1Frame);
+    const z1Well = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.036, 0.35), darkMat);
+    z1Well.position.set(bx, 1.354, -1.15);
+    e.root.add(z1Well);
+    for (let s = -2; s <= 2; s++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.022, 0.35), oliveMain);
+      slat.position.set(bx + s * 0.072, 1.368, -1.15);
+      e.root.add(slat);
+    }
+  }
+
+  //    Zone 2 (z = -1.42..-1.92): Aft wide transverse louvered radiator bays + central solid access panel
+  const z2Center = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.048, 0.50), oliveLight);
+  z2Center.position.set(0, 1.348, -1.67);
+  e.root.add(z2Center);
+  for (const side of [-1, 1]) {
+    const bayX = side * 0.60;
+    const z2Frame = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.042, 0.50), oliveDark);
+    z2Frame.position.set(bayX, 1.344, -1.67);
+    e.root.add(z2Frame);
+    const z2Well = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.036, 0.42), darkMat);
+    z2Well.position.set(bayX, 1.354, -1.67);
+    e.root.add(z2Well);
+    for (let s = 0; s < 6; s++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.022, 0.026), oliveMain);
+      slat.position.set(bayX, 1.368, -1.49 - s * 0.072);
+      e.root.add(slat);
+    }
+  }
+
+  // 4) HIGH-MOUNTED EXTERNAL CYLINDRICAL FUEL DRUMS (2/side, rising ABOVE deck — Okolelov!)
+  addSovietFuelDrums(e.root, 1.44, 1.42, [-0.72, -1.48], oliveLight, oliveDark, steelMat, 0.155, 0.68);
+  for (const side of [-1, 1]) {
+    for (const dz of [-0.52, -0.92, -1.28, -1.68]) {
+      const brk = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.05), oliveDark);
+      brk.position.set(side * 1.32, 1.28, dz);
+      brk.rotation.z = side * 0.35;
+      e.root.add(brk);
+    }
+    const exPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.052, 0.24, 10), rustMat);
+    exPipe.rotation.x = Math.PI / 2;
+    exPipe.position.set(side * 1.22, 1.34, -1.88);
+    e.root.add(exPipe);
+  }
+
+  // 5) SLOPED REAR TRANSOM: BOLTED ARCHED ("HORSESHOE") TRANSMISSION HATCH + TWIN RIBBED BDSH CANISTERS
+  const is3RearSlope = -Math.atan2(0.45, 0.46); // matches deck (-1.94, 1.33) -> rear crease (-2.40, 0.88)
+  const rearGroup = new THREE.Group();
+  rearGroup.position.set(0, 1.105, -2.17);
+  rearGroup.rotation.x = is3RearSlope;
+
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-0.54, 0.20);
+  archShape.lineTo(0.54, 0.20);
+  archShape.lineTo(0.54, 0.02);
+  archShape.bezierCurveTo(0.54, -0.24, -0.54, -0.24, -0.54, 0.02);
+  archShape.closePath();
+  const archGeo = new THREE.ExtrudeGeometry(archShape, {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelThickness: 0.01,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+    curveSegments: 18,
+  });
+  archGeo.rotateX(-Math.PI / 2);
+  const archHatch = new THREE.Mesh(archGeo, oliveLight);
+  archHatch.position.y = 0.008;
+  archHatch.castShadow = true;
+  rearGroup.add(archHatch);
+
+  for (const [bx, bz] of [
+    [-0.48, -0.17],
+    [-0.48, -0.02],
+    [-0.36, 0.11],
+    [0, 0.16],
+    [0.36, 0.11],
+    [0.48, -0.02],
+    [0.48, -0.17],
+  ]) {
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 6), oliveDark);
+    bolt.position.set(bx, 0.052, bz);
+    rearGroup.add(bolt);
+  }
+  const rearLug = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.12), oliveDark);
+  rearLug.position.set(0, 0.055, -0.11);
+  rearGroup.add(rearLug);
+  for (const side of [-1, 1]) {
+    const cableCurve = new THREE.LineCurve3(
+      new THREE.Vector3(side * 0.36, 0.06, 0.14),
+      new THREE.Vector3(side * 0.05, 0.065, -0.10)
+    );
+    rearGroup.add(new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 6, 0.018, 6, false), steelMat));
+  }
+  e.root.add(rearGroup);
+
+  for (const side of [-1, 1]) {
+    const bdshGroup = new THREE.Group();
+    bdshGroup.position.set(side * 0.92, 1.24, -2.18);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.44, 14), oliveLight);
+    drum.rotation.z = Math.PI / 2;
+    drum.castShadow = true;
+    bdshGroup.add(drum);
+    for (const rx of [-0.12, 0.12]) {
+      const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.164, 0.164, 0.026, 14), oliveDark);
+      rib.rotation.z = Math.PI / 2;
+      rib.position.x = rx;
+      bdshGroup.add(rib);
+    }
+    e.root.add(bdshGroup);
+  }
+
+  // =========================================================================
+  // 6) SCULPTED 72x18 ASYMMETRIC "FRYING-PAN / TORTOISE-SHELL" CAST DOME TURRET
+  //    EXACT HISTORICAL OKOLELOV L:W:H RATIO (1.144 : 1.000 : 0.309) — just like IS-2!
+  //    - Seated at turretZ = +0.34, y = 1.33 -> Roof y_world = 2.06 u (0.26 u lower than IS-2!)
+  //    - Length = 2.70 u (z_local = -1.26 .. +1.44, world -0.92 .. +1.78, hovering over driver hatch!)
+  //    - Width  = 2.36 u (±1.18 u — sits flush across the ±1.20 upper hull deck shoulders!)
+  //    - Height = 0.73 u (sleek low forward-bulbous asymmetric tortoise-shell dome!)
+  // =========================================================================
+  e.turret.position.set(0, 1.33, 0.34);
+  e.root.add(e.turret);
+
+  const turretRing = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.08, 0.05, 36), oliveDark);
+  turretRing.position.y = 0.018;
+  e.turret.add(turretRing);
+
+  const domeH = 0.73; // roof y_world = 1.33 + 0.73 = 2.06 u!
+
+  // Exact Okolelov frying-pan / teardrop planform contour (L = 2.70 u, W = 2.36 u -> L/W = 1.144!)
+  const evalIs3Plan = (theta) => {
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    // Elongated forward nose (+1.44) + broad circular rear dome (-1.26) = 2.70 u total!
+    const zBase = c >= 0 ? c * 1.44 : c * 1.26;
+    let halfW = 1.18;
+    if (c > 0) {
+      // Pinches smoothly toward the compact mantlet forehead (~0.42 halfW near nose) while staying broad mid-body!
+      const fwdPinch = Math.pow(c, 1.55);
+      halfW = 1.18 * (1 - 0.62 * fwdPinch);
+    } else {
+      // Broad circular rear frying-pan sweep (barely narrows until far rear!)
+      halfW = 1.18 * (1 - 0.04 * c * c);
+    }
+    const xBase = s * halfW;
+    return { x: xBase, z: zBase, c };
+  };
+
+  // Vertical dome profile stops: [v, yFrac, xScale, zFrontScale, zRearScale]
+  // Sweeps smoothly inward immediately from base (zero vertical box wall!)
+  const is3DomeStops = [
+    [0.0, 0.0, 1.0, 0.94, 1.0],
+    [0.14, 0.15, 0.995, 1.01, 0.97],  // Bulging cast lower lip & rounded forehead
+    [0.32, 0.34, 0.93, 1.02, 0.90],   // Iconic wide-flared tortoise lower flank
+    [0.54, 0.56, 0.805, 0.92, 0.78],  // Sweeping sloped dome mid-cheek
+    [0.74, 0.75, 0.64, 0.74, 0.63],   // Rounded upper dome shoulder
+    [0.90, 0.91, 0.47, 0.53, 0.49],   // Compact upper roof transition bevel
+    [1.0, 1.0, 0.36, 0.38, 0.41],     // Flat twin-hatch roof plateau
+  ];
+  const sampleIs3Stop = (v) => {
+    if (v <= 0) return is3DomeStops[0];
+    const last = is3DomeStops[is3DomeStops.length - 1];
+    if (v >= 1) return last;
+    for (let i = 0; i < is3DomeStops.length - 1; i++) {
+      const a = is3DomeStops[i];
+      const b = is3DomeStops[i + 1];
+      if (v >= a[0] && v <= b[0]) {
+        const t = (v - a[0]) / (b[0] - a[0]);
+        return a.map((av, k) => av + (b[k] - av) * t);
+      }
+    }
+    return last;
+  };
+
+  const evalIs3DomePt = (i, v, radialCount = 72) => {
+    const theta = (i / radialCount) * Math.PI * 2;
+    const base = evalIs3Plan(theta);
+    const [, yFrac, xScale, zF, zR] = sampleIs3Stop(v);
+    const zScale = base.z >= 0 ? zF : zR;
+    // Shift upper roof center slightly aft (-0.28 u) to capture Okolelov's asymmetric forward-sloping roof!
+    const zShift = -0.28 * Math.pow(v, 1.25);
+    const x = base.x * xScale;
+    const z = base.z * zScale + zShift;
+    let y = yFrac * domeH;
+    if (v > 0.42 && base.c > 0.15) {
+      const fwd = Math.min(1, (base.c - 0.15) / 0.85);
+      const top = (v - 0.42) / 0.58;
+      y -= 0.082 * fwd * top * (1 - 0.35 * top);
+    }
+    return { x, y, z };
+  };
+
+  const radN = 72;
+  const vertN = 18;
+  const dPos = [];
+  const dIdx = [];
+  const pushDV = (x, y, z) => {
+    const id = dPos.length / 3;
+    dPos.push(x, y, z);
+    return id;
+  };
+  const dRings = [];
+  for (let j = 0; j <= vertN; j++) {
+    const v = j / vertN;
+    const ring = [];
+    for (let i = 0; i < radN; i++) {
+      const pt = evalIs3DomePt(i, v, radN);
+      ring.push(pushDV(pt.x, pt.y, pt.z));
+    }
+    dRings.push(ring);
+  }
+  for (let j = 0; j < vertN; j++) {
+    const r0 = dRings[j];
+    const r1 = dRings[j + 1];
+    for (let i = 0; i < radN; i++) {
+      const next = (i + 1) % radN;
+      dIdx.push(r0[i], r0[next], r1[i], r0[next], r1[next], r1[i]);
+    }
+  }
+  const topPts = [];
+  let txS = 0,
+    tyS = 0,
+    tzS = 0;
+  for (let i = 0; i < radN; i++) {
+    const pt = evalIs3DomePt(i, 1, radN);
+    topPts.push(pt);
+    txS += pt.x;
+    tyS += pt.y;
+    tzS += pt.z;
+  }
+  const topC = pushDV(txS / radN, Math.max(domeH, tyS / radN + 0.014), tzS / radN);
+  const topRim = topPts.map((pt) => pushDV(pt.x, pt.y, pt.z));
+  for (let i = 0; i < radN; i++) {
+    const next = (i + 1) % radN;
+    dIdx.push(topC, topRim[i], topRim[next]);
+  }
+  const botPts = [];
+  let bxS = 0,
+    bzS = 0;
+  for (let i = 0; i < radN; i++) {
+    const pt = evalIs3DomePt(i, 0, radN);
+    botPts.push(pt);
+    bxS += pt.x;
+    bzS += pt.z;
+  }
+  const botC = pushDV(bxS / radN, 0, bzS / radN);
+  const botRim = botPts.map((pt) => pushDV(pt.x, pt.y, pt.z));
+  for (let i = 0; i < radN; i++) {
+    const next = (i + 1) % radN;
+    dIdx.push(botC, botRim[next], botRim[i]);
+  }
+
+  const domeGeo = new THREE.BufferGeometry();
+  domeGeo.setAttribute('position', new THREE.Float32BufferAttribute(dPos, 3));
+  domeGeo.setIndex(dIdx);
+  domeGeo.computeVertexNormals();
+  const domeMesh = new THREE.Mesh(domeGeo, oliveMain);
+  domeMesh.castShadow = true;
+  domeMesh.receiveShadow = true;
+  e.turret.add(domeMesh);
+
+  // -------------------------------------------------------------------------
+  // 7) FLUSH INTEGRATED CAST IS-3 GUN MANTLET (SAMPLED DIRECTLY FROM DOME!)
+  //    Matched directly to File:IS-3_frontal_view.JPG & RecoMonkey 3/4 Front:
+  //    - Samples the exact cast turret dome contour so the mantlet fits
+  //      SEAMLESSLY into the overall frying-pan shape (ZERO protruding box!)
+  //    - Crisp dark recessed vertical trunnion shadow slots on left & right +
+  //      subtle bottom undercut line matching real cast turret opening
+  //    - Smoothly blended 4BO-olive cast gun-root fairing with 4 collar bolts,
+  //      crisp dark circular gunner sight aperture (+X), & coaxial DT MG (-X)
+  // -------------------------------------------------------------------------
+  const gunAxisY = 0.295; // world y = 1.33 + 0.295 = 1.625 u!
+  const evalIs3DomeAt = (theta, v) => {
+    const base = evalIs3Plan(theta);
+    const [, yFrac, xScale, zF, zR] = sampleIs3Stop(v);
+    const zScale = base.z >= 0 ? zF : zR;
+    const zShift = -0.28 * Math.pow(v, 1.25);
+    const x = base.x * xScale;
+    const z = base.z * zScale + zShift;
+    let y = yFrac * domeH;
+    if (v > 0.42 && base.c > 0.15) {
+      const fwd = Math.min(1, (base.c - 0.15) / 0.85);
+      const top = (v - 0.42) / 0.58;
+      y -= 0.082 * fwd * top * (1 - 0.35 * top);
+    }
+    return { x, y, z };
+  };
+
+  // Find exact dome surface theta that hits target x at a given v (fast binary/linear bracket)
+  const evalMantletSurface = (u, vNorm, extraProud = 0.024) => {
+    const mHalfW = 0.33; // W = 0.66 u flush inside cast turret opening
+    const targetX = (u * 2 - 1) * mHalfW;
+    const v = 0.08 + vNorm * 0.72; // spans y ≈ 0.06..0.54 seamlessly along dome forehead!
+    // Approximate theta on front of dome (x = halfW(theta)*sin(theta)*xScale)
+    let lo = -0.95;
+    let hi = 0.95;
+    for (let it = 0; it < 10; it++) {
+      const mid = 0.5 * (lo + hi);
+      const p = evalIs3DomeAt(mid, v);
+      if (p.x < targetX) lo = mid;
+      else hi = mid;
+    }
+    const pt = evalIs3DomeAt(0.5 * (lo + hi), v);
+    // Smooth organic cast fullness around the gun trunnion center (x=0, y=gunAxisY)
+    const dx = pt.x / 0.24;
+    const dy = (pt.y - gunAxisY) / 0.19;
+    const r2 = dx * dx + dy * dy;
+    const trunnionSwell = Math.exp(-r2 * 1.45) * 0.055;
+    const edgeTuck = 1 - Math.pow(Math.abs(u * 2 - 1), 6) * 0.35;
+    return {
+      x: pt.x,
+      y: pt.y,
+      z: pt.z + (extraProud + trunnionSwell) * edgeTuck,
+    };
+  };
+
+  const mCols = 16;
+  const mRows = 14;
+  const mPos = [];
+  const mIdx = [];
+  for (let r = 0; r <= mRows; r++) {
+    const vn = r / mRows;
+    for (let c = 0; c <= mCols; c++) {
+      const pt = evalMantletSurface(c / mCols, vn, 0.024);
+      mPos.push(pt.x, pt.y, pt.z);
+    }
+  }
+  const mStride = mCols + 1;
+  for (let r = 0; r < mRows; r++) {
+    for (let c = 0; c < mCols; c++) {
+      const a = r * mStride + c;
+      const b = a + 1;
+      const d = (r + 1) * mStride + c;
+      const f = d + 1;
+      mIdx.push(a, b, f, a, f, d);
+    }
+  }
+  const mantletFaceGeo = new THREE.BufferGeometry();
+  mantletFaceGeo.setAttribute('position', new THREE.Float32BufferAttribute(mPos, 3));
+  mantletFaceGeo.setIndex(mIdx);
+  mantletFaceGeo.computeVertexNormals();
+  const mantletFace = new THREE.Mesh(mantletFaceGeo, oliveMain);
+  mantletFace.castShadow = true;
+  mantletFace.receiveShadow = true;
+  e.turret.add(mantletFace);
+
+  // Crisp dark recessed vertical trunnion shadow slots (left & right) + subtle bottom undercut seam!
+  for (const side of [-1, 1]) {
+    const slotPts = [];
+    for (let k = 0; k <= 12; k++) {
+      const pt = evalMantletSurface(side > 0 ? 1 : 0, k / 12, 0.015);
+      slotPts.push(new THREE.Vector3(pt.x + side * 0.008, pt.y, pt.z));
+    }
+    const slotCurve = new THREE.CatmullRomCurve3(slotPts);
+    e.turret.add(new THREE.Mesh(new THREE.TubeGeometry(slotCurve, 12, 0.017, 6, false), darkMat));
+  }
+  const botSlotPts = [];
+  for (let k = 0; k <= 10; k++) {
+    const pt = evalMantletSurface(k / 10, 0, 0.014);
+    botSlotPts.push(new THREE.Vector3(pt.x, pt.y - 0.006, pt.z));
+  }
+  e.turret.add(
+    new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(botSlotPts), 10, 0.015, 6, false), darkMat)
+  );
+
+  // Smoothly blended 4BO-olive cast gun-root collar fairing (matches File:IS-3_frontal_view.JPG!)
+  const centerMantlet = evalMantletSurface(0.5, 0.45, 0.024);
+  const collarProfile = [
+    new THREE.Vector2(0.195, 0.0),
+    new THREE.Vector2(0.18, 0.05),
+    new THREE.Vector2(0.15, 0.14),
+    new THREE.Vector2(0.128, 0.23),
+    new THREE.Vector2(0.106, 0.25),
+  ];
+  const recoilCollar = new THREE.Mesh(new THREE.LatheGeometry(collarProfile, 20), oliveMain);
+  recoilCollar.rotation.x = Math.PI / 2;
+  recoilCollar.position.set(0, gunAxisY, centerMantlet.z - 0.03);
+  recoilCollar.castShadow = true;
+  e.turret.add(recoilCollar);
+
+  // 4 subtle cast retaining bolts around the gun-root collar ring (File:IS-3_frontal_view.JPG!)
+  for (const [bx, by] of [
+    [-0.125, 0.105],
+    [0.125, 0.105],
+    [-0.125, -0.105],
+    [0.125, -0.105],
+  ]) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.035, 6), oliveDark);
+    b.rotation.x = Math.PI / 2;
+    b.position.set(bx, gunAxisY + by, centerMantlet.z + 0.04);
+    e.turret.add(b);
+  }
+
+  // Crisp dark circular gunner's telescopic sight aperture (+X left, upper-left of barrel — File:IS-3_frontal_view.JPG!)
+  const sightSurf = evalMantletSurface(0.84, 0.54, 0.028);
+  const sightHole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.04, 12), darkMat);
+  sightHole.rotation.x = Math.PI / 2;
+  sightHole.position.set(sightSurf.x, sightSurf.y, sightSurf.z - 0.006);
+  e.turret.add(sightHole);
+
+  // Compact coaxial DT MG port (-X right) tucked cleanly on flush mantlet face
+  const coaxSurf = evalMantletSurface(0.18, 0.44, 0.028);
+  const coaxPort = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.04, 10), darkMat);
+  coaxPort.rotation.x = Math.PI / 2;
+  coaxPort.position.set(coaxSurf.x, coaxSurf.y, coaxSurf.z - 0.005);
+  e.turret.add(coaxPort);
+  const coaxBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.09, 8), steelMat);
+  coaxBarrel.rotation.x = Math.PI / 2;
+  coaxBarrel.position.set(coaxSurf.x, coaxSurf.y, coaxSurf.z + 0.03);
+  e.turret.add(coaxBarrel);
+
+  // -------------------------------------------------------------------------
+  // 8) SIGNATURE IS-3 ROOF PLATES, TWIN HATCHES, AMUR TIGER MARSHAL & DShK AA MG
+  // -------------------------------------------------------------------------
+  // Forward bolted rectangular roof armor plate (Okolelov Top View signature!)
+  const fwdRoofPlate = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.042, 0.62), oliveLight);
+  fwdRoofPlate.position.set(0, 0.625, 0.44);
+  fwdRoofPlate.rotation.x = 0.16;
+  fwdRoofPlate.castShadow = true;
+  e.turret.add(fwdRoofPlate);
+  for (const [bx, bz] of [
+    [-0.26, -0.24],
+    [0.26, -0.24],
+    [-0.26, 0.24],
+    [0.26, 0.24],
+  ]) {
+    const rb = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.055, 6), oliveDark);
+    rb.position.set(bx, 0.014, bz);
+    fwdRoofPlate.add(rb);
+  }
+
+  // Elongated transverse twin-hatch roof casting collar (y_local = 0.74, z_local = -0.34)
+  const hatchCasting = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.055, 0.50), oliveDark);
+  hatchCasting.position.set(0, domeH + 0.008, -0.34);
+  e.turret.add(hatchCasting);
+
+  // Vehicle-LEFT (+X) OPEN Commander's Hatch (Amur Tiger Marshal!)
+  addSovietRoundHatch(e.turret, 0.24, domeH + 0.018, -0.34, 0.21, oliveMain, oliveDark, darkMat, {
+    open: true,
+    cupolaH: 0.052,
+  });
+
+  // Vehicle-RIGHT (-X) Loader's Hatch + 12.7 mm DShK Heavy AA MG on rear pintle ring!
+  addSovietRoundHatch(e.turret, -0.24, domeH + 0.018, -0.34, 0.19, oliveMain, oliveDark, darkMat, {
+    open: false,
+    cupolaH: 0.048,
+  });
+
+  const dshkRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.017, 6, 18), steelMat);
+  dshkRing.rotation.x = Math.PI / 2;
+  dshkRing.position.set(-0.24, domeH + 0.055, -0.54);
+  e.turret.add(dshkRing);
+
+  const dshk = new THREE.Group();
+  dshk.position.set(-0.24, domeH + 0.036, -0.68);
+  const pintle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.042, 0.28, 8), steelMat);
+  pintle.position.y = 0.14;
+  dshk.add(pintle);
+  const dshkGun = new THREE.Group();
+  dshkGun.position.set(0, 0.30, 0.05);
+  dshkGun.rotation.x = -0.08;
+  dshkGun.add(new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.105, 0.42), steelMat));
+  const ammoBox = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.125, 0.20), oliveDark);
+  ammoBox.position.set(0.105, -0.015, 0.03);
+  dshkGun.add(ammoBox);
+  const dshkBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.66, 8), steelMat);
+  dshkBarrel.rotation.x = Math.PI / 2;
+  dshkBarrel.position.z = 0.49;
+  dshkGun.add(dshkBarrel);
+  const dshkBrake = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.05, 0.095), steelMat);
+  dshkBrake.position.z = 0.84;
+  dshkGun.add(dshkBrake);
+  const spade = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.055, 0.04), darkMat);
+  spade.position.set(0, 0.014, -0.24);
+  dshkGun.add(spade);
+  dshk.add(dshkGun);
+  e.turret.add(dshk);
+
+  // Whip antenna rooted cleanly on Vehicle-LEFT (+X) dome slope
+  addWhipAntenna(e.turret, 0.66, 0.56, -0.04, 1.72);
+
+  // Surface-normal sampler on the sculpted IS-3 dome for flush Red Stars & 6 radial grab handles!
+  const is3SurfaceFrame = (thetaTarget, vTarget) => {
+    const i = Math.round(((thetaTarget / (Math.PI * 2)) % 1 + 1) % 1 * radN) % radN;
+    const pC = evalIs3DomePt(i, vTarget, radN);
+    const pNext = evalIs3DomePt((i + 1) % radN, vTarget, radN);
+    const pPrev = evalIs3DomePt((i - 1 + radN) % radN, vTarget, radN);
+    const pUp = evalIs3DomePt(i, Math.min(1, vTarget + 0.05), radN);
+    const pDn = evalIs3DomePt(i, Math.max(0, vTarget - 0.05), radN);
+    const tanH = new THREE.Vector3(pNext.x - pPrev.x, pNext.y - pPrev.y, pNext.z - pPrev.z).normalize();
+    const tanV = new THREE.Vector3(pUp.x - pDn.x, pUp.y - pDn.y, pUp.z - pDn.z).normalize();
+    const norm = new THREE.Vector3().crossVectors(tanH, tanV).normalize();
+    if (norm.x * pC.x + norm.z * pC.z + norm.y * 0.4 < 0) norm.negate();
+    return { pos: new THREE.Vector3(pC.x, pC.y, pC.z), norm };
+  };
+
+  for (const side of [-1, 1]) {
+    const starTheta = side > 0 ? 1.24 : Math.PI * 2 - 1.24;
+    const starF = is3SurfaceFrame(starTheta, 0.48);
+    const starYaw = Math.atan2(starF.norm.x, starF.norm.z);
+    const starSlope = Math.asin(Math.max(-0.9, Math.min(0.9, starF.norm.y)));
+    addSlopedSovietRedStar(
+      e.turret,
+      starF.pos.x + starF.norm.x * 0.018,
+      starF.pos.y + starF.norm.y * 0.018,
+      starF.pos.z + starF.norm.z * 0.018,
+      0.40,
+      starYaw,
+      starSlope
+    );
+
+    // 3 Radial Grab Handles per side (6 total around dome perimeter — exact Okolelov signature!)
+    for (const ang of [1.08, 1.66, 2.24]) {
+      const th = side > 0 ? ang : Math.PI * 2 - ang;
+      const gA = is3SurfaceFrame(th, 0.28);
+      const gB = is3SurfaceFrame(th, 0.64);
+      const pA = gA.pos.clone().addScaledVector(gA.norm, 0.062);
+      const pB = gB.pos.clone().addScaledVector(gB.norm, 0.062);
+      const dir = new THREE.Vector3().subVectors(pB, pA);
+      const len = dir.length();
+      const mid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, len + 0.03, 7), steelMat);
+      bar.position.copy(mid);
+      bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      e.turret.add(bar);
+
+      for (const endF of [gA, gB]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.08, 6), steelMat);
+        post.position.copy(endF.pos).addScaledVector(endF.norm, 0.03);
+        post.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), endF.norm);
+        e.turret.add(post);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 9) MASSIVE LONG 122 mm D-25T L/43 MAIN GUN & DOUBLE-BAFFLE MUZZLE BRAKE
+  //    World muzzle Z = +4.72 u (+2.08 u overhang past proud +2.64 pike prow!)
+  // -------------------------------------------------------------------------
+  e.barrelGroup = new THREE.Group();
+  e.barrelGroup.position.set(0, gunAxisY, 1.50); // world z = 0.42 + 1.50 = 1.92 u
+  e.turret.add(e.barrelGroup);
+
+  const breechShank = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.128, 0.88, 16), oliveDark);
+  breechShank.rotation.x = Math.PI / 2;
+  breechShank.position.z = 0.04;
+  breechShank.castShadow = true;
+  e.barrelGroup.add(breechShank);
+
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.096, 2.22, 16), oliveMain);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.z = 1.48;
+  barrel.castShadow = true;
+  e.barrelGroup.add(barrel);
+
+  const brake = addDoubleBaffleMuzzleBrake(e.barrelGroup, 0, 0, 2.61, 1.12, oliveDark);
+  for (const side of [-1, 1]) {
+    for (const sz of [-0.075, 0.075]) {
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.15, 0.074), boreMat);
+      slot.position.set(side * 0.16, 0, sz);
+      brake.add(slot);
+    }
+  }
+  const deepBore = new THREE.Mesh(new THREE.CircleGeometry(0.092, 14), boreMat);
+  deepBore.position.z = 0.21;
+  brake.add(deepBore);
+
+  // Exact muzzle tip: world z = 1.92 + 2.80 = +4.72 u (+2.08 u overhang past +2.64 prow!)
+  e.muzzle.position.set(0, 0, 2.80);
+  e.barrelGroup.add(e.muzzle);
+
+  // 10) AMUR TIGER MARSHAL (Guards Peaked Officer Cap) seated cleanly in open LEFT (+X) hatch!
+  const tiger = buildPlushSovietTiger();
+  tiger.scale.setScalar(0.84);
+  tiger.position.set(0.24, domeH + 0.24, -0.34);
+  e.turret.add(tiger);
+  e.commanderHead = tiger;
 }

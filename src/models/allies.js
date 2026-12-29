@@ -6,5 +6,8 @@ export {
   buildPlushSovietBear,
   buildPlushSovietLynx,
   buildPlushSovietHedgehog,
+  buildPlushSovietTiger,
+  buildPlushSovietSable,
+  buildPlushSovietOtter,
 } from './allies/sovietCritters.js';
 export { SOVIET_UNIT_SPECS, SovietUnitEntity } from './allies/sovietSpecs.js';

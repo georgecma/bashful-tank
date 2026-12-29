@@ -258,7 +258,7 @@
   <header>
     <div>
       <h1>WWII Armor &amp; Plush Commander 3D Preview Gallery</h1>
-      <p class="sub">Rendered directly from live game models — separated into 🚩 Soviet Forces (14), ⚙️ German Forces (31), and 🧸 Plush Commanders (14). Click any card to inspect in 360°, compare 1:1 against the KV-2, or test fire recoil &amp; hit flinch.</p>
+      <p class="sub">Rendered directly from live game models — separated into 🚩 Soviet Forces (15), ⚙️ German Forces (31), and 🧸 Plush Commanders (17). Click any card to inspect in 360°, compare 1:1 against the KV-2, or test fire recoil &amp; hit flinch.</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <a class="back-link" href="./support-preview.html" style="background:linear-gradient(180deg,#5d8c3e,#3e6426);box-shadow:0 3px 0 #263f16;">🦊 Foxhole HQ Preview</a>
@@ -292,9 +292,9 @@
   </section>
 
   <div class="tab-bar">
-    <button class="tab-btn soviet active" data-tab="soviet">🚩 Soviet Forces (14)</button>
+    <button class="tab-btn soviet active" data-tab="soviet">🚩 Soviet Forces (15)</button>
     <button class="tab-btn german" data-tab="german">⚙️ German Forces (31)</button>
-    <button class="tab-btn" data-tab="critters">🧸 Plush Commanders (14)</button>
+    <button class="tab-btn" data-tab="critters">🧸 Plush Commanders (17)</button>
   </div>
 
   <div class="section-wrap" id="soviet-wrap">
@@ -310,7 +310,7 @@
   </div>
 
   <div class="section-wrap hidden" id="critter-wrap">
-    <div class="section-heading">🚩 Soviet Plush Commanders (6)</div>
+    <div class="section-heading">🚩 Soviet Plush Commanders (9)</div>
     <section class="grid" id="soviet-critter-grid"></section>
     <div class="section-heading german">⚙️ German Axis Plush Commanders (8)</div>
     <section class="grid" id="german-critter-grid"></section>
@@ -330,12 +330,48 @@
       buildPlushSovietBear,
       buildPlushSovietLynx,
       buildPlushSovietHedgehog,
+      buildPlushSovietTiger,
+      buildPlushSovietSable,
+      buildPlushSovietOtter,
       createKatyushaRocketMesh,
       SOVIET_UNIT_SPECS,
       SovietUnitEntity,
     } from './src/models/allies.js';
 
     const CRITTER_SPECS = {
+      critter_soviet_tiger: {
+        kind: 'soviet_tiger',
+        faction: 'soviet',
+        label: 'Amur Tiger Marshal (Guards Cap)',
+        category: 'Super-Heavy Tank Commander',
+        gun: '64×48 Amur Tiger + Guards Peaked Officer Cap',
+        hp: 'Soviet Marshal',
+        speed: 'Striped Ruff & Red Star',
+        vehicles: 'IS-3 (1945) · KV-5 (107mm) · T-35 Landship',
+        isBoss: false,
+      },
+      critter_soviet_sable: {
+        kind: 'soviet_sable',
+        faction: 'soviet',
+        label: 'Taiga Sable Scout (Tanker Beret)',
+        category: 'Light Tank & Recon Commander',
+        gun: '56×42 Siberian Sable + Recon Beret & Goggles',
+        hp: 'Soviet Scout',
+        speed: 'Golden Bib & Brow Goggles',
+        vehicles: 'BA-64B Scout Car · T-70M (1942)',
+        isBoss: false,
+      },
+      critter_soviet_otter: {
+        kind: 'soviet_otter',
+        faction: 'soviet',
+        label: 'Flak Otter Gunner (Headset & Cap)',
+        category: 'Open-Top SPG & AA Crew',
+        gun: '56×42 River Otter + Pilotka & Bakelite Headset',
+        hp: 'Soviet Crew',
+        speed: 'Boom Mic & Whisker Pads',
+        vehicles: 'SU-76M (76mm) · ZSU-37 SPAAG',
+        isBoss: false,
+      },
       critter_soviet_husky: {
         kind: 'soviet_husky',
         faction: 'soviet',
@@ -487,6 +523,7 @@
     const GERMAN_CRITTER_ORDER = Object.keys(CRITTER_SPECS).filter((k) => CRITTER_SPECS[k].faction !== 'soviet');
 
     const SOVIET_ARMOR_ORDER = [
+      'is3',
       't34_76',
       't34_85',
       'kv1',
@@ -585,6 +622,21 @@
         hog.position.set(0, 0.9, 0);
         hog.scale.setScalar(1.85);
         wrap.add(hog);
+      } else if (kind === 'soviet_tiger') {
+        const tiger = buildPlushSovietTiger();
+        tiger.position.set(0, 0.9, 0);
+        tiger.scale.setScalar(1.85);
+        wrap.add(tiger);
+      } else if (kind === 'soviet_sable') {
+        const sable = buildPlushSovietSable();
+        sable.position.set(0, 0.9, 0);
+        sable.scale.setScalar(1.85);
+        wrap.add(sable);
+      } else if (kind === 'soviet_otter') {
+        const otter = buildPlushSovietOtter();
+        otter.position.set(0, 0.9, 0);
+        otter.scale.setScalar(1.85);
+        wrap.add(otter);
       } else {
         const head = buildCritterHeadModel(kind);
         head.position.set(0, 0.88, 0);
