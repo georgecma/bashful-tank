@@ -619,10 +619,10 @@ export class CombatSystem {
       else chosen = 'espresso';
     }
     const palette = {
-      repair: { box: 0x5ec962, glow: 0xa9f5a9, label: '+35 HP Honey-Berry Kit!' },
-      super_he: { box: 0xf5842c, glow: 0xffd166, label: 'SUPER-HE 152mm ×3!' },
-      espresso: { box: 0x62b6cb, glow: 0xbef2ff, label: 'ESPRESSO LOADER (10s)!' },
-      shield: { box: 0xd4a24c, glow: 0xffe89e, label: 'ACORN ARMOR SHIELD!' },
+      repair: { box: 0x5ec962, glow: 0xa9f5a9, label: '+35 血量 蜂莓补血箱！' },
+      super_he: { box: 0xf5842c, glow: 0xffd166, label: '超级高爆弹 152mm ×3！' },
+      espresso: { box: 0x62b6cb, glow: 0xbef2ff, label: '浓缩咖啡装填手（10 秒）！' },
+      shield: { box: 0xd4a24c, glow: 0xffe89e, label: '橡果装甲护盾！' },
     }[chosen];
 
     const g = new THREE.Group();

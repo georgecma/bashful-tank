@@ -5,29 +5,29 @@
 export const UPGRADE_CATALOG = [
   {
     id: 'loader',
-    name: 'Loader Crew',
-    desc: 'Speeds up the 152mm howitzer reload by 15% per level.',
+    name: '装填手班组',
+    desc: '每级让 152mm 榴弹炮装填速度提升 15%。',
     baseCost: 2,
     maxLevel: 5,
   },
   {
     id: 'armor',
-    name: 'Reinforced Armor',
-    desc: 'Adds +35 Max HP, repairs hull, and improves directional armor deflection.',
+    name: '强化装甲',
+    desc: '增加 +35 最大血量，修复车体，并提升各向装甲跳弹能力。',
     baseCost: 2,
     maxLevel: 5,
   },
   {
     id: 'engine',
-    name: 'Diesel Engine Tune',
-    desc: 'Increases top speed and hull/turret traverse agility.',
+    name: '柴油发动机调校',
+    desc: '提升最高速度与车体／炮塔转向灵活性。',
     baseCost: 2,
     maxLevel: 5,
   },
   {
     id: 'heCharge',
-    name: '152mm HE Charge',
-    desc: 'Boosts direct shell damage & splash blast radius.',
+    name: '152mm 高爆装药',
+    desc: '提升直击炮弹伤害与溅射爆炸半径。',
     baseCost: 3,
     maxLevel: 5,
   },
@@ -152,7 +152,7 @@ export class GameHUD {
     if (!this.btnMusic) return;
     this.btnMusic.textContent = '🎵';
     this.btnMusic.classList.toggle('is-muted', !!muted);
-    this.btnMusic.title = muted ? 'Music: OFF (Press M to enable)' : 'Music: ON (Press M to mute)';
+    this.btnMusic.title = muted ? '音乐：关闭（按 M 开启）' : '音乐：开启（按 M 静音）';
     this.btnMusic.setAttribute('aria-pressed', muted ? 'true' : 'false');
   }
 
@@ -172,7 +172,7 @@ export class GameHUD {
     }
 
     if (boss && boss.alive) {
-      this.objectiveText.textContent = `Defeat Boss: ${boss.name}`;
+      this.objectiveText.textContent = `击败首领：${boss.name}`;
       this.bossBarWrap.classList.remove('hidden');
       this.bossName.textContent = boss.name;
       this.bossHpFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
@@ -180,8 +180,8 @@ export class GameHUD {
       this.bossBarWrap.classList.add('hidden');
       this.objectiveText.textContent =
         outpostsLeft > 0
-          ? `Clear Critter Outposts: ${outpostsLeft} left`
-          : 'Boss Approaching in Northern Clearing!';
+          ? `清剿小兽据点：剩余 ${outpostsLeft}`
+          : '首领正从北方空地逼近！';
     }
 
     this.scoreValue.textContent = score.toLocaleString();
@@ -201,40 +201,40 @@ export class GameHUD {
     const relPct = Math.max(0, Math.min(100, reloadRatio * 100));
     this.reloadFill.style.width = `${relPct}%`;
     this.reloadFill.classList.toggle('ready', reloadRatio >= 0.999);
-    this.reloadText.textContent = reloadRatio >= 0.999 ? 'LOADED!' : `${Math.round(relPct)}%`;
+    this.reloadText.textContent = reloadRatio >= 0.999 ? '已装填！' : `${Math.round(relPct)}%`;
 
     // Buff pills
     this.buffHe.classList.toggle('hidden', buffs.superHe <= 0);
-    if (buffs.superHe > 0) this.buffHe.textContent = `🔥 SUPER-HE ×${buffs.superHe}`;
+    if (buffs.superHe > 0) this.buffHe.textContent = `🔥 超级高爆弹 ×${buffs.superHe}`;
 
     this.buffEspresso.classList.toggle('hidden', buffs.espressoTimer <= 0);
     if (buffs.espressoTimer > 0) {
-      this.buffEspresso.textContent = `☕ FAST LOADER ${Math.ceil(buffs.espressoTimer)}s`;
+      this.buffEspresso.textContent = `☕ 快速装填手 ${Math.ceil(buffs.espressoTimer)}s`;
     }
 
     this.buffShield.classList.toggle('hidden', !buffs.shield);
 
     const aimLabels = {
-      hull: 'TURRET: HULL-LOCK',
-      keys: 'TURRET: J/K AIM',
-      mouse: 'TURRET: MOUSE AIM',
-      touch: 'TURRET: TOUCH AIM',
+      hull: '炮塔：锁定车体',
+      keys: '炮塔：J/K 瞄准',
+      mouse: '炮塔：鼠标瞄准',
+      touch: '炮塔：触屏瞄准',
     };
-    this.aimModePill.textContent = aimLabels[aimMode] || 'TURRET: HULL-LOCK';
+    this.aimModePill.textContent = aimLabels[aimMode] || '炮塔：锁定车体';
 
     // Fox portrait mood sync
     this.foxPortrait.classList.remove('state-fire', 'state-happy', 'state-duck');
     if (foxMood === 'fire') {
       this.foxPortrait.classList.add('state-fire');
-      this.foxMoodLabel.textContent = 'BOOM!';
+      this.foxMoodLabel.textContent = '轰！';
     } else if (foxMood === 'happy') {
       this.foxPortrait.classList.add('state-happy');
-      this.foxMoodLabel.textContent = 'Yip!';
+      this.foxMoodLabel.textContent = '呦！';
     } else if (foxMood === 'duck') {
       this.foxPortrait.classList.add('state-duck');
-      this.foxMoodLabel.textContent = 'Eep!';
+      this.foxMoodLabel.textContent = '咿呀！';
     } else {
-      this.foxMoodLabel.textContent = hpPct < 30 ? 'Careful!' : 'Ready!';
+      this.foxMoodLabel.textContent = hpPct < 30 ? '小心！' : '准备好了！';
     }
   }
 
@@ -291,16 +291,16 @@ export class GameHUD {
       if (targeting) {
         if (state.targetingMode === 'il2_start') {
           this.supportTargetingText.textContent = isTouchUI
-            ? '✈️ IL-2 STRAFE: Touch & drag on battlefield to aim strafe'
-            : '✈️ IL-2 STRAFE: Left-Click ground for START POINT · Right-Click / Esc Cancel';
+            ? '✈️ 伊尔-2 扫射：在战场上触摸拖动来瞄准扫射'
+            : '✈️ 伊尔-2 扫射：左键点击地面设定起点 · 右键／Esc 取消';
         } else if (state.targetingMode === 'il2_dir') {
           this.supportTargetingText.textContent = isTouchUI
-            ? '✈️ IL-2 STRAFE: Tap target direction to launch!'
-            : '✈️ IL-2 ANCHORED: Move mouse to rotate · Left-Click LAUNCH · RMB Cancel';
+            ? '✈️ 伊尔-2 扫射：点击目标方向发动！'
+            : '✈️ 伊尔-2 已定起点：移动鼠标旋转方向 · 左键发动 · 右键取消';
         } else if (state.targetingMode === 'katyusha') {
           this.supportTargetingText.textContent = isTouchUI
-            ? '🚀 KATYUSHA (R=11.5): Tap battlefield target zone to launch!'
-            : '🚀 KATYUSHA (R=11.5): Left-Click target zone · Right-Click / Esc Cancel';
+            ? '🚀 喀秋莎 (R=11.5)：点击战场目标区域发动！'
+            : '🚀 喀秋莎 (R=11.5)：左键点击目标区域 · 右键／Esc 取消';
         }
       }
     }
@@ -328,7 +328,7 @@ export class GameHUD {
   }
 
   renderGarage(stageClearedName, stars, levels, onBuy) {
-    this.garageStageCleared.textContent = `${stageClearedName} CLEARED!`;
+    this.garageStageCleared.textContent = `${stageClearedName} 通过！`;
     this.garageStars.textContent = `${stars} ★`;
     this.upgradeGrid.innerHTML = '';
 
@@ -342,11 +342,11 @@ export class GameHUD {
       card.innerHTML = `
         <div class="upgrade-top">
           <span class="upgrade-name">${item.name}</span>
-          <span class="upgrade-lvl">LVL ${lvl} / ${item.maxLevel}</span>
+          <span class="upgrade-lvl">等级 ${lvl} / ${item.maxLevel}</span>
         </div>
         <div class="upgrade-desc">${item.desc}</div>
         <button class="upgrade-buy-btn" ${maxed || stars < cost ? 'disabled' : ''}>
-          ${maxed ? 'MAXED OUT' : `UPGRADE (${cost} ★)`}
+          ${maxed ? '已满级' : `升级 (${cost} ★)`}
         </button>
       `;
       const btn = card.querySelector('button');
@@ -360,30 +360,30 @@ export class GameHUD {
       this.victoryFoxStage.classList.toggle('hidden', !victory);
     }
     if (victory) {
-      this.endBadge.textContent = 'ALL 5 FRONTS LIBERATED!';
-      this.endTitle.textContent = 'GRAND VICTORY!';
+      this.endBadge.textContent = '全线光复！';
+      this.endTitle.textContent = '全面胜利！';
       this.endDesc.textContent =
-        'The Bashful Fox salutes from the cupola! Even the E 100 and 1,000-ton P. 1000 Ratte were no match for your 152mm KV-2!';
+        '害羞狐狸在炮塔舱口敬礼！即便是 E 100 和 1,000 吨的 P. 1000「鼠」在你的 152mm KV-2 面前也不堪一击！';
       this.btnRetryStage.classList.add('hidden');
       this.btnPlayAgain.className = 'btn-primary';
-      this.btnPlayAgain.textContent = 'PLAY AGAIN';
+      this.btnPlayAgain.textContent = '再玩一次';
     } else if (canRetryStage && livesLeft > 0) {
-      this.endBadge.textContent = `KV-2 DISABLED · ${livesLeft} REPLACEMENT${livesLeft === 1 ? '' : 'S'} LEFT`;
-      this.endTitle.textContent = 'REPLACEMENT KV-2 READY!';
+      this.endBadge.textContent = `KV-2 被击毁 · 剩余 ${livesLeft} 辆备用车${livesLeft === 1 ? '' : ''}`;
+      this.endTitle.textContent = '备用 KV-2 就绪！';
       this.endDesc.textContent =
-        'Bashful Fox found a replacement KV-2 at the forest depot and is ready to roll out again! Score earned during this stage will reset, while all upgrades & power-ups from prior levels are kept.';
+        '害羞狐狸在林间补给站找到了一辆备用 KV-2，准备再次出击！本关获得的得分将清零，但此前各关的升级与强化道具都会保留。';
       this.btnRetryStage.classList.remove('hidden');
-      this.btnRetryStage.textContent = `ROLL OUT AGAIN · STAGE ${stageNumber}`;
+      this.btnRetryStage.textContent = `再次出击 · 第 ${stageNumber} 关`;
       this.btnPlayAgain.className = 'btn-secondary';
-      this.btnPlayAgain.textContent = 'NEW CAMPAIGN';
+      this.btnPlayAgain.textContent = '新战役';
     } else {
-      this.endBadge.textContent = 'ALL 3 KV-2 TANKS LOST';
-      this.endTitle.textContent = 'PATROL ENDED';
+      this.endBadge.textContent = '3 辆 KV-2 全部损失';
+      this.endTitle.textContent = '巡逻结束';
       this.endDesc.textContent =
-        'Bashful Fox ran out of replacement KV-2 tanks and tucked safely into a woodland burrow. Tune up and launch a new patrol!';
+        '害羞狐狸用光了所有备用 KV-2，安全地钻进了林间洞穴。整备一番，开始新的巡逻吧！';
       this.btnRetryStage.classList.add('hidden');
       this.btnPlayAgain.className = 'btn-primary';
-      this.btnPlayAgain.textContent = 'PLAY AGAIN';
+      this.btnPlayAgain.textContent = '再玩一次';
     }
     this.endScore.textContent = score.toLocaleString();
     this.endKills.textContent = kills;

@@ -138,11 +138,11 @@ function buildStarFortPentagonWalls(verts) {
 
 // Geometric Pentagon Star Fort vertices (R = 46, apex due North at (0, -46))
 const STAR_FORT_VERTS = [
-  { x: 0, z: -46, groupId: 'sf_north', name: 'North Citadel' },
-  { x: 44, z: -14, groupId: 'sf_east', name: 'East Bastion' },
-  { x: 27, z: 37, groupId: 'sf_se', name: 'SE Bastion' },
-  { x: -27, z: 37, groupId: 'sf_sw', name: 'SW Bastion' },
-  { x: -44, z: -14, groupId: 'sf_west', name: 'West Bastion' },
+  { x: 0, z: -46, groupId: 'sf_north', name: '北主堡' },
+  { x: 44, z: -14, groupId: 'sf_east', name: '东棱堡' },
+  { x: 27, z: 37, groupId: 'sf_se', name: '东南棱堡' },
+  { x: -27, z: 37, groupId: 'sf_sw', name: '西南棱堡' },
+  { x: -44, z: -14, groupId: 'sf_west', name: '西棱堡' },
 ];
 const STAR_FORT_CURTAINS = buildStarFortPentagonWalls(STAR_FORT_VERTS);
 
@@ -181,14 +181,110 @@ const STAGE3_CONVOY_UNITS = STAGE3_CONVOY_SPECS.map(({ type, idx }) => {
   };
 });
 
+/** Helper: builds a continuous impassable boulder cliff wall along a vertical (N-S) line at x */
+function rockWall(x, z1, z2, count, r = 3.4) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    out.push({ x, z: +(z1 + (z2 - z1) * t).toFixed(2), r });
+  }
+  return out;
+}
+
 export const STAGE_CONFIGS = [
   // =========================================================================
-  // STAGE 1 · SUNLIT PINE GLADE — "Fortified Outpost Rings" (136 × 136)
+  // STAGE 1 · ROOKIE VALLEY — "Training Run" (104 × 104) — TUTORIAL
+  //   A gentle straight N-S valley walled by boulder cliffs so there is exactly
+  //   one way forward. The player drives north up the lane, learns to steer, aim
+  //   the turret and fire on a handful of soft targets, clears one lightly-held
+  //   training outpost, then duels a weak Training Cadre "boss" at the north gate.
+  //   id: 0 keeps it at the easiest difficulty rank (stageScale 1.0, green plains
+  //   cosmetics) and does NOT trigger any stage-specific feature switch (1/2/3).
   // =========================================================================
   {
     id: 0,
-    title: 'Stage 1 · Sunlit Pine Glade',
-    shortName: 'Sunlit Pine Glade',
+    isTutorial: true,
+    title: '第一关 · 新兵山谷',
+    shortName: '新兵山谷',
+    mapHalfSize: 52,
+    seed: 1,
+    skyFog: 0x7cb072,
+    fogDensity: 0.0062,
+    hemiSky: 0xe6f8ff,
+    hemiGround: 0x3b502a,
+    hemiIntensity: 1.05,
+    sunColor: 0xfff3d1,
+    sunIntensity: 1.95,
+    fillColor: 0x99c6e8,
+    isTwilight: false,
+    hasSnow: false,
+    hasCreek: false,
+    groundBase: '#4f7a3e',
+    groundPatches: ['#426932', '#5f8b47', '#6c7c40', '#7e6643'],
+    groundSpecks: ['#3a5e2c', '#74a353', '#b5b864'],
+    trackColor: 0x3b2c1d,
+    treeType: 'pine',
+    foliageColors: [0x2d5e31, 0x366d39, 0x244f28, 0x437c42],
+    trunkColor: 0x654328,
+    rockColor: 0x70756b,
+    roadWidth: 4.0,
+    // One straight road: the whole valley is a single lane south -> north.
+    roads: [[[0, 46], [0, -46]]],
+    outposts: [
+      { x: 0, z: -30, groupId: 'tut_out', groupLabel: '训练据点' },
+    ],
+    barriers: [
+      // Opening smashable gate right off the start line — teaches 52-ton ramming!
+      ...barrierRow('timber', -3.2, 34, 3.2, 34, 2),
+      { kind: 'hedgehog', x: -6.5, z: 34, rotY: 0.3 },
+      { kind: 'hedgehog', x: 6.5, z: 34, rotY: -0.3 },
+      // A lone mid-valley timber barricade to smash through on the way up
+      { kind: 'timber', x: 0, z: 6, rotY: 0 },
+      // Training outpost frontal sandbag arc (ram- or HE-smashable)
+      ...sandbagArc(0, -30, 7.6, -58, 58, 5),
+    ],
+    // Boulder cliff walls on BOTH sides form the narrow valley — only one way forward.
+    tacticalRocks: [
+      ...rockWall(-13, 46, -46, 20, 3.5),
+      ...rockWall(13, 46, -46, 20, 3.5),
+    ],
+    prepositionedEnemies: [
+      // First target: an unarmed supply truck sitting in the lane — safe aim & fire practice.
+      { type: 'opel_supply', x: 6, z: 18, yaw: 0.6, groupId: 'tut_truck', alertRadius: 15 },
+      // A stationary MG nest off to the LEFT — teaches rotating the turret to aim.
+      { type: 'mg42_nest', x: -6.5, z: 2, yaw: 0.1, groupId: 'tut_mg1', alertRadius: 18 },
+      // A stationary MG nest off to the RIGHT.
+      { type: 'mg42_nest', x: 6.5, z: -14, yaw: -0.1, groupId: 'tut_mg2', alertRadius: 18 },
+      // Training outpost garrison (shares the outpost group — waking one wakes both).
+      { type: 'sdkfz222', x: -5, z: -32, yaw: -0.4, groupId: 'tut_out', alertRadius: 22 },
+      { type: 'mg42_nest', x: 5, z: -33, yaw: -0.2, groupId: 'tut_out', alertRadius: 22 },
+    ],
+    entryPoints: [
+      { x: 0, z: -52, targetX: 0, targetZ: -40, yaw: 0 },
+    ],
+    boss: {
+      type: 'boss_trainer',
+      name: '教官兔 · 四号坦克（训练队）',
+      x: 0,
+      z: -52,
+      targetX: 0,
+      targetZ: -40,
+      hp: 150,
+      escorts: [],
+      halfHpWave: [],
+    },
+    playerStart: { x: 0, z: 42, yaw: Math.PI },
+    // Empty pool -> no surprise edge reinforcements in the tutorial (see main.js guard).
+    reinforcementPool: [],
+  },
+
+  // =========================================================================
+  // STAGE 2 · SUNLIT PINE GLADE — "Fortified Outpost Rings" (136 × 136)
+  // =========================================================================
+  {
+    id: 0,
+    title: '第二关 · 阳光松林空地',
+    shortName: '松林空地',
     mapHalfSize: 68,
     seed: 101,
     skyFog: 0x7cb072,
@@ -222,9 +318,9 @@ export const STAGE_CONFIGS = [
       [[-32, 8], [-4, -32], [32, -4]],
     ],
     outposts: [
-      { x: -32, z: 8, groupId: 's1_west', groupLabel: 'WEST WATCH OUTPOST' },
-      { x: 32, z: -4, groupId: 's1_east', groupLabel: 'EAST SUPPLY DEPOT' },
-      { x: -4, z: -32, groupId: 's1_north', groupLabel: 'NORTH REDOUBT' },
+      { x: -32, z: 8, groupId: 's1_west', groupLabel: '西瞭望据点' },
+      { x: 32, z: -4, groupId: 's1_east', groupLabel: '东补给站' },
+      { x: -4, z: -32, groupId: 's1_north', groupLabel: '北堡垒' },
     ],
     barriers: [
       // Opening roadblock checkpoint (z = +26): ram-smashable hedgehogs & timber barricades!
@@ -318,7 +414,7 @@ export const STAGE_CONFIGS = [
     ],
     boss: {
       type: 'boss_tiger2',
-      name: 'General Badger · Tiger II "Königstiger"',
+      name: '獾将军 · 虎王（虎 II 型）',
       x: 0,
       z: -68,
       targetX: 0,
@@ -336,8 +432,8 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 1,
-    title: 'Stage 2 · Autumn Birch Woods',
-    shortName: 'Autumn Birch Woods',
+    title: '第三关 · 秋日白桦林',
+    shortName: '白桦林',
     mapHalfSize: 72,
     seed: 202,
     skyFog: 0xc28956,
@@ -372,10 +468,10 @@ export const STAGE_CONFIGS = [
       [[-72, -16], [-38, -18], [-24, -28], [24, -28], [38, -18], [72, -16]],
     ],
     outposts: [
-      { x: -36, z: 32, groupId: 's2_sw', groupLabel: 'SW SCREENING POST' },
-      { x: 36, z: 28, groupId: 's2_se', groupLabel: 'SE BIRCH OUTPOST' },
-      { x: -26, z: -30, groupId: 's2_nw', groupLabel: 'NW SUPPLY DEPOT' },
-      { x: 28, z: -32, groupId: 's2_ne', groupLabel: 'NE BRIDGEHEAD HQ' },
+      { x: -36, z: 32, groupId: 's2_sw', groupLabel: '西南掩护哨' },
+      { x: 36, z: 28, groupId: 's2_se', groupLabel: '东南白桦据点' },
+      { x: -26, z: -30, groupId: 's2_nw', groupLabel: '西北补给站' },
+      { x: 28, z: -32, groupId: 's2_ne', groupLabel: '东北桥头堡指挥部' },
     ],
     barriers: [
       // Southern screening outposts
@@ -471,7 +567,7 @@ export const STAGE_CONFIGS = [
     ],
     boss: {
       type: 'boss_sturmtiger',
-      name: 'Brigadier Boar · Sturmtiger (38cm RW 61)',
+      name: '野猪准将 · 突击虎（38cm RW 61）',
       x: 0,
       z: -72,
       targetX: 0,
@@ -492,8 +588,8 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 2,
-    title: 'Stage 3 · Misty Winter Timberland',
-    shortName: 'Misty Winter Timberland',
+    title: '第四关 · 迷雾寒冬林地',
+    shortName: '寒冬林地',
     mapHalfSize: 76,
     seed: 303,
     skyFog: 0x5a738c,
@@ -527,12 +623,12 @@ export const STAGE_CONFIGS = [
       [[76, -14], [44, -32]],
     ],
     outposts: [
-      { x: -45, z: 30, groupId: 's3_sw', groupLabel: 'SW SNOW BASTION', alertRadius: 26 },
-      { x: 45, z: 28, groupId: 's3_se', groupLabel: 'SE ROCKET HOLLOW', alertRadius: 26 },
-      { x: -44, z: -32, groupId: 's3_nw', groupLabel: 'NW AMBUSH POST', alertRadius: 26 },
-      { x: 44, z: -32, groupId: 's3_ne', groupLabel: 'NE FLAK BATTERY', alertRadius: 26 },
+      { x: -45, z: 30, groupId: 's3_sw', groupLabel: '西南雪堡', alertRadius: 26 },
+      { x: 45, z: 28, groupId: 's3_se', groupLabel: '东南火箭谷', alertRadius: 26 },
+      { x: -44, z: -32, groupId: 's3_nw', groupLabel: '西北伏击哨', alertRadius: 26 },
+      { x: 44, z: -32, groupId: 's3_ne', groupLabel: '东北高炮阵地', alertRadius: 26 },
       // 5th Outpost dead-center inside the circling armored convoy — must break the column to clear the stage!
-      { x: 0, z: 0, groupId: 's3_convoy', groupLabel: 'CONVOY COMMAND DEPOT', alertRadius: 22 },
+      { x: 0, z: 0, groupId: 's3_convoy', groupLabel: '车队指挥站', alertRadius: 22 },
     ],
     barriers: [
       // Central Convoy Command Depot sandbag ring & hedgehogs inside the convoy loop
@@ -588,7 +684,7 @@ export const STAGE_CONFIGS = [
     ],
     boss: {
       type: 'boss_maus',
-      name: 'Marshal Bear · Panzer VIII "Maus"',
+      name: '熊元帅 · 八号坦克「鼠式」',
       x: 0,
       z: -76,
       targetX: 0,
@@ -609,8 +705,8 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 3,
-    title: 'Stage 4 · Siegfried Highland Line',
-    shortName: 'Siegfried Highland Line',
+    title: '第五关 · 齐格菲高地防线',
+    shortName: '齐格菲防线',
     mapHalfSize: 78,
     seed: 404,
     skyFog: 0x7c6858,
@@ -647,11 +743,11 @@ export const STAGE_CONFIGS = [
     ],
     outposts: [
       // WEST POCKET (Group A — attacking either outpost or defender alerts ALL of pocket_west!)
-      { x: -40, z: 18, groupId: 'pocket_west', groupLabel: 'WEST BASTION POCKET (2 OUTPOSTS)' },
-      { x: -34, z: -22, groupId: 'pocket_west', groupLabel: 'WEST BASTION POCKET (2 OUTPOSTS)' },
+      { x: -40, z: 18, groupId: 'pocket_west', groupLabel: '西堡垒口袋（2 据点）' },
+      { x: -34, z: -22, groupId: 'pocket_west', groupLabel: '西堡垒口袋（2 据点）' },
       // EAST POCKET (Group B — attacking either outpost or defender alerts ALL of pocket_east!)
-      { x: 40, z: 18, groupId: 'pocket_east', groupLabel: 'EAST BASTION POCKET (2 OUTPOSTS)' },
-      { x: 34, z: -22, groupId: 'pocket_east', groupLabel: 'EAST BASTION POCKET (2 OUTPOSTS)' },
+      { x: 40, z: 18, groupId: 'pocket_east', groupLabel: '东堡垒口袋（2 据点）' },
+      { x: 34, z: -22, groupId: 'pocket_east', groupLabel: '东堡垒口袋（2 据点）' },
     ],
     // Guaranteed persistent high-value supply cache right in the central kill-zone crossroads!
     staticPickups: [
@@ -764,7 +860,7 @@ export const STAGE_CONFIGS = [
     ],
     boss: {
       type: 'boss_e100',
-      name: 'Oberst Badger · E 100 (15cm KwK 44)',
+      name: '獾上校 · E 100（15cm KwK 44）',
       x: 0,
       z: -78,
       targetX: 0,
@@ -785,8 +881,8 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 4,
-    title: 'Stage 5 · Kummersdorf Star Fort',
-    shortName: 'Kummersdorf Star Fort',
+    title: '第六关 · 库默斯多夫星形要塞',
+    shortName: '星形要塞',
     mapHalfSize: 88,
     seed: 505,
     skyFog: 0x434d59,
@@ -984,7 +1080,7 @@ export const STAGE_CONFIGS = [
     ],
     boss: {
       type: 'boss_ratte',
-      name: 'Feldmarschall Bear · Landkreuzer P. 1000 "Ratte"',
+      name: '熊元帅 · 陆地巡洋舰 P.1000「鼠」',
       x: 0,
       z: -88,
       targetX: 0,

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Bashful KV-2: Woodland Patrol</title>
+  <title>害羞的 KV-2：林地巡逻</title>
   <link rel="stylesheet" href="styles.css" />
   <script type="importmap">
     {
@@ -21,25 +21,25 @@
     <div id="hud" class="hud hidden">
       <!-- Top Left: Stage & Objective -->
       <div class="hud-panel hud-top-left">
-        <div class="stage-badge" id="stage-name">Stage 1 · Sunlit Pine Glade</div>
+        <div class="stage-badge" id="stage-name">第一关 · 阳光松林空地</div>
         <div class="objective-row">
           <span class="obj-icon">⛺</span>
-          <span id="objective-text">Outposts Remaining: 3</span>
+          <span id="objective-text">剩余据点：3</span>
         </div>
         <div class="controls-mini">
-          <span><b>WASD</b> / <b>↑↓←→</b> Drive</span>
-          <span><b>SPACE</b> 152mm Fire</span>
-          <span><b>J/K</b> or <b>Mouse</b> Turret</span>
-          <span><b>1/2/3</b> Support</span>
-          <span><b>R</b> Center</span>
-          <span><b>M</b> Music</span>
-          <span><b>P</b> Pause</span>
+          <span><b>WASD</b> / <b>↑↓←→</b> 驾驶</span>
+          <span><b>SPACE</b> 152mm 开火</span>
+          <span><b>J/K</b> 或 <b>鼠标</b> 炮塔</span>
+          <span><b>1/2/3</b> 支援</span>
+          <span><b>R</b> 炮塔回正</span>
+          <span><b>M</b> 音乐</span>
+          <span><b>P</b> 暂停</span>
         </div>
       </div>
 
       <!-- Top Center: Boss Health Bar (hidden until boss awakens) -->
       <div class="hud-panel boss-bar-wrap hidden" id="boss-bar-wrap">
-        <div class="boss-title" id="boss-name">General Badger · Panzer IV "Ausf. Grump"</div>
+        <div class="boss-title" id="boss-name">獾将军 · 四号坦克「暴躁」型</div>
         <div class="boss-hp-track">
           <div class="boss-hp-fill" id="boss-hp-fill"></div>
         </div>
@@ -47,19 +47,19 @@
 
       <!-- Top Right: Lives, Score, Combo & Audio -->
       <div class="hud-panel hud-top-right">
-        <div class="lives-block" title="KV-2 Lives Remaining">
-          <div class="score-label">KV-2 LIVES</div>
+        <div class="lives-block" title="KV-2 剩余车辆">
+          <div class="score-label">KV-2 剩余（备用车）</div>
           <div class="lives-value" id="lives-value"></div>
         </div>
         <div class="score-block">
-          <div class="score-label">SCORE</div>
+          <div class="score-label">得分</div>
           <div class="score-value" id="score-value">0</div>
         </div>
         <div class="combo-badge hidden" id="combo-badge">×1</div>
         <div class="hud-icon-btns">
-          <button id="btn-music" class="icon-btn" title="Toggle Music (M)">🎵</button>
-          <button id="btn-mute" class="icon-btn" title="Toggle Sound Effects">🔊</button>
-          <button id="btn-pause" class="icon-btn" title="Pause (P)">⏸</button>
+          <button id="btn-music" class="icon-btn" title="切换音乐 (M)">🎵</button>
+          <button id="btn-mute" class="icon-btn" title="切换音效">🔊</button>
+          <button id="btn-pause" class="icon-btn" title="暂停 (P)">⏸</button>
         </div>
       </div>
 
@@ -69,15 +69,15 @@
 
       <!-- Active Support Targeting Prompt + Quick Cancel Button (PC & Mobile) -->
       <div id="support-targeting-pill" class="support-targeting-pill hidden">
-        <span id="support-targeting-text">✈️ IL-2 STRAFE: Click ground for START POINT</span>
-        <button type="button" id="btn-cancel-support" class="support-cancel-btn">✕ Cancel</button>
+        <span id="support-targeting-text">✈️ 伊尔-2 扫射：点击地面设定起点</span>
+        <button type="button" id="btn-cancel-support" class="support-cancel-btn">✕ 取消</button>
       </div>
 
       <!-- Middle-Right: Foxhole HQ Off-Map Support Bar (Option A: 0-100 Primary + 101-200 Overcharge) -->
-      <div id="foxhole-hq-hud" class="foxhole-hq-hud" aria-label="Foxhole HQ Support">
+      <div id="foxhole-hq-hud" class="foxhole-hq-hud" aria-label="狐狸洞指挥部支援">
         <div class="fhq-icons">
           <!-- Tier 1 [1]: 2× Soviet BT-7 Light Tank Escorts (35 pts) -->
-          <button type="button" class="fhq-btn locked" id="fhq-btn-1" data-slot="1" title="[1] Call 2× BT-7 Escort Tanks (35 pts · Max 4 active)">
+          <button type="button" class="fhq-btn locked" id="fhq-btn-1" data-slot="1" title="[1] 呼叫 2× BT-7 护卫坦克（35 点 · 最多 4 辆在场）">
             <span class="fhq-key">1</span>
             <span class="fhq-cost">35</span>
             <span class="fhq-bt7-count hidden" id="fhq-bt7-count">0/4</span>
@@ -97,7 +97,7 @@
           </button>
 
           <!-- Tier 2 [2]: Il-2M3 Shturmovik Strafing Run (65 pts) -->
-          <button type="button" class="fhq-btn locked" id="fhq-btn-2" data-slot="2" title="[2] Call Il-2 Shturmovik Strafing Run (65 pts · 2-Click Strip)">
+          <button type="button" class="fhq-btn locked" id="fhq-btn-2" data-slot="2" title="[2] 呼叫伊尔-2 对地强击扫射（65 点 · 两次点击划定扫射带）">
             <span class="fhq-key">2</span>
             <span class="fhq-cost">65</span>
             <svg class="fhq-svg" viewBox="0 0 48 36" fill="none" aria-hidden="true">
@@ -106,12 +106,12 @@
               <circle cx="35" cy="19.5" r="2.3" fill="#e0362b"/>
               <path d="M17 12 L17 7 M31 12 L31 7" stroke="#ffcf54" stroke-width="2" stroke-linecap="round"/>
             </svg>
-            <span class="fhq-label">IL-2 RUN</span>
+            <span class="fhq-label">伊尔-2 扫射</span>
             <span class="fhq-cd-veil hidden" id="fhq-cd-2"></span>
           </button>
 
           <!-- Tier 3 [3]: BM-13 Katyusha 20-Rocket Barrage (100 pts) -->
-          <button type="button" class="fhq-btn locked" id="fhq-btn-3" data-slot="3" title="[3] Call BM-13 Katyusha 20-Rocket Barrage (100 pts · 1-Click Zone)">
+          <button type="button" class="fhq-btn locked" id="fhq-btn-3" data-slot="3" title="[3] 呼叫 BM-13 喀秋莎 20 发火箭齐射（100 点 · 一次点击选区）">
             <span class="fhq-key">3</span>
             <span class="fhq-cost">100</span>
             <svg class="fhq-svg" viewBox="0 0 48 36" fill="none" aria-hidden="true">
@@ -124,14 +124,14 @@
               <circle cx="11" cy="27" r="3" fill="#ff572b" opacity="0.8"/>
               <circle cx="18" cy="30" r="3.4" fill="#ff9d2b" opacity="0.85"/>
             </svg>
-            <span class="fhq-label">KATYUSHA</span>
+            <span class="fhq-label">喀秋莎</span>
             <span class="fhq-cd-veil hidden" id="fhq-cd-3"></span>
           </button>
         </div>
 
         <div class="fhq-bar-col">
-          <div class="fhq-bar-title">FOXHOLE<br/>HQ</div>
-          <div class="fhq-overcharge-badge" id="fhq-overcharge-badge">OVER+</div>
+          <div class="fhq-bar-title">狐狸洞<br/>指挥部</div>
+          <div class="fhq-overcharge-badge" id="fhq-overcharge-badge">过载</div>
           <div class="fhq-bar-track">
             <div class="fhq-bar-fill" id="fhq-bar-fill" style="height: 0%"></div>
             <div class="fhq-bar-overcharge" id="fhq-bar-overcharge" style="height: 0%"></div>
@@ -146,16 +146,16 @@
       <div class="hud-panel hud-bottom-left hud-minimap-panel">
         <canvas id="minimap-canvas" width="176" height="176"></canvas>
         <div class="minimap-legend">
-          <span class="dot player"></span>You
-          <span class="dot ally"></span>Ally
-          <span class="dot outpost"></span>Outpost
-          <span class="dot enemy"></span>Critter
+          <span class="dot player"></span>你
+          <span class="dot ally"></span>友军
+          <span class="dot outpost"></span>据点
+          <span class="dot enemy"></span>小兽
         </div>
       </div>
 
       <!-- Bottom Center: Fox Portrait, KV-2 Armor & 152mm Reload -->
       <div class="hud-panel hud-bottom-center">
-        <div class="fox-portrait" id="fox-portrait" title="Bashful Fox Commander">
+        <div class="fox-portrait" id="fox-portrait" title="害羞狐狸车长">
           <div class="fox-ear left"></div>
           <div class="fox-ear right"></div>
           <div class="fox-head">
@@ -165,12 +165,12 @@
             <div class="fox-eye right"></div>
             <div class="fox-nose"></div>
           </div>
-          <div class="fox-mood" id="fox-mood">Ready!</div>
+          <div class="fox-mood" id="fox-mood">准备好了！</div>
         </div>
         <div class="tank-gauges">
           <div class="gauge-row">
             <div class="gauge-header">
-              <span>KV-2 ARMOR</span>
+              <span>KV-2 装甲</span>
               <span id="hp-text">140 / 140</span>
             </div>
             <div class="gauge-track hp-track">
@@ -179,24 +179,24 @@
           </div>
           <div class="gauge-row">
             <div class="gauge-header">
-              <span>152mm M-10 HOWITZER</span>
-              <span id="reload-text">LOADED</span>
+              <span>152mm M-10 榴弹炮</span>
+              <span id="reload-text">已装填</span>
             </div>
             <div class="gauge-track reload-track">
               <div class="gauge-fill reload-fill" id="reload-fill"></div>
             </div>
           </div>
           <div class="buff-row" id="buff-row">
-            <span class="buff-pill hidden" id="buff-he">🔥 SUPER-HE ×3</span>
-            <span class="buff-pill hidden" id="buff-espresso">☕ FAST LOADER</span>
-            <span class="buff-pill hidden" id="buff-shield">🌰 ACORN SHIELD</span>
-            <span class="aim-pill" id="aim-mode-pill">TURRET: HULL-LOCK</span>
+            <span class="buff-pill hidden" id="buff-he">🔥 超级高爆弹 ×3</span>
+            <span class="buff-pill hidden" id="buff-espresso">☕ 快速装填手</span>
+            <span class="buff-pill hidden" id="buff-shield">🌰 橡果护盾</span>
+            <span class="aim-pill" id="aim-mode-pill">炮塔：锁定车体</span>
           </div>
         </div>
       </div>
 
       <!-- Mobile Touch Controls (hidden on PC desktop; shown only in body.touch-ui!) -->
-      <div id="touch-controls" class="touch-controls" aria-label="Touch Controls">
+      <div id="touch-controls" class="touch-controls" aria-label="触摸操作">
         <!-- Bottom-Left: Virtual Drive Joystick -->
         <div class="joy-zone joy-zone-left">
           <div class="joy-base" id="joy-drive">
@@ -204,27 +204,27 @@
             <span class="joy-arrow down">▼</span>
             <span class="joy-arrow left">◀</span>
             <span class="joy-arrow right">▶</span>
-            <div class="joy-knob" id="joy-drive-knob">DRIVE</div>
+            <div class="joy-knob" id="joy-drive-knob">驾驶</div>
           </div>
         </div>
 
         <!-- Bottom-Right: Aim Joystick + Big 152mm FIRE Button + Center Turret -->
         <div class="joy-zone joy-zone-right">
           <div class="touch-action-stack">
-            <button type="button" class="touch-center-btn" id="btn-touch-center" title="Center Turret">⌖</button>
-            <button type="button" class="touch-fire-btn ready" id="btn-touch-fire" aria-label="Fire 152mm Howitzer">
+            <button type="button" class="touch-center-btn" id="btn-touch-center" title="炮塔回正">⌖</button>
+            <button type="button" class="touch-fire-btn ready" id="btn-touch-fire" aria-label="开火 152mm 榴弹炮">
               <svg class="touch-fire-svg" viewBox="0 0 84 84" aria-hidden="true">
                 <circle class="touch-fire-track" cx="42" cy="42" r="36"></circle>
                 <circle class="touch-fire-ring" id="touch-fire-ring" cx="42" cy="42" r="36"></circle>
               </svg>
-              <span class="touch-fire-label" id="touch-fire-status">FIRE</span>
+              <span class="touch-fire-label" id="touch-fire-status">开火</span>
               <span class="touch-fire-sub">152mm</span>
             </button>
           </div>
           <div class="joy-base joy-aim" id="joy-aim">
             <span class="joy-aim-inner-ring" aria-hidden="true"></span>
             <span class="joy-cross">⊕</span>
-            <div class="joy-knob joy-knob-aim" id="joy-aim-knob">AIM</div>
+            <div class="joy-knob joy-knob-aim" id="joy-aim-knob">瞄准</div>
           </div>
         </div>
       </div>
@@ -234,52 +234,52 @@
     <div id="title-overlay" class="overlay">
       <div class="card title-card">
         <div class="emblem-row">
-          <span class="tag-pill">2.5D WOODLAND TANK ACTION</span>
+          <span class="tag-pill">2.5D 林地坦克动作</span>
         </div>
-        <h1>BASHFUL KV-2</h1>
-        <div class="subtitle">Woodland Patrol</div>
+        <h1>害羞的 KV-2</h1>
+        <div class="subtitle">林地巡逻</div>
         <p class="tagline">
-          Command a bashful plush fox in a 52-ton WWII Soviet KV-2! Smash through
-          destructible forests &amp; Dragon's Teeth, clear Axis outposts, and topple five WWII &amp; blueprint super-heavy bosses up to the P. 1000 Ratte.
+          指挥一只害羞的毛绒狐狸，驾驶 52 吨二战苏联 KV-2！碾碎可摧毁的森林与龙牙桩，
+          扫清轴心国据点，一路击倒五个二战与图纸超重型 BOSS，直至 P.1000「鼠」。
         </p>
 
         <div class="controls-grid controls-desktop">
           <div class="ctrl-box">
             <div class="keycap-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑↓←→</kbd></div>
-            <span>Drive &amp; Steer Hull</span>
+            <span>驾驶／转向（车体）</span>
           </div>
           <div class="ctrl-box">
             <div class="keycap-row"><kbd>SPACE</kbd> / <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></div>
-            <span>152mm Fire · Foxhole HQ</span>
+            <span>152mm 开火 · 狐狸洞指挥部</span>
           </div>
           <div class="ctrl-box">
-            <div class="keycap-row"><kbd>J</kbd><kbd>K</kbd> / <b>Mouse</b></div>
-            <span>Turret Aim · <kbd>R</kbd> Center</span>
+            <div class="keycap-row"><kbd>J</kbd><kbd>K</kbd> / <b>鼠标</b></div>
+            <span>炮塔瞄准 · <kbd>R</kbd> 回正</span>
           </div>
         </div>
 
         <div class="controls-grid controls-touch">
           <div class="ctrl-box">
-            <div class="keycap-row"><kbd>LEFT STICK</kbd></div>
-            <span>Drive &amp; Steer KV-2</span>
+            <div class="keycap-row"><kbd>左摇杆</kbd></div>
+            <span>驾驶／转向 KV-2</span>
           </div>
           <div class="ctrl-box">
-            <div class="keycap-row"><kbd>RIGHT STICK</kbd></div>
-            <span>Inner: Aim · Outer: Auto-Fire</span>
+            <div class="keycap-row"><kbd>右摇杆</kbd></div>
+            <span>内圈：瞄准 · 外圈：自动开火</span>
           </div>
           <div class="ctrl-box">
-            <div class="keycap-row"><kbd>FIRE</kbd> / <kbd>⌖</kbd></div>
-            <span>Manual Shot · Center Turret</span>
+            <div class="keycap-row"><kbd>开火</kbd> / <kbd>⌖</kbd></div>
+            <span>手动射击 · 炮塔回正</span>
           </div>
         </div>
 
         <div class="best-score-line">
-          Best Patrol Score: <strong id="title-best-score">0</strong>
+          最高巡逻得分：<strong id="title-best-score">0</strong>
         </div>
 
         <div class="modal-actions" style="margin-top: 8px;">
-          <button id="btn-start" class="btn-primary">START PATROL</button>
-          <a href="./tank-preview.html" class="btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center;">3D TANK GALLERY</a>
+          <button id="btn-start" class="btn-primary">开始巡逻</button>
+          <a href="./tank-preview.html" class="btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center;">3D 坦克展厅</a>
         </div>
       </div>
     </div>
@@ -287,12 +287,12 @@
     <!-- Pause Overlay -->
     <div id="pause-overlay" class="overlay hidden">
       <div class="card modal-card">
-        <h2>PATROL PAUSED</h2>
-        <p>The Bashful Fox is having a quick tea break inside the cupola.</p>
+        <h2>巡逻暂停</h2>
+        <p>害羞狐狸正躲在车长塔里悠闲地喝杯茶。</p>
         <div class="modal-actions">
-          <button id="btn-resume" class="btn-primary">RESUME</button>
-          <button id="btn-restart-stage" class="btn-secondary">RESTART STAGE</button>
-          <button id="btn-quit-title" class="btn-ghost">TITLE SCREEN</button>
+          <button id="btn-resume" class="btn-primary">继续</button>
+          <button id="btn-restart-stage" class="btn-secondary">重打本关</button>
+          <button id="btn-quit-title" class="btn-ghost">返回标题</button>
         </div>
       </div>
     </div>
@@ -300,9 +300,9 @@
     <!-- Between-Stage Field Garage Overlay -->
     <div id="garage-overlay" class="overlay hidden">
       <div class="card garage-card">
-        <div class="emblem-row"><span class="tag-pill success" id="garage-stage-cleared">STAGE CLEARED!</span></div>
-        <h2>FIELD GARAGE</h2>
-        <div class="fox-mascot-stage thinking-stage" aria-label="Commander Fox planning upgrades on tactical map">
+        <div class="emblem-row"><span class="tag-pill success" id="garage-stage-cleared">关卡通过！</span></div>
+        <h2>野战车库</h2>
+        <div class="fox-mascot-stage thinking-stage" aria-label="狐狸车长在战术地图上规划升级">
           <svg viewBox="0 0 310 205" role="img">
             <!-- Rotating background garage gears -->
             <g class="t2-gear1" opacity="0.35">
@@ -353,14 +353,14 @@
             </g>
           </svg>
         </div>
-        <p class="garage-sub">Spend Scrap Stars earned from your patrol score before rolling into the next forest.</p>
+        <p class="garage-sub">在开往下一片森林前，花掉巡逻得分换来的废料星。</p>
         <div class="garage-currency">
-          <span>Scrap Stars Available:</span>
+          <span>可用废料星：</span>
           <strong id="garage-stars">0 ★</strong>
         </div>
         <div class="upgrade-grid" id="upgrade-grid"></div>
         <div class="modal-actions">
-          <button id="btn-next-stage" class="btn-primary">ROLL OUT TO NEXT STAGE →</button>
+          <button id="btn-next-stage" class="btn-primary">开往下一关 →</button>
         </div>
       </div>
     </div>
@@ -368,10 +368,10 @@
     <!-- Game Over / Victory Overlay -->
     <div id="end-overlay" class="overlay hidden">
       <div class="card modal-card">
-        <div class="emblem-row"><span class="tag-pill" id="end-badge">PATROL COMPLETE</span></div>
-        <h2 id="end-title">VICTORY!</h2>
+        <div class="emblem-row"><span class="tag-pill" id="end-badge">巡逻完成</span></div>
+        <h2 id="end-title">胜利！</h2>
         <!-- Celebratory Dancing Bashful Fox with Hero of the Soviet Union Gold Star (shown on Grand Victory!) -->
-        <div id="victory-fox-stage" class="fox-mascot-stage victory-stage hidden" aria-label="Celebratory dancing Bashful Fox with Gold Star medal">
+        <div id="victory-fox-stage" class="fox-mascot-stage victory-stage hidden" aria-label="庆祝起舞的害羞狐狸，佩戴金星奖章">
           <svg viewBox="0 0 310 205" role="img">
             <rect class="d3-c1" x="52" y="10" width="9" height="5" rx="2" fill="#ffd166" />
             <rect class="d3-c2" x="98" y="10" width="8" height="8" rx="2" fill="#ff7a59" />
@@ -392,7 +392,7 @@
               <ellipse cx="155" cy="142" rx="29" ry="27" fill="#da6c2c" stroke="#532812" stroke-width="2.5" />
               <ellipse cx="155" cy="146" rx="17" ry="18" fill="#faf0dc" />
               <!-- Authentic Hero of the Soviet Union Medal: Red Silk Ribbon Bar + Gold Suspension + 5-Pointed Gold Star! -->
-              <g aria-label="Hero of the Soviet Union Gold Star Medal">
+              <g aria-label="苏联英雄金星奖章">
                 <rect x="148" y="129.5" width="14" height="8" rx="0.8" fill="#c92323" stroke="#6e1111" stroke-width="1" />
                 <rect x="147.2" y="128.4" width="15.6" height="2.1" rx="0.6" fill="#f5cc53" stroke="#7d4f0a" stroke-width="0.7" />
                 <rect x="147.2" y="136.6" width="15.6" height="2.1" rx="0.6" fill="#f5cc53" stroke="#7d4f0a" stroke-width="0.7" />
@@ -423,15 +423,15 @@
         </div>
         <p id="end-desc"></p>
         <div class="end-stats">
-          <div class="stat-item"><span>Final Score</span><strong id="end-score">0</strong></div>
-          <div class="stat-item"><span>Critters Defeated</span><strong id="end-kills">0</strong></div>
-          <div class="stat-item"><span>Trees Toppled</span><strong id="end-trees">0</strong></div>
-          <div class="stat-item"><span>Best Score</span><strong id="end-best">0</strong></div>
+          <div class="stat-item"><span>最终得分</span><strong id="end-score">0</strong></div>
+          <div class="stat-item"><span>击败小兽</span><strong id="end-kills">0</strong></div>
+          <div class="stat-item"><span>放倒树木</span><strong id="end-trees">0</strong></div>
+          <div class="stat-item"><span>最高得分</span><strong id="end-best">0</strong></div>
         </div>
         <div class="modal-actions">
-          <button id="btn-retry-stage" class="btn-primary hidden">ROLL OUT AGAIN</button>
-          <button id="btn-play-again" class="btn-primary">PLAY AGAIN</button>
-          <button id="btn-end-title" class="btn-secondary">TITLE SCREEN</button>
+          <button id="btn-retry-stage" class="btn-primary hidden">再次出击</button>
+          <button id="btn-play-again" class="btn-primary">再玩一次</button>
+          <button id="btn-end-title" class="btn-secondary">返回标题</button>
         </div>
       </div>
     </div>

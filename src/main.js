@@ -84,7 +84,7 @@ class BashfulKV2Game {
         this._unlockAudio();
         if (this.mode === 'playing') {
           this.aimMode = 'hull';
-          this.hud.showBanner('Turret Re-Centered (Hull-Lock)', 1400);
+          this.hud.showBanner('炮塔已回正（锁定车体）', 1400);
         }
       },
     });
@@ -162,7 +162,7 @@ class BashfulKV2Game {
     const muted = this.music.toggleMute();
     this.hud.setMusicMutedIcon(muted);
     if (this.mode === 'playing' || this.mode === 'paused') {
-      this.hud.showBanner(muted ? '🎵 Music: OFF' : '🎵 Music: ON', 1500);
+      this.hud.showBanner(muted ? '🎵 音乐：关闭' : '🎵 音乐：开启', 1500);
     }
   }
 
@@ -177,7 +177,7 @@ class BashfulKV2Game {
       if (e.code === 'Escape') {
         if (this.mode === 'playing' && this.support.isTargeting()) {
           this.support.cancelTargeting();
-          this.hud.showBanner('Support targeting cancelled — turret control restored.', 1600);
+          this.hud.showBanner('支援目标选择已取消 —— 炮塔控制已恢复。', 1600);
           return;
         }
         if (this.mode === 'playing') this.setPaused(true);
@@ -204,7 +204,7 @@ class BashfulKV2Game {
         }
         if (e.code === 'KeyR' || e.code === 'KeyL') {
           this.aimMode = 'hull';
-          this.hud.showBanner('Turret Re-Centered (Hull-Lock)', 1400);
+          this.hud.showBanner('炮塔已回正（锁定车体）', 1400);
         }
         if (e.code === 'Space') {
           this._tryFirePlayer();
@@ -272,7 +272,7 @@ class BashfulKV2Game {
         if (this.support.isTargeting()) {
           e.preventDefault();
           this.support.cancelTargeting();
-          this.hud.showBanner('Support targeting cancelled — turret control restored.', 1600);
+          this.hud.showBanner('支援目标选择已取消 —— 炮塔控制已恢复。', 1600);
         }
         return;
       }
@@ -329,7 +329,7 @@ class BashfulKV2Game {
       cancelBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this.support.cancelTargeting()) {
-          this.hud.showBanner('Support targeting cancelled.', 1500);
+          this.hud.showBanner('支援目标选择已取消。', 1500);
         }
       });
     }
@@ -449,7 +449,7 @@ class BashfulKV2Game {
     this._loadStage(this.stageIndex, true);
     this.hud.showScreen('playing');
     this.hud.showBanner(
-      `🦊 Bashful Fox found a replacement KV-2 and rolls out again! (${this.lives} ${this.lives === 1 ? 'life' : 'lives'} left)`,
+      `🦊 害羞狐狸找到了一辆备用 KV-2，再次出击！（剩余 ${this.lives}${this.lives === 1 ? '' : ''} 辆车）`,
       4200
     );
   }
@@ -470,7 +470,7 @@ class BashfulKV2Game {
     this.mode = 'playing';
     this._loadStage(0, true);
     this.hud.showScreen('playing');
-    this.hud.showBanner('Stage 1: Sunlit Pine Glade — Clear all 3 Critter Outposts!', 3200);
+    this.hud.showBanner('第一关：阳光松林空地 —— 清剿所有小兽据点！', 3200);
   }
 
   _getReloadDuration() {
@@ -581,14 +581,15 @@ class BashfulKV2Game {
     if (this.mode === 'playing') {
       this.music.setPaused(false);
       this.music.playRandomPatrol(this.sfx.ctx);
-      const hint =
-        cfg.id === 2
-          ? `${cfg.title} — Pick off the outer outposts before ambushing the Armored Convoy!`
+      const hint = cfg.isTutorial
+        ? `${cfg.title} —— 沿山谷向北行驶：转向、瞄准炮塔并开火，熟悉操作要领！`
+        : cfg.id === 2
+          ? `${cfg.title} —— 先清掉外围据点，再伏击装甲车队！`
           : cfg.id === 3
-            ? `${cfg.title} — Raid the Central Supply Cache & Crush Both Pockets!`
+            ? `${cfg.title} —— 突袭中央补给站，碾碎东西两个口袋阵地！`
             : cfg.isStarFort
-              ? `${cfg.title} — Breach the 5-Bastion Star Fort & Watch for 600mm Karl-Gerät!`
-              : `${cfg.title} — Clear ${cfg.outposts.length} Fortified Outposts!`;
+              ? `${cfg.title} —— 攻破五棱堡星形要塞，当心 600mm「卡尔」臼炮！`
+              : `${cfg.title} —— 清剿 ${cfg.outposts.length} 座设防据点！`;
       this.hud.showBanner(hint, 3600);
     }
   }
@@ -600,7 +601,7 @@ class BashfulKV2Game {
     this.karlAwakened = true;
     karl.alerted = true;
     this.sfx.playBossWarning();
-    this.hud.showBanner('⚠️ 600mm KARL-GERÄT TRACKING FROM STAR FORT CENTER!', 4200);
+    this.hud.showBanner('⚠️ 600mm「卡尔」臼炮正从星形要塞中心瞄准！', 4200);
   }
 
   _alertGroup(groupId, customLabel = null) {
@@ -626,10 +627,10 @@ class BashfulKV2Game {
       const isConvoy = groupId === 's3_convoy';
       this.hud.showBanner(
         isPocket
-          ? `⚠️ ${linkedLabel} ALERTED — Both Outposts Responding!`
+          ? `⚠️ ${linkedLabel} 已警觉 —— 两处据点同时迎战！`
           : isConvoy
-            ? `⚠️ WINTER ARMORED CONVOY ALERTED — Full Column Engaging!`
-            : `${linkedLabel} Alerted!`,
+            ? `⚠️ 寒冬装甲车队已警觉 —— 整列纵队投入战斗！`
+            : `${linkedLabel} 已警觉！`,
         3600
       );
     }
@@ -641,7 +642,11 @@ class BashfulKV2Game {
   }
 
   _spawnEnemy(type, x, z, options = {}) {
-    const stageScale = 1 + this.stageIndex * 0.14;
+    // Difficulty scaling keys off the stage's difficulty rank (stage.id), NOT its
+    // array position, so inserting the tutorial as stage 1 leaves stages 2-6 at
+    // their original balance. Falls back to array index if a stage lacks an id.
+    const scaleRank = this.world.stage?.id ?? this.stageIndex;
+    const stageScale = 1 + scaleRank * 0.14;
     const enemy = new EnemyEntity(type, x, z, stageScale, options);
     this.gameScene.scene.add(enemy.root);
     this.enemies.push(enemy);
@@ -751,14 +756,14 @@ class BashfulKV2Game {
     // Clear floating armor feedback for player 152mm HE shots & Boss deck/roof armor resistance!
     if (hitInfo && hitInfo.sourceKind === 'he152' && hit.tier !== 'none' && this.enemyArmorToastCd <= 0) {
       if (hit.zone === 'rear') {
-        this.hud.spawnCallout(`FLANK REAR! -${finalDmg}`, -5, 'normal');
+        this.hud.spawnCallout(`侧翼后部！-${finalDmg}`, -5, 'normal');
         this.enemyArmorToastCd = 0.5;
       } else if (hit.zone === 'front' && (hit.tier === 'heavy' || hit.tier === 'super')) {
-        this.hud.spawnCallout(`ENEMY FRONT (-${finalDmg})`, -5, 'glancing');
+        this.hud.spawnCallout(`敌军正面（-${finalDmg}）`, -5, 'glancing');
         this.enemyArmorToastCd = 0.6;
       }
     } else if (isOffMapSupport && hit.mult < 1.0 && this.enemyArmorToastCd <= 0) {
-      const label = enemy.type === 'boss_ratte' ? 'NAVAL DECK ARMOR!' : 'BOSS ROOF ARMOR!';
+      const label = enemy.type === 'boss_ratte' ? '舰用甲板装甲！' : '首领顶部装甲！';
       this.hud.spawnCallout(`${label} (${Math.round(hit.mult * 100)}%)`, -6, 'glancing');
       this.enemyArmorToastCd = 1.4;
     }
@@ -779,7 +784,7 @@ class BashfulKV2Game {
       }
 
       if (enemy.isBoss) {
-        this.hud.spawnCallout(`BOSS DEFEATED! +${pts}`);
+        this.hud.spawnCallout(`首领被击败！+${pts}`);
         this.sfx.playVictory();
         const isFinalStage = this.stageIndex >= STAGE_CONFIGS.length - 1;
         if (isFinalStage) {
@@ -797,7 +802,7 @@ class BashfulKV2Game {
           }
         }
       } else if (enemy.isStarFortCore) {
-        this.hud.spawnCallout(`600mm KARL-GERÄT SILENCED! +${pts}`, -8, 'ricochet');
+        this.hud.spawnCallout(`600mm「卡尔」臼炮已被压制！+${pts}`, -8, 'ricochet');
         this.combat.spawnPickup(enemy.pos.x - 1.8, enemy.pos.z, 'super_he', true);
         this.combat.spawnPickup(enemy.pos.x + 1.8, enemy.pos.z, 'repair', true);
       } else {
@@ -831,7 +836,7 @@ class BashfulKV2Game {
       this._bumpCombo();
       this.player.triggerHappyReaction();
       this.sfx.playFoxYip('happy');
-      this.hud.spawnCallout(`OUTPOST CLEARED! +${pts}`, -6);
+      this.hud.spawnCallout(`据点已清除！+${pts}`, -6);
 
       // Guaranteed field pickup from every cleared outpost (guarantees Honey-Berry Health Box when damaged!)
       const outpostLootType = this.hp < this.maxHp * 0.68 ? 'repair' : null;
@@ -885,8 +890,8 @@ class BashfulKV2Game {
 
     this.sfx.playBossWarning();
     this.music.playRandomBoss(this.sfx.ctx);
-    const escortSuffix = escorts.length > 0 ? ` + ${escorts.length} ESCORTS` : '';
-    this.hud.showBanner(`⚠️ BOSS ROLLING IN${escortSuffix}: ${bCfg.name}!`, 4600);
+    const escortSuffix = escorts.length > 0 ? ` + ${escorts.length} 辆护卫` : '';
+    this.hud.showBanner(`⚠️ 首领杀到${escortSuffix}：${bCfg.name}！`, 4600);
   }
 
   _spawnBossHalfHpWave() {
@@ -915,7 +920,7 @@ class BashfulKV2Game {
     });
 
     this.sfx.playBossWarning();
-    this.hud.showBanner(`⚠️ BOSS AT 50% — ${wave.length} REINFORCEMENT ESCORTS RUSHING IN!`, 4200);
+    this.hud.showBanner(`⚠️ 首领血量 50% —— ${wave.length} 辆增援护卫火速赶来！`, 4200);
   }
 
   /**
@@ -961,52 +966,52 @@ class BashfulKV2Game {
       if (zone === 'front') {
         bounced = true;
         finalDamage = 0;
-        calloutText = `RICOCHET! (${caliberLabel} Front)`;
+        calloutText = `跳弹！（${caliberLabel} 正面）`;
         calloutVariant = 'ricochet';
       } else if (zone === 'side') {
         if (armorLvl >= 2) {
           bounced = true;
           finalDamage = 0;
-          calloutText = `RICOCHET! (${caliberLabel} Side)`;
+          calloutText = `跳弹！（${caliberLabel} 侧面）`;
           calloutVariant = 'ricochet';
         } else {
           finalDamage = Math.max(1, Math.round(damage * 0.28 * armorFactor));
-          calloutText = `GLANCING SIDE (-${finalDamage})`;
+          calloutText = `侧面擦过（-${finalDamage}）`;
           calloutVariant = 'glancing';
         }
       } else {
         finalDamage = Math.max(2, Math.round(damage * 1.0 * armorFactor));
-        calloutText = `REAR HIT! (-${finalDamage})`;
+        calloutText = `后部命中！（-${finalDamage}）`;
         calloutVariant = 'crit';
       }
     } else if (caliber === 'medium') {
       if (zone === 'front') {
         finalDamage = Math.max(2, Math.round(damage * 0.36 * armorFactor));
-        calloutText = `FRONT ARMOR! (-${finalDamage})`;
+        calloutText = `正面装甲！（-${finalDamage}）`;
         calloutVariant = 'glancing';
       } else if (zone === 'side') {
         finalDamage = Math.max(4, Math.round(damage * 0.78 * armorFactor));
       } else {
         finalDamage = Math.round(damage * 1.35 * armorFactor);
-        calloutText = `REAR PENETRATION! (-${finalDamage})`;
+        calloutText = `后部击穿！（-${finalDamage}）`;
         calloutVariant = 'crit';
       }
     } else if (caliber === 'heavy') {
       if (zone === 'front') {
         finalDamage = Math.max(5, Math.round(damage * 0.6 * armorFactor));
-        calloutText = `GLACIS HIT (-${finalDamage})`;
+        calloutText = `首上命中（-${finalDamage}）`;
         calloutVariant = 'glancing';
       } else if (zone === 'side') {
         finalDamage = Math.round(damage * 1.0 * armorFactor);
       } else {
         finalDamage = Math.round(damage * 1.35 * armorFactor);
-        calloutText = `REAR PENETRATION! (-${finalDamage})`;
+        calloutText = `后部击穿！（-${finalDamage}）`;
         calloutVariant = 'crit';
       }
     } else {
       // Top-down mortar hit
       finalDamage = Math.round(damage * armorFactor);
-      calloutText = `ROOF HIT! (-${finalDamage})`;
+      calloutText = `顶部命中！（-${finalDamage}）`;
       calloutVariant = 'crit';
     }
 
@@ -1023,7 +1028,7 @@ class BashfulKV2Game {
     if (this.buffs.shield) {
       this.buffs.shield = false;
       this.player.setShieldVisible(false);
-      this.hud.spawnCallout('ACORN SHIELD BLOCKED!', -4, 'ricochet');
+      this.hud.spawnCallout('橡果护盾已挡下！', -4, 'ricochet');
       this.sfx.playPickup();
       return { bounced: true };
     }
@@ -1290,14 +1295,15 @@ class BashfulKV2Game {
 
     // Mobile reinforcements drive in naturally from map-edge border roads when enemy count drops low
     const activeNonBoss = this.enemies.filter((e) => e.alive && !e.isBoss).length;
-    if (!this.bossSpawned && activeNonBoss < 3) {
+    const reinforcementPool = this.world.stage.reinforcementPool;
+    // An empty pool (e.g. the tutorial valley) opts a stage out of edge reinforcements.
+    if (!this.bossSpawned && activeNonBoss < 3 && reinforcementPool && reinforcementPool.length) {
       this.ambushTimer -= dt;
       if (this.ambushTimer <= 0) {
         this.ambushTimer = 18.0 + Math.random() * 8.0;
-        const pool = this.world.stage.reinforcementPool;
-        const pick = pool[Math.floor(Math.random() * pool.length)];
+        const pick = reinforcementPool[Math.floor(Math.random() * reinforcementPool.length)];
         this._spawnEdgeReinforcement(pick);
-        this.hud.showBanner('Axis Reinforcement Entering from Forest Edge!', 3600);
+        this.hud.showBanner('轴心增援从林地边缘进入！', 3600);
       }
     }
 
@@ -1348,9 +1354,9 @@ class BashfulKV2Game {
             this.gameScene.addShake(0.32, 0.16);
             const ramRes = this._damageEnemy(e, ramDmg, { sourceKind: 'ram' });
             if (ramRes.killed) {
-              this.hud.spawnCallout('RAM SQUASHED!', -8, 'ricochet');
+              this.hud.spawnCallout('碾压粉碎！', -8, 'ricochet');
             } else {
-              this.hud.spawnCallout(`RAM CRUSH! -${ramDmg}`, -6);
+              this.hud.spawnCallout(`碾压！-${ramDmg}`, -6);
             }
             // Knock light enemy car back on impact
             if (e.alive && e.speed > 0) {
@@ -1367,7 +1373,7 @@ class BashfulKV2Game {
             this.combat.spawnRamSparks(contactPos);
             this.gameScene.addShake(0.28, 0.15);
             this._damageEnemy(e, ramDmg, { sourceKind: 'ram' });
-            this.hud.spawnCallout(`RAM IMPACT! -${ramDmg}`, -6);
+            this.hud.spawnCallout(`撞击！-${ramDmg}`, -6);
             this.playerSpeed *= 0.55;
           }
         }
@@ -1438,7 +1444,7 @@ class BashfulKV2Game {
           const destroyed = ally.takeDamage(scaledDmg);
           if (destroyed) {
             this.combat.spawnExplosion(ally.pos, 1.0, false);
-            this.hud.spawnCallout('BT-7 ESCORT LOST!', -6, 'glancing');
+            this.hud.spawnCallout('BT-7 护卫损失！', -6, 'glancing');
             if (!this.support.allies.some((a) => a && a.alive)) {
               this.music.fadeOutSupportStinger('bt7');
             }
@@ -1448,7 +1454,7 @@ class BashfulKV2Game {
         onPlayerHit: () => this.player.triggerHappyReaction(),
         onMultiKill: (count) => {
           const bonus = this._addScore(count * 150);
-          this.hud.spawnCallout(`DERP MULTI-KILL ×${count}! +${bonus}`, -8);
+          this.hud.spawnCallout(`连环击杀 ×${count}！+${bonus}`, -8);
           this.sfx.playFoxYip('happy');
         },
       },

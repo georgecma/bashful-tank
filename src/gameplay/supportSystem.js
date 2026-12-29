@@ -826,13 +826,13 @@ export class SupportSystem {
     if (slot === 1) {
       this.cancelTargeting();
       if (this.allies.length >= SUPPORT_CONFIG.maxActiveBt7) {
-        return { ok: false, message: 'Max 4 active BT-7 escorts already on the field!' };
+        return { ok: false, message: '场上已有 4 辆 BT-7 护卫，达到上限！' };
       }
       if (this.cooldowns.bt7 > 0) {
-        return { ok: false, message: `BT-7 Escorts reloading radio (${Math.ceil(this.cooldowns.bt7)}s)...` };
+        return { ok: false, message: `BT-7 护卫电台冷却中（${Math.ceil(this.cooldowns.bt7)}s）…` };
       }
       if (this.points < SUPPORT_CONFIG.costs.bt7) {
-        return { ok: false, message: `Need ${SUPPORT_CONFIG.costs.bt7} HQ pts to call 2× BT-7!` };
+        return { ok: false, message: `需要 ${SUPPORT_CONFIG.costs.bt7} 点指挥部点数才能呼叫 2× BT-7！` };
       }
       this.points -= SUPPORT_CONFIG.costs.bt7;
       this.cooldowns.bt7 = SUPPORT_CONFIG.cooldowns.bt7;
@@ -841,20 +841,20 @@ export class SupportSystem {
       return {
         ok: true,
         action: 'bt7',
-        message: `★ FOXHOLE HQ: ${spawned}× Soviet BT-7 Cavalry Escorts rolling in from nearest border!`,
+        message: `★ 狐狸洞指挥部：${spawned}× 苏军 BT-7 骑兵护卫从最近的边界驶入！`,
       };
     }
 
     if (slot === 2) {
       if (this.targetingMode === 'il2_start' || this.targetingMode === 'il2_dir') {
         this.cancelTargeting();
-        return { ok: true, action: 'cancel', message: 'Il-2 targeting cancelled.' };
+        return { ok: true, action: 'cancel', message: '伊尔-2 目标选择已取消。' };
       }
       if (this.cooldowns.il2 > 0) {
-        return { ok: false, message: `Il-2 Shturmovik rearming (${Math.ceil(this.cooldowns.il2)}s)...` };
+        return { ok: false, message: `伊尔-2 强击机重新装填中（${Math.ceil(this.cooldowns.il2)}s）…` };
       }
       if (this.points < SUPPORT_CONFIG.costs.il2) {
-        return { ok: false, message: `Need ${SUPPORT_CONFIG.costs.il2} HQ pts for Il-2 Strafing Run!` };
+        return { ok: false, message: `需要 ${SUPPORT_CONFIG.costs.il2} 点指挥部点数才能发动伊尔-2 扫射！` };
       }
       this.targetingMode = 'il2_start';
       if (initialGroundPos) {
@@ -869,20 +869,20 @@ export class SupportSystem {
       return {
         ok: true,
         action: 'target_il2',
-        message: '✈️ IL-2 STRAFE: Click ground to anchor START POINT · Right-Click / Esc to Cancel',
+        message: '✈️ 伊尔-2 扫射：点击地面设定起点 · 右键／Esc 取消',
       };
     }
 
     if (slot === 3) {
       if (this.targetingMode === 'katyusha') {
         this.cancelTargeting();
-        return { ok: true, action: 'cancel', message: 'Katyusha targeting cancelled.' };
+        return { ok: true, action: 'cancel', message: '喀秋莎目标选择已取消。' };
       }
       if (this.cooldowns.katyusha > 0) {
-        return { ok: false, message: `BM-13 Katyusha battery reloading (${Math.ceil(this.cooldowns.katyusha)}s)...` };
+        return { ok: false, message: `BM-13 喀秋莎火箭炮组重新装填中（${Math.ceil(this.cooldowns.katyusha)}s）…` };
       }
       if (this.points < SUPPORT_CONFIG.costs.katyusha) {
-        return { ok: false, message: `Need ${SUPPORT_CONFIG.costs.katyusha} HQ pts for Katyusha Barrage!` };
+        return { ok: false, message: `需要 ${SUPPORT_CONFIG.costs.katyusha} 点指挥部点数才能发动喀秋莎齐射！` };
       }
       this.targetingMode = 'katyusha';
       if (initialGroundPos) {
@@ -896,7 +896,7 @@ export class SupportSystem {
       return {
         ok: true,
         action: 'target_katyusha',
-        message: '🚀 KATYUSHA BARRAGE: Click ground target zone (R = 11.5) · Right-Click / Esc to Cancel',
+        message: '🚀 喀秋莎齐射：点击地面目标区域（R = 11.5） · 右键／Esc 取消',
       };
     }
     return { ok: false };
@@ -935,7 +935,7 @@ export class SupportSystem {
       this.targetingMode = 'il2_dir';
       return {
         launched: false,
-        message: '✈️ IL-2 START ANCHORED! Move mouse to aim strafe direction, Left-Click to LAUNCH (RMB Cancel)',
+        message: '✈️ 伊尔-2 起点已设定！移动鼠标瞄准扫射方向，左键发动（右键取消）',
       };
     }
 
@@ -958,7 +958,7 @@ export class SupportSystem {
       return {
         launched: true,
         type: 'il2',
-        message: '✈️ IL-2 SHTURMOVIK INBOUND — Strafing run in 1.2s!',
+        message: '✈️ 伊尔-2 强击机来袭 —— 1.2 秒后开始扫射！',
       };
     }
 
@@ -975,7 +975,7 @@ export class SupportSystem {
       return {
         launched: true,
         type: 'katyusha',
-        message: '🚀 BM-13 KATYUSHA SALVO FIRED — 20 Rockets impacting in 1.6s!',
+        message: '🚀 BM-13 喀秋莎齐射已发射 —— 20 发火箭弹 1.6 秒后命中！',
       };
     }
     return null;
@@ -1001,7 +1001,7 @@ export class SupportSystem {
       if (dx * dx + dz * dz < 2.2 * 2.2) {
         return {
           launched: false,
-          message: '✈️ Start anchored! Tap where the Il-2 should strafe toward.',
+          message: '✈️ 起点已设定！点击伊尔-2 要扫射的方向。',
         };
       }
     }

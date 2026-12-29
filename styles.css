@@ -24,7 +24,7 @@ html, body {
   height: 100%;
   overflow: hidden;
   background: #1a2417;
-  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  font-family: "Trebuchet MS", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
   color: var(--cream);
 }
 
