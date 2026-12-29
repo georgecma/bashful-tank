@@ -2975,27 +2975,28 @@ function createIs3PikeHullGeo() {
   // Key verified hull coordinates (facing +Z, +X = Left, -X = Right)
   const yBelly = 0.38;
   const yProwC = 0.86;   // Center pike prow peak (gentle upward ^ chevron!)
-  const yProwS = 0.74;   // Inner-track prow corners
+  const yProwS = 0.76;   // Inner-track prow corners
   const yFend = 0.99;    // Horizontal front mudguard & slim 1945 fender shelf
-  const yDeck = 1.33;    // Flat upper hull deck
+  const yApex = 1.19;    // Front pike apex — sits lower than main deck (1.33) so driver's roof plate slopes DOWN ~10.5°!
+  const yDeck = 1.33;    // Flat horizontal main upper hull deck behind driver's sloped plate
   const yRearC = 0.88;   // Rear transom mid-crease
 
   const xIn = 1.02;      // Flush to inner track walls (trackX=1.32, trackW=0.60)
   const xSpon = 1.58;    // Outer chassis side edge over tracks!
   const xDeck = 1.20;    // Flat upper hull deck shoulder
 
-  // EXACT COPLANAR PIKE PLANE EQUATION: z(x, y) = zApex - kx*|x| + ky*(yDeck - y)
+  // EXACT COPLANAR PIKE PLANE EQUATION: z(x, y) = zApex - kx*|x| + ky*(yApex - y)
   // Guarantees 0.0000 non-planarity across the entire Left & Right pike plates!
-  const zApex = 1.64;
-  const kx = 0.50;       // Obtuse 26.6° sweep-back -> 127°–148° VERY OBTUSE from above!
-  const ky = 1.83;       // Classic ~61° IS-3 glacis slope (zProwC = 1.64 + 1.83*0.47 = 2.50!)
-  const pikeZ = (ax, y) => zApex - kx * Math.abs(ax) + ky * (yDeck - y);
+  const zApex = 1.84;
+  const kx = 0.393;      // Very obtuse 21.5° sweep-back -> 137°–158° VERY OBTUSE from above!
+  const ky = 2.00;       // Sleek ~63° IS-3 glacis slope (zProwC = 1.84 + 2.00*0.33 = 2.50!)
+  const pikeZ = (ax, y) => zApex - kx * Math.abs(ax) + ky * (yApex - y);
 
-  const zProwC = pikeZ(0, yProwC);       // +2.500 (proud ahead of tracks +2.22!)
-  const zProwS = pikeZ(xIn, yProwS);     // +2.210 (meets front of tracks cleanly!)
-  const zMudIn = pikeZ(xIn, yFend);      // +1.752 (where flat pike meets inner mudguard top!)
-  const zSponF = pikeZ(xSpon, yFend);    // +1.472 (where flat pike reaches outer chassis edge!)
-  const zDeckF = pikeZ(xDeck, yDeck);    // +1.040 (where flat pike meets outer deck edge!)
+  const zProwC = pikeZ(0, yProwC);       // +2.500 (proud ahead of tracks +2.21!)
+  const zProwS = pikeZ(xIn, yProwS);     // +2.299 (very obtuse 158° prow meeting front of tracks!)
+  const zMudIn = pikeZ(xIn, yFend);      // +1.839 (where flat pike meets inner mudguard top!)
+  const zSponF = pikeZ(xSpon, yFend);    // +1.619 (where flat pike reaches outer chassis edge!)
+  const zDeckF = pikeZ(xDeck, yDeck);    // +1.088 (hinge line where downward-sloping driver plate meets main deck!)
 
   const zDeckR = -1.94;
   const zRearC = -2.40;
@@ -3004,7 +3005,7 @@ function createIs3PikeHullGeo() {
 
   // All 6 vertices of each pike plate lie strictly on ONE flat plane!
   const A = [0, yProwC, zProwC];         // Center prow tip
-  const B = [0, yDeck, zApex];           // Center deck apex
+  const B = [0, yApex, zApex];           // Center pike apex (lowered to 1.19 so driver's plate slopes downward!)
   const P_L = [xIn, yProwS, zProwS];     // Left inner-track prow corner
   const P_R = [-xIn, yProwS, zProwS];    // Right inner-track prow corner
   const M_L = [xIn, yFend, zMudIn];      // Left mudguard-to-pike inner junction
@@ -3064,8 +3065,8 @@ function createIs3PikeHullGeo() {
   addOutTri(TI_RL, BR_L, RC_L, [1, 0, 0]);
   addOutTri(TI_RR, RC_R, BR_R, [-1, 0, 0]);
 
-  // 6) FLAT UPPER HULL DECK (obtuse V-triangle behind pike crest + main rear engine deck)
-  addOutTri(B, D_L, D_R, [0, 1, 0]);
+  // 6) DOWNWARD-SLOPING TRIANGULAR DRIVER'S ROOF PLATE (B -> D_L -> D_R, ~10.5° forward tilt!) + FLAT MAIN DECK
+  addOutTri(B, D_L, D_R, [0, 0.98, 0.18]);
   addOutQuad(D_L, DR_L, DR_R, D_R, [0, 1, 0]);
 
   // 7) SLOPED UPPER REAR TRANSOM (~44°) & REAR SPONSON TRANSITION CORNERS
@@ -3118,7 +3119,7 @@ export function buildIs3Model(e) {
   // Single crisp straight welded central pike ridge bead (A -> B)
   const pikeSpineCurve = new THREE.LineCurve3(
     new THREE.Vector3(0, 0.866, 2.506),
-    new THREE.Vector3(0, 1.336, 1.64)
+    new THREE.Vector3(0, 1.196, 1.84)
   );
   e.root.add(new THREE.Mesh(new THREE.TubeGeometry(pikeSpineCurve, 6, 0.018, 6, false), oliveLight));
 
@@ -3169,30 +3170,89 @@ export function buildIs3Model(e) {
     }
   }
 
-  // Authentic LOW FLUSH TRIANGULAR DRIVER'S HATCH PLATE right at the pike apex (File:IS-3_frontal_view.JPG!)
+  // Authentic LOW FLUSH FORWARD-POINTING TRIANGULAR DRIVER'S HATCH mounted flush on the
+  // DOWNWARD-SLOPING (~10.5°) front driver's roof plate (z=1.088 @ y=1.33 -> z=1.84 @ y=1.19)!
+  // Visible directly beneath the full un-pinched cast turret forehead & mantlet (File:IS-3_frontal_view.JPG!)
+  const drvSlopeAngle = Math.atan2(1.33 - 1.19, 1.84 - 1.088); // ~10.55° downward tilt toward +Z front!
+  const drvGroup = new THREE.Group();
+  const drvZ = 1.62;
+  const drvY = 1.33 - (1.33 - 1.19) * ((drvZ - 1.088) / (1.84 - 1.088)); // exact height on sloped plate (~1.231!)
+  drvGroup.position.set(0, drvY + 0.002, drvZ);
+  drvGroup.rotation.x = drvSlopeAngle;
+
   const drvShape = new THREE.Shape();
-  drvShape.moveTo(0, 0.24);
-  drvShape.lineTo(0.42, -0.10);
-  drvShape.lineTo(-0.42, -0.10);
+  drvShape.moveTo(0, -0.19);
+  drvShape.quadraticCurveTo(0.20, -0.13, 0.34, 0.05);
+  drvShape.quadraticCurveTo(0.36, 0.09, 0.28, 0.10);
+  drvShape.lineTo(-0.28, 0.10);
+  drvShape.quadraticCurveTo(-0.36, 0.09, -0.34, 0.05);
+  drvShape.quadraticCurveTo(-0.20, -0.13, 0, -0.19);
   drvShape.closePath();
   const drvGeo = new THREE.ExtrudeGeometry(drvShape, {
-    depth: 0.032,
+    depth: 0.022,
     bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.01,
+    bevelThickness: 0.006,
+    bevelSize: 0.008,
     bevelSegments: 2,
+    curveSegments: 12,
   });
   drvGeo.rotateX(-Math.PI / 2);
-  const drvHatch = new THREE.Mesh(drvGeo, oliveDark);
-  drvHatch.position.set(0, 1.332, 1.52);
-  e.root.add(drvHatch);
-  const drvPeri = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.038, 12), oliveMain);
-  drvPeri.position.set(0, 1.365, 1.54);
-  e.root.add(drvPeri);
+  drvGroup.add(new THREE.Mesh(drvGeo, oliveDark));
+
+  const drvRim = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.094, 0.02, 14), oliveMain);
+  drvRim.position.set(0, 0.025, 0.015);
+  drvGroup.add(drvRim);
+  const drvPort = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.016, 12), oliveDark);
+  drvPort.position.set(0, 0.033, 0.015);
+  drvGroup.add(drvPort);
+  e.root.add(drvGroup);
+
+  // ICONIC STYLIZED SPARE TRACK LINK RACKS ON BOTH FLAT FRONTAL PIKE PLATES (File:IS-3_frontal_view.JPG!)
+  // Mounted 100% mathematically flush on the exact Left/Right coplanar pike plane basis (kx=0.393, ky=2.00)!
+  const trackPadMat = e._track(makeStyledMaterial(0x3a403a, { roughness: 0.84, metalness: 0.34 }));
+  for (const side of [-1, 1]) {
+    const rack = new THREE.Group();
+    const rx = side * 0.36;
+    const ry = 0.99;
+    const rz = 1.84 - 0.393 * Math.abs(rx) + 2.00 * (1.19 - ry); // exact point on coplanar pike plane!
+    rack.position.set(rx, ry, rz);
+
+    const nOut = new THREE.Vector3(side * 0.393, 2.00, 1.0).normalize();
+    const upProj = new THREE.Vector3(0, 1, 0).addScaledVector(nOut, -nOut.y).normalize();
+    const xAxis = new THREE.Vector3().crossVectors(upProj, nOut).normalize();
+    const zAxis = upProj.clone().negate();
+    const basisMat = new THREE.Matrix4().makeBasis(xAxis, nOut, zAxis);
+    rack.quaternion.setFromRotationMatrix(basisMat);
+
+    for (const lz of [-0.125, 0.125]) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.036, 0.21), trackPadMat);
+      pad.position.set(0, 0.022, lz);
+      pad.castShadow = true;
+      pad.receiveShadow = true;
+      rack.add(pad);
+
+      for (const gz of [-0.06, 0.06]) {
+        const grouser = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.016, 0.038), darkMat);
+        grouser.position.set(0, 0.044, lz + gz);
+        rack.add(grouser);
+      }
+
+      const horn = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.072, 0.088), steelMat);
+      horn.position.set(0, 0.062, lz);
+      horn.castShadow = true;
+      rack.add(horn);
+    }
+    const pinBar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.40, 8), steelMat);
+    pinBar.rotation.z = Math.PI / 2;
+    pinBar.position.set(0, 0.032, 0);
+    rack.add(pinBar);
+
+    e.root.add(rack);
+  }
 
   // Vehicle-LEFT (+X) Headlamp mounted on the flat left pike plate right under the turret cheek (File:IS-3_frontal_view.JPG!)
-  // On left pike plane: x=0.74, y=1.18 -> z = 1.64 - 0.50*0.74 + 1.83*(1.33-1.18) = 1.545
-  addSovietHeadlamp(e.root, 0.74, 1.21, 1.56, oliveDark, steelMat);
+  // On left pike plane: x=0.72, y=1.13 -> z = 1.84 - 0.393*0.72 + 2.00*(1.19-1.13) = 1.677
+  addSovietHeadlamp(e.root, 0.72, 1.18, 1.69, oliveDark, steelMat);
   for (const hx of [1.20, 1.34]) {
     const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.04, 0.11, 8), steelMat);
     horn.rotation.x = Math.PI / 2;
@@ -3201,12 +3261,12 @@ export function buildIs3Model(e) {
   }
 
   // Heavy vertical cast tow hooks proudly mounted on BOTH flat pike cheeks inboard of the fenders
-  // (Exact placement from File:IS-3_frontal_view.JPG: x = ±0.74, y = 0.93 -> pikeZ(0.74, 0.93) = +2.00!)
+  // (x = ±0.74, y = 0.92 -> pikeZ(0.74, 0.92) = +2.089!)
   for (const side of [-1, 1]) {
     const fHook = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.16, 0.15), steelMat);
-    fHook.position.set(side * 0.74, 0.96, 2.02);
+    fHook.position.set(side * 0.74, 0.95, 2.11);
     fHook.rotation.x = 0.44;
-    fHook.rotation.y = side * 0.42;
+    fHook.rotation.y = side * 0.36;
     fHook.castShadow = true;
     e.root.add(fHook);
 
@@ -3343,8 +3403,8 @@ export function buildIs3Model(e) {
   e.turret.position.set(0, 1.33, 0.34);
   e.root.add(e.turret);
 
-  const turretRing = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.08, 0.05, 36), oliveDark);
-  turretRing.position.y = 0.018;
+  const turretRing = new THREE.Mesh(new THREE.CylinderGeometry(1.00, 1.04, 0.09, 36), oliveDark);
+  turretRing.position.y = -0.005;
   e.turret.add(turretRing);
 
   const domeH = 0.73; // roof y_world = 1.33 + 0.73 = 2.06 u!
@@ -3369,7 +3429,8 @@ export function buildIs3Model(e) {
   };
 
   // Vertical dome profile stops: [v, yFrac, xScale, zFrontScale, zRearScale]
-  // Sweeps smoothly inward immediately from base (zero vertical box wall!)
+  // Full grounded turret dome base restored (no retracted chin!); natural clearance over
+  // the downward-sloping front driver's roof plate (y=1.33 -> 1.19)!
   const is3DomeStops = [
     [0.0, 0.0, 1.0, 0.94, 1.0],
     [0.14, 0.15, 0.995, 1.01, 0.97],  // Bulging cast lower lip & rounded forehead
@@ -3512,7 +3573,7 @@ export function buildIs3Model(e) {
   const evalMantletSurface = (u, vNorm, extraProud = 0.024) => {
     const mHalfW = 0.33; // W = 0.66 u flush inside cast turret opening
     const targetX = (u * 2 - 1) * mHalfW;
-    const v = 0.08 + vNorm * 0.72; // spans y ≈ 0.06..0.54 seamlessly along dome forehead!
+    const v = 0.08 + vNorm * 0.72; // full flush mantlet height seamlessly along dome forehead!
     // Approximate theta on front of dome (x = halfW(theta)*sin(theta)*xScale)
     let lo = -0.95;
     let hi = 0.95;
