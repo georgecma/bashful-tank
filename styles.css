@@ -1863,6 +1863,26 @@ body.touch-ui .banner-toast {
   font-size: 1.1rem;
 }
 
+/* One big, obvious Start button on the title screen. */
+.btn-big-start {
+  font-size: 1.9rem !important;
+  padding: 20px 56px !important;
+  border-radius: 16px;
+}
+
+/* Garage upgrade cards read as: big name + star level + one Upgrade button. */
+.upgrade-name {
+  font-size: 1.35rem;
+}
+.upgrade-lvl {
+  font-size: 1.2rem;
+  letter-spacing: 2px;
+  color: #ffd21e;
+}
+.upgrade-buy-btn {
+  font-size: 1.2rem;
+}
+
 /* Big, high-contrast aiming cursor over the battlefield so it's easy to see where
    you're pointing (bright yellow crosshair with a dark outline + red center dot). */
 #game-canvas {

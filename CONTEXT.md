@@ -36,22 +36,27 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   outpost (spawns boss), `_damageEnemy(e, 1e6, {sourceKind:'none'})` kills with full dmg.
 
 ## Decisions & constraints
-- **9 stages now** = Rookie Valley tutorial (manual, index 0) + 3 **on-rails auto-drive**
-  cruises (松林大道 / 白桦巡游 / 雪道巡逻, indices 1–3) + the original 5 combat fronts
-  (shifted to 5–9). Engine reads `STAGE_CONFIGS.length`, so counts auto-adjust.
-- **On-rails stages** (`onRails:true` + `railRoute` + `railSpeed`): the tank auto-drives
-  the polyline and the player ONLY aims & fires (aim defaults to mouse → point-and-click;
-  left-click already fires). `main.js._initRailPath` precomputes the path on stage load;
-  `_updateRailMovement` advances `railDist` each frame and holds at the final point, where
-  a light outpost + weak boss (`boss_trainer`/`2`/`3`) form the end arena. The normal
-  movement branch (throttle/steer) only runs when `railPath` is null. `throttle/steer/
-  topSpd` are hoisted above the branch because later code (tread anim, engine SFX) reads
-  them.
+- **9 stages now** = Rookie Valley tutorial (index 0) + 3 **guided walled-lane** levels
+  (松林大道 / 白桦转角 / 雪原盆地, indices 1–3) + the original 5 combat fronts (shifted to
+  5–9). Engine reads `STAGE_CONFIGS.length`, so counts auto-adjust.
+- **Guided lanes (stages 2–4)** are MANUAL WASD/arrow drive (George reversed the earlier
+  auto-drive idea) but walled by boulder cliffs so you can't get lost, each a DIFFERENT
+  shape for variety: straight valley, L-bend (drive south then turn east), and a narrow
+  lane that funnels into a wide arena. Built with `rockWall` (vertical) + `wallLine` (any
+  segment). All `id:0` (easiest), end with a weak boss (`boss_trainer`/`2`/`3`).
+- **On-rails auto-drive engine still exists but is UNUSED** (`main.js._initRailPath` /
+  `_updateRailMovement`, guarded by `this.railPath`; no stage sets `onRails`). Kept inert
+  in case auto-drive is wanted again; `throttle/steer/topSpd` are hoisted above the
+  movement branch because later code (tread anim, engine SFX) reads them.
 - **Accessibility / simplified UI (everyone):** an appended block at the end of
   `styles.css` hides the drive legend, Foxhole-HQ support bar, combo meter, aim-mode pill,
-  buff pills and the minimap (`display:none`), and enlarges the remaining core text. The
-  hidden subsystems still run harmlessly (support works via 1/2/3, just invisible). Stage
-  prompts are short ("自动前进中 —— 移动鼠标瞄准，点击开炮！"); gauge labels are 装甲 / 主炮.
+  buff pills and the minimap (`display:none`), enlarges core text, and sets a big yellow
+  crosshair `cursor` on `#game-canvas`. Title screen = just the name + two control hints +
+  one big "▶ 开始游戏" button (3D gallery link removed). The Field Garage is "升级坦克":
+  effect-named upgrades (🔄 装填更快 / 🛡️ 装甲更强 / 💨 跑得更快 / 💥 火力更强), a star-pip
+  level, and one 升级 button — no descriptions. Gauge labels are 装甲 / 主炮.
+- **No caching:** `server.cjs` sends `Cache-Control: no-store` so browser/edge always
+  fetch the latest build (Cloudflare shows `cf-cache-status: BYPASS`).
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
   `main.js._spawnEnemy` reads `world.stage.id` so inserting the tutorial (also `id:0`)
   left stages 2–6 at their exact original balance. Existing stages keep their original

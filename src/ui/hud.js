@@ -5,29 +5,25 @@
 export const UPGRADE_CATALOG = [
   {
     id: 'loader',
-    name: '装填手班组',
-    desc: '每级让 152mm 榴弹炮装填速度提升 15%。',
+    name: '🔄 装填更快',
     baseCost: 2,
     maxLevel: 5,
   },
   {
     id: 'armor',
-    name: '强化装甲',
-    desc: '增加 +35 最大血量，修复车体，并提升各向装甲跳弹能力。',
+    name: '🛡️ 装甲更强',
     baseCost: 2,
     maxLevel: 5,
   },
   {
     id: 'engine',
-    name: '柴油发动机调校',
-    desc: '提升最高速度与车体／炮塔转向灵活性。',
+    name: '💨 跑得更快',
     baseCost: 2,
     maxLevel: 5,
   },
   {
     id: 'heCharge',
-    name: '152mm 高爆装药',
-    desc: '提升直击炮弹伤害与溅射爆炸半径。',
+    name: '💥 火力更强',
     baseCost: 3,
     maxLevel: 5,
   },
@@ -342,11 +338,10 @@ export class GameHUD {
       card.innerHTML = `
         <div class="upgrade-top">
           <span class="upgrade-name">${item.name}</span>
-          <span class="upgrade-lvl">等级 ${lvl} / ${item.maxLevel}</span>
+          <span class="upgrade-lvl">${'★'.repeat(lvl)}${'☆'.repeat(item.maxLevel - lvl)}</span>
         </div>
-        <div class="upgrade-desc">${item.desc}</div>
         <button class="upgrade-buy-btn" ${maxed || stars < cost ? 'disabled' : ''}>
-          ${maxed ? '已满级' : `升级 (${cost} ★)`}
+          ${maxed ? '已满级' : `升级 · ${cost} ★`}
         </button>
       `;
       const btn = card.querySelector('button');

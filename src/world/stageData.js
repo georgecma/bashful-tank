@@ -191,6 +191,19 @@ function rockWall(x, z1, z2, count, r = 3.4) {
   return out;
 }
 
+/** Helper: builds a continuous impassable boulder wall along ANY straight segment,
+ *  spacing boulders so they touch (used to shape bent lanes & arenas). */
+function wallLine(x1, z1, x2, z2, r = 3.4, spacing = 4.6) {
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const count = Math.max(2, Math.round(len / spacing) + 1);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    out.push({ x: +(x1 + (x2 - x1) * t).toFixed(2), z: +(z1 + (z2 - z1) * t).toFixed(2), r });
+  }
+  return out;
+}
+
 export const STAGE_CONFIGS = [
   // =========================================================================
   // STAGE 1 · ROOKIE VALLEY — "Training Run" (104 × 104) — TUTORIAL
@@ -279,56 +292,54 @@ export const STAGE_CONFIGS = [
   },
 
   // =========================================================================
-  // STAGE 2 · PINE AVENUE — ON-RAILS auto-drive cruise (120 × 120)
-  //   The tank drives itself down a gently weaving pine lane; the player only
-  //   aims & fires. A few soft roadside targets, one light outpost + weak boss
-  //   at the end arena where the tank halts. id:0 = easiest difficulty rank.
+  // STAGE 2 · PINE LANE — guided straight valley, MANUAL WASD/arrow drive (104²)
+  //   Same easy walled-lane shape as the tutorial (boulder cliffs on both sides,
+  //   one road north) but the player drives with WASD/arrows. Light targets +
+  //   one outpost + a weak boss. id:0 = easiest difficulty rank.
   // =========================================================================
   {
     id: 0,
-    onRails: true,
-    railSpeed: 4.0,
     title: '第二关 · 松林大道',
     shortName: '松林大道',
-    mapHalfSize: 60,
+    mapHalfSize: 52,
     seed: 2,
-    skyFog: 0x7cb072, fogDensity: 0.006, hemiSky: 0xe6f8ff, hemiGround: 0x3b502a,
+    skyFog: 0x7cb072, fogDensity: 0.0062, hemiSky: 0xe6f8ff, hemiGround: 0x3b502a,
     hemiIntensity: 1.05, sunColor: 0xfff3d1, sunIntensity: 1.95, fillColor: 0x99c6e8,
     isTwilight: false, hasSnow: false, hasCreek: false,
     groundBase: '#4f7a3e', groundPatches: ['#426932', '#5f8b47', '#6c7c40', '#7e6643'],
     groundSpecks: ['#3a5e2c', '#74a353', '#b5b864'], trackColor: 0x3b2c1d,
     treeType: 'pine', foliageColors: [0x2d5e31, 0x366d39, 0x244f28, 0x437c42],
-    trunkColor: 0x654328, rockColor: 0x70756b, roadWidth: 4.2,
-    railRoute: [[0, 52], [8, 34], [-8, 16], [8, -6], [0, -26], [0, -44]],
-    roads: [[[0, 52], [8, 34], [-8, 16], [8, -6], [0, -26], [0, -52]]],
-    outposts: [{ x: 0, z: -52, groupId: 'rail1_out', groupLabel: '松林据点' }],
+    trunkColor: 0x654328, rockColor: 0x70756b, roadWidth: 4.0,
+    roads: [[[0, 46], [0, -46]]],
+    outposts: [{ x: 0, z: -30, groupId: 'lane2_out', groupLabel: '松林据点' }],
     barriers: [
-      ...barrierRow('timber', -3.2, 46, 3.2, 46, 2),
-      ...sandbagArc(0, -52, 7.4, -58, 58, 4),
+      ...barrierRow('timber', -3.2, 34, 3.2, 34, 2),
+      ...sandbagArc(0, -30, 7.6, -58, 58, 5),
     ],
+    tacticalRocks: [...rockWall(-13, 46, -46, 20, 3.5), ...rockWall(13, 46, -46, 20, 3.5)],
     prepositionedEnemies: [
-      { type: 'mg42_nest', x: 13, z: 36, yaw: -0.3, groupId: 'rail1_a', alertRadius: 22 },
-      { type: 'opel_supply', x: -13, z: 16, yaw: 0.6, groupId: 'rail1_b', alertRadius: 16 },
-      { type: 'mg42_nest', x: 13, z: -6, yaw: -0.2, groupId: 'rail1_c', alertRadius: 22 },
-      { type: 'sdkfz222', x: -5, z: -54, yaw: 0.2, groupId: 'rail1_out', alertRadius: 24 },
-      { type: 'mg42_nest', x: 5, z: -55, yaw: 0.1, groupId: 'rail1_out', alertRadius: 24 },
+      { type: 'opel_supply', x: 6, z: 18, yaw: 0.6, groupId: 'lane2_a', alertRadius: 16 },
+      { type: 'mg42_nest', x: -6.5, z: 2, yaw: 0.1, groupId: 'lane2_b', alertRadius: 20 },
+      { type: 'mg42_nest', x: 6.5, z: -14, yaw: -0.1, groupId: 'lane2_c', alertRadius: 20 },
+      { type: 'sdkfz222', x: -5, z: -32, yaw: -0.4, groupId: 'lane2_out', alertRadius: 22 },
+      { type: 'mg42_nest', x: 5, z: -33, yaw: -0.2, groupId: 'lane2_out', alertRadius: 22 },
     ],
-    entryPoints: [{ x: 0, z: -60, targetX: 0, targetZ: -56, yaw: 0 }],
-    boss: { type: 'boss_trainer', name: '教官兔 · 四号坦克（训练队）', x: 0, z: -60, targetX: 0, targetZ: -56, escorts: [], halfHpWave: [] },
-    playerStart: { x: 0, z: 52, yaw: Math.PI },
+    entryPoints: [{ x: 0, z: -52, targetX: 0, targetZ: -40, yaw: 0 }],
+    boss: { type: 'boss_trainer', name: '教官兔 · 四号坦克（训练队）', x: 0, z: -52, targetX: 0, targetZ: -40, escorts: [], halfHpWave: [] },
+    playerStart: { x: 0, z: 42, yaw: Math.PI },
     reinforcementPool: [],
   },
 
   // =========================================================================
-  // STAGE 3 · BIRCH RIVER CRUISE — ON-RAILS auto-drive (120 × 120)
+  // STAGE 3 · BIRCH BEND — guided L-shaped lane, MANUAL WASD/arrow drive (112²)
+  //   Drive SOUTH down the birch lane, then the walled valley turns EAST to the
+  //   outpost & boss. Same can't-get-lost feel, a different shape to navigate.
   // =========================================================================
   {
     id: 0,
-    onRails: true,
-    railSpeed: 4.1,
-    title: '第三关 · 白桦巡游',
-    shortName: '白桦巡游',
-    mapHalfSize: 60,
+    title: '第三关 · 白桦转角',
+    shortName: '白桦转角',
+    mapHalfSize: 56,
     seed: 3,
     skyFog: 0xc28956, fogDensity: 0.0066, hemiSky: 0xffe4bc, hemiGround: 0x5c3e26,
     hemiIntensity: 0.98, sunColor: 0xffc680, sunIntensity: 1.95, fillColor: 0xa488b8,
@@ -336,38 +347,47 @@ export const STAGE_CONFIGS = [
     groundBase: '#7c6538', groundPatches: ['#8e6a32', '#6c5a30', '#a96228', '#5e502d'],
     groundSpecks: ['#d97b29', '#e3b23c', '#9e471c', '#5b4b28'], trackColor: 0x3e2a17,
     treeType: 'birch', foliageColors: [0xd97d2b, 0xe8a832, 0xc7522a, 0xd49635],
-    trunkColor: 0xe6e0d2, rockColor: 0x797268, roadWidth: 4.2,
-    railRoute: [[0, 52], [-8, 34], [8, 14], [-8, -6], [0, -26], [0, -44]],
-    roads: [[[0, 52], [-8, 34], [8, 14], [-8, -6], [0, -26], [0, -52]]],
-    outposts: [{ x: 0, z: -52, groupId: 'rail2_out', groupLabel: '白桦据点' }],
+    trunkColor: 0xe6e0d2, rockColor: 0x797268, roadWidth: 4.0,
+    // South leg (0,44)->(0,-12), then East leg ->(40,-12).
+    roads: [[[0, 44], [0, -12], [40, -12]]],
+    outposts: [{ x: 34, z: -12, groupId: 'bend_out', groupLabel: '白桦据点' }],
     barriers: [
-      ...barrierRow('timber', -3.2, 46, 3.2, 46, 2),
-      ...sandbagArc(0, -52, 7.4, -58, 58, 4),
+      ...barrierRow('timber', -3.2, 34, 3.2, 34, 2),
+      ...sandbagArc(34, -12, 7.6, -150, -30, 5),
+    ],
+    // L-shaped boulder walls: vertical lane x=±13 (right wall opens at the bend),
+    // plus the horizontal leg's north (z=-2) & south (z=-22) walls.
+    tacticalRocks: [
+      ...wallLine(-13, 44, -13, -22, 3.5),
+      ...wallLine(13, 44, 13, -2, 3.5),
+      ...wallLine(-13, -22, 44, -22, 3.5),
+      ...wallLine(13, -2, 44, -2, 3.5),
     ],
     prepositionedEnemies: [
-      { type: 'mg42_nest', x: -13, z: 36, yaw: 0.3, groupId: 'rail2_a', alertRadius: 22 },
-      { type: 'pz3_j', x: 13, z: 14, yaw: -0.5, groupId: 'rail2_b', alertRadius: 22 },
-      { type: 'opel_supply', x: -13, z: -6, yaw: 0.6, groupId: 'rail2_c', alertRadius: 16 },
-      { type: 'mg42_nest', x: 6, z: -40, yaw: 0.1, groupId: 'rail2_d', alertRadius: 22 },
-      { type: 'sdkfz222', x: -5, z: -54, yaw: 0.2, groupId: 'rail2_out', alertRadius: 24 },
-      { type: 'mg42_nest', x: 5, z: -55, yaw: 0.1, groupId: 'rail2_out', alertRadius: 24 },
+      { type: 'mg42_nest', x: -6, z: 24, yaw: 0.2, groupId: 'bend_a', alertRadius: 20 },
+      { type: 'opel_supply', x: 6, z: 4, yaw: 0.6, groupId: 'bend_b', alertRadius: 16 },
+      { type: 'pz3_j', x: 18, z: -12, yaw: -1.4, groupId: 'bend_c', alertRadius: 22 },
+      { type: 'mg42_nest', x: 26, z: -9, yaw: -1.2, groupId: 'bend_d', alertRadius: 20 },
+      { type: 'sdkfz222', x: 32, z: -16, yaw: -1.6, groupId: 'bend_out', alertRadius: 22 },
+      { type: 'mg42_nest', x: 38, z: -10, yaw: -1.6, groupId: 'bend_out', alertRadius: 22 },
     ],
-    entryPoints: [{ x: 0, z: -60, targetX: 0, targetZ: -56, yaw: 0 }],
-    boss: { type: 'boss_trainer2', name: '下士獾 · 三号突击炮（训练队）', x: 0, z: -60, targetX: 0, targetZ: -56, escorts: [], halfHpWave: [] },
-    playerStart: { x: 0, z: 52, yaw: Math.PI },
+    entryPoints: [{ x: 48, z: -12, targetX: 40, targetZ: -12, yaw: -Math.PI / 2 }],
+    boss: { type: 'boss_trainer2', name: '下士獾 · 三号突击炮（训练队）', x: 48, z: -12, targetX: 40, targetZ: -12, escorts: [], halfHpWave: [] },
+    playerStart: { x: 0, z: 40, yaw: Math.PI },
     reinforcementPool: [],
   },
 
   // =========================================================================
-  // STAGE 4 · SNOW LANE PATROL — ON-RAILS auto-drive (120 × 120)
+  // STAGE 4 · SNOW BASIN — narrow lane opening into a walled ARENA (116²)
+  //   Drive down a short snow lane that opens into a wide bowl where the outpost
+  //   sits in the middle, defenders spread around, and the boss charges in from
+  //   the south gate. Manual WASD/arrow drive. A roomy fight, not a corridor.
   // =========================================================================
   {
     id: 0,
-    onRails: true,
-    railSpeed: 4.2,
-    title: '第四关 · 雪道巡逻',
-    shortName: '雪道巡逻',
-    mapHalfSize: 60,
+    title: '第四关 · 雪原盆地',
+    shortName: '雪原盆地',
+    mapHalfSize: 58,
     seed: 4,
     skyFog: 0x5a738c, fogDensity: 0.0072, hemiSky: 0xbfd8f2, hemiGround: 0x3b4a59,
     hemiIntensity: 0.92, sunColor: 0xdbeeff, sunIntensity: 1.55, fillColor: 0x7ea2cc,
@@ -375,25 +395,35 @@ export const STAGE_CONFIGS = [
     groundBase: '#d6e3ec', groundPatches: ['#c4d5e3', '#e7f0f7', '#b2c6d6', '#9fb3c4'],
     groundSpecks: ['#ffffff', '#94acc0', '#708496'], trackColor: 0x7c8e9e,
     treeType: 'snow_pine', foliageColors: [0x294842, 0x31574f, 0x203b36],
-    trunkColor: 0x543c2a, rockColor: 0x677582, roadWidth: 4.2,
-    railRoute: [[0, 52], [10, 32], [-10, 10], [10, -12], [0, -30], [0, -44]],
-    roads: [[[0, 52], [10, 32], [-10, 10], [10, -12], [0, -30], [0, -52]]],
-    outposts: [{ x: 0, z: -52, groupId: 'rail3_out', groupLabel: '雪原据点' }],
+    trunkColor: 0x543c2a, rockColor: 0x677582, roadWidth: 4.0,
+    roads: [[[0, 48], [0, -22]]],
+    outposts: [{ x: 0, z: -24, groupId: 'basin_out', groupLabel: '雪原据点' }],
     barriers: [
-      ...barrierRow('timber', -3.2, 46, 3.2, 46, 2),
-      ...sandbagArc(0, -52, 7.4, -58, 58, 4),
+      ...barrierRow('timber', -3.2, 36, 3.2, 36, 2),
+      ...sandbagArc(0, -24, 8.0, -62, 62, 5),
+    ],
+    // Narrow entry lane (x=±11, z 48..-4) that funnels into a wide arena
+    // (x=±28, z -4..-44). Arena south wall has a central gap for the boss gate.
+    tacticalRocks: [
+      ...wallLine(-11, 48, -11, -4, 3.5),
+      ...wallLine(11, 48, 11, -4, 3.5),
+      ...wallLine(-28, -4, -11, -4, 3.5),
+      ...wallLine(11, -4, 28, -4, 3.5),
+      ...wallLine(-28, -4, -28, -44, 3.5),
+      ...wallLine(28, -4, 28, -44, 3.5),
+      ...wallLine(-28, -44, -7, -44, 3.5),
+      ...wallLine(7, -44, 28, -44, 3.5),
     ],
     prepositionedEnemies: [
-      { type: 'mg42_nest', x: 15, z: 34, yaw: -0.3, groupId: 'rail3_a', alertRadius: 22 },
-      { type: 'pz4_h', x: -15, z: 10, yaw: 0.5, groupId: 'rail3_b', alertRadius: 22 },
-      { type: 'mg42_nest', x: 15, z: -12, yaw: -0.2, groupId: 'rail3_c', alertRadius: 22 },
-      { type: 'opel_supply', x: -6, z: -40, yaw: 0.6, groupId: 'rail3_d', alertRadius: 16 },
-      { type: 'sdkfz222', x: -5, z: -54, yaw: 0.2, groupId: 'rail3_out', alertRadius: 24 },
-      { type: 'mg42_nest', x: 5, z: -55, yaw: 0.1, groupId: 'rail3_out', alertRadius: 24 },
+      { type: 'mg42_nest', x: 6, z: 22, yaw: -0.2, groupId: 'basin_a', alertRadius: 20 },
+      { type: 'pz4_h', x: -16, z: -14, yaw: 0.5, groupId: 'basin_b', alertRadius: 24 },
+      { type: 'mg42_nest', x: 18, z: -14, yaw: -0.4, groupId: 'basin_c', alertRadius: 22 },
+      { type: 'sdkfz222', x: -16, z: -36, yaw: 0.2, groupId: 'basin_out', alertRadius: 24 },
+      { type: 'mg42_nest', x: 16, z: -36, yaw: -0.2, groupId: 'basin_out', alertRadius: 24 },
     ],
-    entryPoints: [{ x: 0, z: -60, targetX: 0, targetZ: -56, yaw: 0 }],
-    boss: { type: 'boss_trainer3', name: '中士野猪 · 豹式坦克（训练队）', x: 0, z: -60, targetX: 0, targetZ: -56, escorts: [], halfHpWave: [] },
-    playerStart: { x: 0, z: 52, yaw: Math.PI },
+    entryPoints: [{ x: 0, z: -54, targetX: 0, targetZ: -38, yaw: 0 }],
+    boss: { type: 'boss_trainer3', name: '中士野猪 · 豹式坦克（训练队）', x: 0, z: -54, targetX: 0, targetZ: -38, escorts: [], halfHpWave: [] },
+    playerStart: { x: 0, z: 44, yaw: Math.PI },
     reinforcementPool: [],
   },
 

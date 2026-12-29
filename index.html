@@ -233,9 +233,6 @@
     <!-- Title Screen Overlay -->
     <div id="title-overlay" class="overlay">
       <div class="card title-card">
-        <div class="emblem-row">
-          <span class="tag-pill">2.5D 林地坦克动作</span>
-        </div>
         <h1>害羞的 KV-2</h1>
         <div class="subtitle">林地巡逻</div>
         <p class="tagline">
@@ -269,8 +266,7 @@
         </div>
 
         <div class="modal-actions" style="margin-top: 8px;">
-          <button id="btn-start" class="btn-primary">开始巡逻</button>
-          <a href="./tank-preview.html" class="btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center;">3D 坦克展厅</a>
+          <button id="btn-start" class="btn-primary btn-big-start">▶ 开始游戏</button>
         </div>
       </div>
     </div>
@@ -292,7 +288,7 @@
     <div id="garage-overlay" class="overlay hidden">
       <div class="card garage-card">
         <div class="emblem-row"><span class="tag-pill success" id="garage-stage-cleared">关卡通过！</span></div>
-        <h2>野战车库</h2>
+        <h2>升级坦克</h2>
         <div class="fox-mascot-stage thinking-stage" aria-label="狐狸车长在战术地图上规划升级">
           <svg viewBox="0 0 310 205" role="img">
             <!-- Rotating background garage gears -->
@@ -344,9 +340,8 @@
             </g>
           </svg>
         </div>
-        <p class="garage-sub">在开往下一片森林前，花掉巡逻得分换来的废料星。</p>
         <div class="garage-currency">
-          <span>可用废料星：</span>
+          <span>你有</span>
           <strong id="garage-stars">0 ★</strong>
         </div>
         <div class="upgrade-grid" id="upgrade-grid"></div>
