@@ -7,7 +7,7 @@ import { SupportSystem, getEnemyKillSupportPoints, LIGHT_ALLY_CALIBER_MULT } fro
 import { EnemyEntity, ENEMY_SPECS, resolveEnemyDirectionalHit } from './models/enemies.js';
 import { SoundEngine } from './audio/sfx.js';
 import { MusicManager } from './audio/music.js';
-import { GameHUD } from './ui/hud.js';
+import { GameHUD, UPGRADE_CATALOG } from './ui/hud.js';
 import { TouchController } from './ui/touchControls.js';
 
 const BEST_SCORE_KEY = 'bashful_kv2_best_score_v1';
@@ -378,11 +378,15 @@ class BashfulKV2Game {
     document.getElementById('btn-quit-title').addEventListener('click', () => this._returnToTitle());
     document.getElementById('btn-next-stage').addEventListener('click', () => {
       this._unlockAudio();
+      // Spend any leftover stars for the player before rolling out (so upgrades
+      // never go to waste if they skip the garage).
+      const autoBought = this._autoSpendStars();
       this.stageIndex++;
       this._snapshotStageStart();
       this.mode = 'playing';
       this._loadStage(this.stageIndex, false);
       this.hud.showScreen('playing');
+      if (autoBought > 0) this.hud.showBanner('坦克已自动升级！💪', 2800);
     });
     document.getElementById('btn-retry-stage').addEventListener('click', () => {
       this._unlockAudio();
@@ -1112,17 +1116,44 @@ class BashfulKV2Game {
 
   _refreshGarageUI() {
     const stageName = STAGE_CONFIGS[this.stageIndex].shortName.toUpperCase();
-    this.hud.renderGarage(stageName, this.scrapStars, this.upgrades, (item, cost) => {
-      if (this.scrapStars < cost || this.upgrades[item.id] >= item.maxLevel) return;
-      this.scrapStars -= cost;
-      this.upgrades[item.id]++;
-      if (item.id === 'armor') {
-        this.maxHp = 140 + this.upgrades.armor * 35;
-        this.hp = this.maxHp;
+    this.hud.renderGarage(stageName, this.scrapStars, this.upgrades, (item) => {
+      if (this._buyUpgrade(item)) {
+        this.sfx.playPickup();
+        this._refreshGarageUI();
       }
-      this.sfx.playPickup();
-      this._refreshGarageUI();
     });
+  }
+
+  // Buy one level of an upgrade if affordable & not maxed. Returns true if purchased.
+  _buyUpgrade(item) {
+    const lvl = this.upgrades[item.id] || 0;
+    const cost = item.baseCost + lvl;
+    if (lvl >= item.maxLevel || this.scrapStars < cost) return false;
+    this.scrapStars -= cost;
+    this.upgrades[item.id] = lvl + 1;
+    if (item.id === 'armor') {
+      this.maxHp = 140 + this.upgrades.armor * 35;
+      this.hp = this.maxHp;
+    }
+    return true;
+  }
+
+  // Grandpa-friendly: spend any leftover stars automatically (cheapest upgrade first,
+  // which spreads evenly since cost rises with level). Returns how many were bought.
+  _autoSpendStars() {
+    let bought = 0;
+    for (;;) {
+      let best = null;
+      for (const item of UPGRADE_CATALOG) {
+        const lvl = this.upgrades[item.id] || 0;
+        if (lvl >= item.maxLevel) continue;
+        const cost = item.baseCost + lvl;
+        if (cost <= this.scrapStars && (!best || cost < best.cost)) best = { item, cost };
+      }
+      if (!best || !this._buyUpgrade(best.item)) break;
+      bought++;
+    }
+    return bought;
   }
 
   // Precompute the on-rails polyline (cumulative segment lengths) for auto-drive stages.
