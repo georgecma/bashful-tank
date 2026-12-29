@@ -60,11 +60,25 @@ Every entry below is a **real bug** that occurred during *Bashful KV-2* developm
 
 ---
 
+## 6. Soviet Batch 1 & IS-3 Lessons (`KV-1`, `IS-2`, `SU-152`, `ISU-152`, `B-4`, `IS-3`)
+| Defect Caught | Root Cause | Permanent Fix / Rule |
+| :--- | :--- | :--- |
+| Entire custom `BufferGeometry` hull was see-through (IS-3) | Manual triangle winding pointed inward (back-face culled) | Always wrap custom `BufferGeometry` builders in `addOutTri(a,b,c,outHint)` / `addOutQuad` verifying `dot((b-a)×(c-a), outHint) >= 0`. |
+| IS-3 turret looked squashed sideways when matching chunky hull width | Stretched turret width to match broadened chassis while keeping length short | **Two-Rule Scale Formula:** Broaden chassis for KV-2 cohesion, but **ALWAYS keep turrets/casemates at their exact historical `L:W:H` ratio**. |
+| IS-3 pike nose looked acute/beaked with a crease at the inner track | Split each pike side into two non-coplanar facets | Compute every vertex of a flat compound-sloped plate from **one exact plane equation** (`z = z0 - kx|x| + ky(y0 - y)`). |
+| IS-3 gun mantlet stood out as a blocky cylinder | Attached a standalone box/cylinder onto the cast dome forehead | Sample cast turret mantlets **directly from the turret surface** with crisp dark vertical trunnion shadow slots. |
+| Triangular driver's hatch pointed backward & hid under turret | Forgot `ExtrudeGeometry.rotateX(-PI/2)` flips `+Y_shape → -Z_world`; horizontal roof hid hatch | Remember negative 2D shape-Y points forward (`+Z`); check Dead-On Front photo for downward-sloping driver roof plates (`~10.5°`). |
+| Hallucinated rear engine deck hatches / chrome rods (`KV-1`, `IS-2`, `B-4`) | Guessed details from small thumbnails | Always zoom into full-res museum walkarounds & blueprints before placing hatches, grates, or recoil cylinders. |
+| 2D SVG intermediate step added 3+ extra human review rounds | Hand-drawn 2D SVGs introduced separate 2D bugs and hid 3D shading/normal issues | Go **direct from full-res reference photos + 4-view blueprint → 3D model → Low Dead-On Front + 6-view Chrome QA**. |
+
+---
+
 ## Quick Stage-5 Pre-Delivery Gate Checklist
 Before showing any model to the user, verify **ALL** boxes:
-- [ ] Locked to 1 exact historical variant (no fused variants).
-- [ ] All 4 reference angles checked (Front, Side, Top-Down, 3/4 Rear) across 2+ specimens.
-- [ ] Exact `L × W × H` & `H:W` front stance match real meters at `1.65 m/u` (verified with `Compare vs KV-2: ON`).
+- [ ] Locked to 1 exact historical variant (no fused variants — e.g. WWII `ZSU-37` single 37 mm 61-K, NOT Cold War `ZSU-37-2`!).
+- [ ] Full-resolution zoomed photos & 4-view blueprint inspected (Front, Side, Top-Down, 3/4 Rear) across 2+ specimens.
+- [ ] Exact `L` at `1.40 m/u` KV-2 anchor + **exact historical turret/casemate `L:W:H` ratio** (verified with `Compare vs KV-2: ON`).
+- [ ] Low/Mid **Dead-On Front** shot captured and checked for track-to-glacis fit, mantlet integration, driver hatch visibility, and zero see-through faces.
 - [ ] Exposed barrel length subtracts mantlet recess and matches side-profile overhang past front nose.
 - [ ] Gun bore is dark & hollow; barrel step/taper/muzzle brake match reference.
 - [ ] Zero micro-texture noise; no `makeStyledMaterial(..., { map })` white fallbacks; all normals face outward.

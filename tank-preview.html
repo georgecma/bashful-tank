@@ -258,7 +258,7 @@
   <header>
     <div>
       <h1>WWII Armor &amp; Plush Commander 3D Preview Gallery</h1>
-      <p class="sub">Rendered directly from live game models — separated into 🚩 Soviet Forces (15), ⚙️ German Forces (31), and 🧸 Plush Commanders (17). Click any card to inspect in 360°, compare 1:1 against the KV-2, or test fire recoil &amp; hit flinch.</p>
+      <p class="sub">Rendered directly from live game models — separated into 🚩 Soviet Forces (22), ⚙️ German Forces (31), and 🧸 Plush Commanders (17). Click any card to inspect in 360°, compare 1:1 against the KV-2, or test fire recoil &amp; hit flinch.</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <a class="back-link" href="./support-preview.html" style="background:linear-gradient(180deg,#5d8c3e,#3e6426);box-shadow:0 3px 0 #263f16;">🦊 Foxhole HQ Preview</a>
@@ -292,7 +292,7 @@
   </section>
 
   <div class="tab-bar">
-    <button class="tab-btn soviet active" data-tab="soviet">🚩 Soviet Forces (15)</button>
+    <button class="tab-btn soviet active" data-tab="soviet">🚩 Soviet Forces (22)</button>
     <button class="tab-btn german" data-tab="german">⚙️ German Forces (31)</button>
     <button class="tab-btn" data-tab="critters">🧸 Plush Commanders (17)</button>
   </div>
@@ -523,6 +523,12 @@
     const GERMAN_CRITTER_ORDER = Object.keys(CRITTER_SPECS).filter((k) => CRITTER_SPECS[k].faction !== 'soviet');
 
     const SOVIET_ARMOR_ORDER = [
+      't70m',
+      'ba64b',
+      'su76m',
+      'zsu37',
+      't35',
+      'kv5',
       'is3',
       't34_76',
       't34_85',
@@ -537,6 +543,7 @@
       'katyusha_rocket',
     ];
     const SOVIET_EMP_ORDER = [
+      'maxim_nest',
       'zis3',
       'bs3',
       'b4_203mm',

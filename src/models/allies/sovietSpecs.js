@@ -16,6 +16,21 @@ import {
   buildBs3Nest,
   buildB4Howitzer,
 } from './sovietEmplacements.js';
+import {
+  buildT70mModel,
+  buildBa64bModel,
+} from './sovietLightArmor.js';
+import {
+  buildSu76mModel,
+  buildZsu37Model,
+} from './sovietLightSpas.js';
+import {
+  buildT35Model,
+  buildKv5Model,
+} from './sovietSuperHeavies.js';
+import {
+  buildMaximNest,
+} from './sovietMaximNest.js';
 
 /**
  * Historical specs, caliber-vs-weight recoil profiles, and gallery metadata for
@@ -90,6 +105,91 @@ export const SOVIET_UNIT_SPECS = {
     massTons: 46.5,
     caliberMm: 122,
     recoilKind: 'heavy_brake',
+    commander: 'Amur Tiger Marshal (Guards Cap)',
+  },
+  t70m: {
+    name: 'T-70M (Model 1942)',
+    shortLabel: 'T-70M (1942)',
+    category: 'Soviet Light Infantry Tank',
+    gunDesc: '45 mm 20-K L/46 · Offset Welded Turret',
+    hp: 95,
+    speed: 5.8,
+    radius: 1.85,
+    weightClass: 'light',
+    massTons: 9.8,
+    caliberMm: 45,
+    recoilKind: 'standard',
+    commander: 'Taiga Sable Scout (Tanker Beret)',
+  },
+  ba64b: {
+    name: 'BA-64B Armored Scout Car',
+    shortLabel: 'BA-64B Scout',
+    category: 'Soviet Light 4×4 Recon Car',
+    gunDesc: '7.62 mm DT-29 MG · Faceted Open-Top Turret',
+    hp: 65,
+    speed: 6.9,
+    radius: 1.55,
+    weightClass: 'light',
+    massTons: 2.43,
+    caliberMm: 7.62,
+    recoilKind: 'mg_nest',
+    commander: 'Taiga Sable Scout (Tanker Beret)',
+  },
+  su76m: {
+    name: 'SU-76M (76mm ZiS-3)',
+    shortLabel: 'SU-76M',
+    category: 'Soviet Light Self-Propelled Gun',
+    gunDesc: '76.2 mm ZiS-3Sh L/42 · Open-Top Rear Casemate',
+    hp: 115,
+    speed: 5.2,
+    radius: 2.05,
+    weightClass: 'light',
+    isCasemate: true,
+    massTons: 10.5,
+    caliberMm: 76.2,
+    recoilKind: 'standard',
+    commander: 'Flak Otter Gunner (Headset & Cap)',
+  },
+  zsu37: {
+    name: 'ZSU-37 (1945 · 37mm 61-K)',
+    shortLabel: 'ZSU-37 SPAAG',
+    category: 'Soviet Self-Propelled AA Gun',
+    gunDesc: '37 mm 61-K L/67 · Open-Top AA Turret (WWII)',
+    hp: 110,
+    speed: 5.1,
+    radius: 2.05,
+    weightClass: 'light',
+    massTons: 11.5,
+    caliberMm: 37,
+    recoilKind: 'auto_37mm',
+    commander: 'Flak Otter Gunner (Headset & Cap)',
+  },
+  t35: {
+    name: 'T-35 Heavy Landship (5-Turret)',
+    shortLabel: 'T-35 Landship',
+    category: 'Soviet Multi-Turret Super-Heavy',
+    gunDesc: '76.2 mm KT-28 + 2× 45 mm + 2× DT MG Turrets',
+    hp: 340,
+    speed: 2.6,
+    radius: 3.55,
+    weightClass: 'super_heavy',
+    massTons: 50.0,
+    caliberMm: 76.2,
+    recoilKind: 'standard',
+    commander: 'Amur Tiger Marshal (Guards Cap)',
+  },
+  kv5: {
+    name: 'KV-5 (Object 225 · 107mm ZiS-6)',
+    shortLabel: 'KV-5 (107mm)',
+    category: 'Soviet 100-Ton Super-Heavy Tank',
+    gunDesc: '107 mm ZiS-6 L/42 + Front R2-D2 MG Mini-Turret',
+    hp: 460,
+    speed: 2.9,
+    radius: 3.35,
+    weightClass: 'super_heavy',
+    massTons: 100.0,
+    caliberMm: 107,
+    recoilKind: 'high_vel',
     commander: 'Amur Tiger Marshal (Guards Cap)',
   },
   su85: {
@@ -185,6 +285,22 @@ export const SOVIET_UNIT_SPECS = {
     recoilKind: 'siege_b4',
     commander: 'Artillery Hedgehog (SSh-40)',
   },
+  maxim_nest: {
+    name: 'PM M1910/30 Maxim MG Nest',
+    shortLabel: 'Maxim MG Nest',
+    category: 'Soviet Static Heavy MG Emplacement',
+    gunDesc: '7.62 mm Water-Cooled Maxim · Sokolov Shield & Pit',
+    hp: 70,
+    speed: 0,
+    radius: 1.7,
+    weightClass: 'light',
+    isStatic: true,
+    maxTraverse: Math.PI * 0.72,
+    massTons: 0.065,
+    caliberMm: 7.62,
+    recoilKind: 'mg_nest',
+    commander: 'Artillery Hedgehog (SSh-40)',
+  },
 };
 
 function computeSovietRecoilProfile(spec) {
@@ -233,6 +349,28 @@ function computeSovietRecoilProfile(spec) {
       suspK: 70,
       suspDamp: 9.8,
       hitFlinch: 0.65,
+    };
+  } else if (recoilKind === 'mg_nest') {
+    return {
+      massTons,
+      caliberMm,
+      barrelKick: 0.075,
+      barrelReturn: 6.2,
+      hullKickVel: 0.16,
+      suspK: 92,
+      suspDamp: 12.0,
+      hitFlinch: 0.58,
+    };
+  } else if (recoilKind === 'auto_37mm') {
+    return {
+      massTons,
+      caliberMm,
+      barrelKick: 0.28,
+      barrelReturn: 4.4,
+      hullKickVel: 0.55,
+      suspK: 72,
+      suspDamp: 9.8,
+      hitFlinch: 0.85,
     };
   } else if (recoilKind === 'siege_b4') {
     return {
@@ -341,12 +479,19 @@ export class SovietUnitEntity {
       case 'kv1': return buildKv1Model(this);
       case 'is2': return buildIs2Model(this);
       case 'is3': return buildIs3Model(this);
+      case 't70m': return buildT70mModel(this);
+      case 'ba64b': return buildBa64bModel(this);
+      case 'su76m': return buildSu76mModel(this);
+      case 'zsu37': return buildZsu37Model(this);
+      case 't35': return buildT35Model(this);
+      case 'kv5': return buildKv5Model(this);
       case 'su85': return buildSu85Model(this);
       case 'su152': return buildSu152Model(this);
       case 'isu152': return buildIsu152Model(this);
       case 'zis3': return buildZis3Nest(this);
       case 'bs3': return buildBs3Nest(this);
       case 'b4_203mm': return buildB4Howitzer(this);
+      case 'maxim_nest': return buildMaximNest(this);
       default: return buildT34_76Model(this);
     }
   }

@@ -20,11 +20,14 @@ Always verify new models directly beside `KV-2` via **`Compare vs KV-2: ON`** in
 | :--- | :--- | :--- | :--- |
 | **KV-2 (M1940)** *(Actual Benchmark)* | `6.79 × 3.32 × 3.25` | `4.85 × 3.55 × 3.26` | Hull deck `1.48 u`, track top `1.01 u`, towering boxy turret |
 | **KV-1 (M1941)** | `6.75 × 3.32 × 2.71` | `4.82 × 3.52 × 2.66` | Same chassis as KV-2 (`deck 1.46 u`), lower welded turret |
-| **IS-2 (M1944)** | `6.77 × 3.09 × 2.73` | `4.84 × 3.30 × 2.65` | Straight sloped glacis, long sleek cast teardrop turret, long 122 mm |
+| **IS-2 (M1944)** | `6.77 × 3.09 × 2.73` | `4.86 × 3.30 × 2.32` | Straight sloped glacis, true-ratio teardrop turret (`2.58 × 2.22`), long 122 mm |
+| **IS-3 (M1945)** | `6.90 × 3.15 × 2.45` | `4.90 × 3.28 × 2.06` | Coplanar 2-plate obtuse pike nose, exact-ratio frying-pan dome (`2.70 × 2.36 × 0.73`) |
 | **T-34-76 / T-34-85** | `6.10 × 3.00 × 2.60–2.72` | `4.36 × 3.16 × 2.52–2.64` | 90% of KV-2; low bulbous egg-shaped 3-man turret on T-34-85 |
 | **Panther Ausf. G** | `6.87 × 3.27 × 2.99` | `4.36 × 2.94 × 2.45` | Hull deck `1.46 u`, steep 55° glacis |
 | **BT-7 (Model 1937)** | `5.66 × 2.29 × 2.42` | `3.43 × 1.41 × 1.51` | Tall narrow light cavalry stance (`H:W = 1.07:1`) |
 | **Il-2M3 "Shturmovik"** | `11.65 L × 14.60 Span` | `7.05 L × 8.85 Span` | Swept-back arrow-wing, 4.7° dihedral |
+
+> **Two-Rule Stylized Scale Formula (IS-2 / IS-3 Lesson):** Because KV-2's chassis is stylized wider (`~0.95 m/u` width vs `1.40 m/u` length), heavy/medium hulls broaden their chassis slightly to match KV-2's chunky stance — **but turrets and casemates ALWAYS keep their exact real-world `L : W : H` ratio** (e.g., IS-3 turret `2.70 L × 2.36 W × 0.73 H` = exact Okolelov `1.144 : 1.000 : 0.309`) so iconic shapes stay 100% recognizable! Light vehicles (`BT-7`, `T-70M`, `SU-76M`, `ZSU-37`, `BA-64B`) should stay noticeably more compact & nimble beside KV-2 while keeping readable tracks and open-top details.
 
 > **Boss Scaling Exception:** Stage bosses (e.g., Tiger II, Sturmtiger, Maus, E 100, P. 1000 Ratte) may be scaled up modestly to stand out as bosses in gameplay, while keeping `trueScale: true` accurate in `tank-preview.html` and keeping their internal proportions (`L:W:H`, turret-to-hull, barrel-to-hull) historically faithful.
 
