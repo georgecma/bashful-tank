@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import { buildBt7Model, buildIl2ShturmovikModel, createKatyushaRocketMesh } from '../models/allies.js';
+import {
+  HIT_FLASH_DURATION,
+  COMMANDER_DUCK_DURATION,
+  tagCommanderRoot,
+  collectArmorFlashMaterials,
+  discoverCommanders,
+  updateArmorHitFlash,
+  updateCommandersAnim,
+} from '../models/hitFlinch.js';
 
 // ============================================================================
 // FOXHOLE HQ — OFF-MAP SUPPORT & REINFORCEMENT SYSTEM
@@ -327,15 +336,13 @@ export class AlliedBt7Entity {
     this.wheels = built.wheels;
     this.rabbitHead = built.rabbitHead;
     this.rabbitBaseY = this.rabbitHead ? this.rabbitHead.position.y : 0.64;
+    if (this.rabbitHead) {
+      tagCommanderRoot(this.rabbitHead);
+    }
 
-    // Collect non-emissive hull/turret materials for armor impact flash (preserves headlight & taillight!)
-    const matSet = new Set();
-    this.hullPivot.traverse((child) => {
-      if (child.isMesh && child.material && child.material.emissive && child.material.emissive.getHex() === 0) {
-        matSet.add(child.material);
-      }
-    });
-    this.flashMats = Array.from(matSet);
+    // Unified armor-only flash collection (excludes Rabbit fur/pilotka & emissive lamps!)
+    this.flashMats = collectArmorFlashMaterials(this.hullPivot);
+    this.commanders = discoverCommanders(this.root);
 
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.yaw;
@@ -406,17 +413,7 @@ export class AlliedBt7Entity {
       this.barrelGroup.position.z = -this.barrelRecoil;
     }
 
-    if (this.hitFlash > 0) {
-      this.hitFlash = Math.max(0, this.hitFlash - dt);
-      const v = this.hitFlash / 0.22;
-      for (const m of this.flashMats) {
-        m.emissive.setRGB(v * 0.9, v * 0.32, v * 0.12);
-      }
-    } else if (this.flashMats.length && this.flashMats[0].emissive.r > 0.001) {
-      for (const m of this.flashMats) {
-        m.emissive.setRGB(0, 0, 0);
-      }
-    }
+    this.hitFlash = updateArmorHitFlash(this.flashMats, this.hitFlash, dt);
 
     if (this.rabbitDuck > 0) {
       this.rabbitDuck = Math.max(0, this.rabbitDuck - dt);
@@ -424,32 +421,14 @@ export class AlliedBt7Entity {
     if (this.rabbitFireTimer > 0) {
       this.rabbitFireTimer = Math.max(0, this.rabbitFireTimer - dt);
     }
-    if (this.rabbitHead) {
-      // Match Bashful Fox on KV-2: gentle 1.6 rad/s rhythm, ±0.14 rad sway, smooth exp(-14*dt) lerp!
-      let targetY = this.rabbitBaseY;
-      let targetPitch = 0.05;
-      const targetYaw = Math.sin(this.animClock * 1.6) * 0.14;
-
-      if (this.rabbitDuck > 0) {
-        targetY = this.rabbitBaseY - 0.18;
-        targetPitch = 0.26;
-      } else if (this.rabbitFireTimer > 0) {
-        targetY = this.rabbitBaseY - 0.04;
-        targetPitch = -0.16;
-      }
-
-      const fLerp = 1 - Math.exp(-14 * dt);
-      this.rabbitHead.position.y += (targetY - this.rabbitHead.position.y) * fLerp;
-      this.rabbitHead.rotation.x += (targetPitch - this.rabbitHead.rotation.x) * fLerp;
-      this.rabbitHead.rotation.y += (targetYaw - this.rabbitHead.rotation.y) * fLerp;
-    }
+    updateCommandersAnim(this.commanders, dt, this.animClock, this.rabbitDuck, this.rabbitFireTimer);
   }
 
   takeDamage(amount) {
     if (!this.alive) return false;
     this.hp = Math.max(0, this.hp - amount);
-    this.hitFlash = 0.22;
-    this.rabbitDuck = 0.65;
+    this.hitFlash = HIT_FLASH_DURATION;
+    this.rabbitDuck = COMMANDER_DUCK_DURATION;
 
     // Weight-scaled 13.8-ton light-tank suspension impact flinch!
     const flinch = this.recoilProfile.hitFlinch * Math.min(1.5, Math.max(0.5, amount / 32));

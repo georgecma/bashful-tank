@@ -31,6 +31,16 @@ import {
 import {
   buildMaximNest,
 } from './sovietMaximNest.js';
+import {
+  HIT_FLASH_DURATION,
+  COMMANDER_DUCK_DURATION,
+  tagCommanderRoot,
+  setupUnifiedTiltRig,
+  collectArmorFlashMaterials,
+  discoverCommanders,
+  updateArmorHitFlash,
+  updateCommandersAnim,
+} from '../hitFlinch.js';
 
 /**
  * Historical specs, caliber-vs-weight recoil profiles, and gallery metadata for
@@ -354,12 +364,12 @@ function computeSovietRecoilProfile(spec) {
     return {
       massTons,
       caliberMm,
-      barrelKick: 0.075,
-      barrelReturn: 6.2,
-      hullKickVel: 0.16,
-      suspK: 92,
-      suspDamp: 12.0,
-      hitFlinch: 0.58,
+      barrelKick: 0.085,
+      barrelReturn: 6.0,
+      hullKickVel: 0.18,
+      suspK: 66,
+      suspDamp: 8.4,
+      hitFlinch: 0.92,
     };
   } else if (recoilKind === 'auto_37mm') {
     return {
@@ -445,16 +455,22 @@ export class SovietUnitEntity {
     this.rollVel = 0;
     this.barrelRecoil = 0;
     this.hitFlash = 0;
+    this.commanderDuck = 0;
+    this.commanderFireTimer = 0;
     this.animClock = 0;
 
     this._buildVisual();
 
-    // Wrap vehicle visual geometry inside `hullTilt` for 2-axis pitch/roll recoil rocking
-    this.hullTilt = new THREE.Group();
-    while (this.root.children.length > 0) {
-      this.hullTilt.add(this.root.children[0]);
+    if (this.commanderHead) {
+      tagCommanderRoot(this.commanderHead);
     }
-    this.root.add(this.hullTilt);
+
+    // Unified tilt rig: mobile vehicles rock their whole hull; static emplacements keep
+    // their dirt/sandbag/timber pit grounded while only the gun/carriage jolts & flashes!
+    const rig = setupUnifiedTiltRig(this.root, this.turret, { groundedPit: this.isStatic });
+    this.hullTilt = rig.hullTilt;
+    this.flashMats = collectArmorFlashMaterials(rig.flashScope);
+    this.commanders = discoverCommanders(this.root);
 
     if (this.barrelGroup) {
       this.barrelBaseZ = this.barrelGroup.position.z;
@@ -503,6 +519,7 @@ export class SovietUnitEntity {
     const fireYaw = this.isCasemate ? 0 : this.turretYaw;
     this.pitchVel += -p.hullKickVel * Math.cos(fireYaw);
     this.rollVel += p.hullKickVel * 0.88 * Math.sin(fireYaw);
+    this.commanderFireTimer = 0.45;
   }
 
   triggerHitFlinch(intensity = 1.0, localDirX = 0, localDirZ = -1) {
@@ -511,10 +528,12 @@ export class SovietUnitEntity {
     const k = p.hitFlinch * intensity;
     this.pitchVel += k * localDirZ * 1.08;
     this.rollVel += k * localDirX * 1.02 + (Math.random() - 0.5) * k * 0.35;
+    this.commanderDuck = COMMANDER_DUCK_DURATION;
   }
 
   takeDamage(amount) {
-    this.hitFlash = 0.24;
+    this.hitFlash = HIT_FLASH_DURATION;
+    this.commanderDuck = COMMANDER_DUCK_DURATION;
     this.triggerHitFlinch(Math.min(1.4, 0.55 + amount / 110));
     this.hp = Math.max(1, this.hp - amount);
     return false;
@@ -523,18 +542,10 @@ export class SovietUnitEntity {
   updateVisuals(dt) {
     this.animClock += dt;
 
-    // Hit flash decay
-    if (this.hitFlash > 0) {
-      this.hitFlash = Math.max(0, this.hitFlash - dt);
-      const glow = (this.hitFlash / 0.24) * 0.65;
-      for (const m of this.flashMats) {
-        m.emissive.setRGB(glow, glow * 0.35, glow * 0.14);
-      }
-    } else if (this.flashMats.length > 0 && this.flashMats[0].emissive.r > 0) {
-      for (const m of this.flashMats) m.emissive.setRGB(0, 0, 0);
-    }
+    // Unified armor-only hit flash decay
+    this.hitFlash = updateArmorHitFlash(this.flashMats, this.hitFlash, dt);
 
-    // Damped spring suspension pitch & roll
+    // Damped spring suspension pitch & roll (or gun-carriage jolt on grounded emplacements)
     const p = this.recoilProfile;
     if (p) {
       const pitchAcc = -p.suspK * this.pitchAngle - p.suspDamp * this.pitchVel;
@@ -561,10 +572,12 @@ export class SovietUnitEntity {
       }
     }
 
-    // Natural KV-2-style plush commander head sway & subtle breath bob!
-    if (this.commanderHead) {
-      this.commanderHead.rotation.y = this.commanderBaseRotY + Math.sin(this.animClock * 1.35) * 0.11;
-      this.commanderHead.position.y = this.commanderBaseY + Math.sin(this.animClock * 2.4) * 0.014;
+    if (this.commanderDuck > 0) {
+      this.commanderDuck = Math.max(0, this.commanderDuck - dt);
     }
+    if (this.commanderFireTimer > 0) {
+      this.commanderFireTimer = Math.max(0, this.commanderFireTimer - dt);
+    }
+    updateCommandersAnim(this.commanders, dt, this.animClock, this.commanderDuck, this.commanderFireTimer);
   }
 }

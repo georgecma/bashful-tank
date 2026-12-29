@@ -41,6 +41,15 @@ import {
   buildNebelwerferNest,
   buildKarlGerat,
 } from './axis/siegeArtillery.js';
+import {
+  HIT_FLASH_DURATION,
+  COMMANDER_DUCK_DURATION,
+  setupUnifiedTiltRig,
+  collectArmorFlashMaterials,
+  discoverCommanders,
+  updateArmorHitFlash,
+  updateCommandersAnim,
+} from './hitFlinch.js';
 
 /**
  * Historically built WWII German Axis vehicle roster (zero paper-only tanks!)
@@ -1083,6 +1092,9 @@ export class EnemyEntity {
     this.strafeDir = Math.random() > 0.5 ? 1 : -1;
     this.strafeTimer = 2.4 + Math.random() * 2.5;
     this.hitFlash = 0;
+    this.commanderDuck = 0;
+    this.commanderFireTimer = 0;
+    this.animClock = Math.random() * 6;
 
     this.root = new THREE.Group();
     this.root.position.copy(this.pos);
@@ -1104,13 +1116,14 @@ export class EnemyEntity {
 
     this._buildVisual();
 
-    // Wrap all vehicle visual geometry inside `this.hullTilt` so recoil pitch/roll & hit flinch
-    // rock the tank smoothly on its suspension while keeping the boss ring & nameplates level!
-    this.hullTilt = new THREE.Group();
-    while (this.root.children.length > 0) {
-      this.hullTilt.add(this.root.children[0]);
-    }
-    this.root.add(this.hullTilt);
+    // Unified tilt rig: mobile vehicles & tracked Karl-Gerät rock their whole hull;
+    // static fortified emplacements keep their dirt/sandbag/concrete pit grounded while
+    // ONLY the gun/carriage/turret jolts & flashes and the gunner ducks cleanly!
+    const groundedPit = this.isStatic && this.type !== 'karl_gerat';
+    const rig = setupUnifiedTiltRig(this.root, this.turret, { groundedPit });
+    this.hullTilt = rig.hullTilt;
+    this.flashMats = collectArmorFlashMaterials(rig.flashScope);
+    this.commanders = discoverCommanders(this.root);
 
     // Give the Stage Bosses an imposing in-game presence + subtle crimson command ring
     // (while keeping true 1:1 historical scale inside tank-preview.html via `trueScale: true`!)
@@ -1269,13 +1282,15 @@ export class EnemyEntity {
     const kick = p.hullKickVel;
     this.pitchVel += -kick * Math.cos(fireYaw);
     this.rollVel += kick * 0.84 * Math.sin(fireYaw);
+    this.commanderFireTimer = 0.45;
   }
 
   /**
    * Advances hull suspension spring-damper, hydraulic gun-barrel return, boss ring pulse,
-   * and hit flash. Safe to call standalone inside tank-preview.html too!
+   * unified armor hit flash, and plush commander ducking/sway.
    */
   updateVisuals(dt) {
+    this.animClock += dt;
     const p = this.recoilProfile;
     const k = p ? p.suspK : 32;
     const damp = p ? p.suspDamp : 6.0;
@@ -1325,24 +1340,23 @@ export class EnemyEntity {
       this.bossRingOuterMat.opacity = 0.48 + Math.sin(this.bossRingClock * 3.6) * 0.16;
     }
 
-    if (this.hitFlash > 0) {
-      this.hitFlash = Math.max(0, this.hitFlash - dt);
-      const v = this.hitFlash / 0.22;
-      for (const m of this.flashMats) {
-        m.emissive.setRGB(v * 0.9, v * 0.32, v * 0.12);
-      }
-    } else if (this.flashMats.length && this.flashMats[0].emissive.r > 0.001) {
-      for (const m of this.flashMats) {
-        m.emissive.setRGB(0, 0, 0);
-      }
+    this.hitFlash = updateArmorHitFlash(this.flashMats, this.hitFlash, dt);
+
+    if (this.commanderDuck > 0) {
+      this.commanderDuck = Math.max(0, this.commanderDuck - dt);
     }
+    if (this.commanderFireTimer > 0) {
+      this.commanderFireTimer = Math.max(0, this.commanderFireTimer - dt);
+    }
+    updateCommandersAnim(this.commanders, dt, this.animClock, this.commanderDuck, this.commanderFireTimer);
   }
 
   takeDamage(amount) {
     if (!this.alive) return false;
     this.alerted = true;
     this.hp = Math.max(0, this.hp - amount);
-    this.hitFlash = 0.22;
+    this.hitFlash = HIT_FLASH_DURATION;
+    this.commanderDuck = COMMANDER_DUCK_DURATION;
 
     // Weight-scaled hit-impact suspension flinch!
     const flinch = (this.recoilProfile ? this.recoilProfile.hitFlinch : 0.7) * Math.min(1.5, Math.max(0.45, amount / 32));

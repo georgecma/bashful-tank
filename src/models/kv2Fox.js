@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { makeStyledMaterial } from '../engine/scene.js';
+import {
+  HIT_FLASH_DURATION,
+  HIT_FLASH_RGB,
+  tagCommanderRoot,
+  collectArmorFlashMaterials,
+} from './hitFlinch.js';
 
 /**
  * Generates a soft fuzzy plush fur bump texture so the Bashful Fox looks touchably soft.
@@ -273,6 +279,13 @@ export class KV2FoxTank {
     this._buildTurret();
     this._buildBashfulFox();
     this._buildShieldBubble();
+
+    // Unified armor-only flash collection across BOTH hull & turret (excludes Bashful Fox fur & headlamps!)
+    tagCommanderRoot(this.foxGroup);
+    this.flashMaterials = collectArmorFlashMaterials(this.hullTilt).map((mat) => ({
+      mat,
+      origEmissive: mat.emissive.clone(),
+    }));
   }
 
   _trackFlash(mat) {
@@ -905,7 +918,7 @@ export class KV2FoxTank {
   }
 
   triggerDamageReaction() {
-    this.damageFlash = 0.28;
+    this.damageFlash = HIT_FLASH_DURATION;
     this.pitchVel += (Math.random() - 0.5) * 1.5;
     this.rollVel += (Math.random() - 0.5) * 1.9;
     this.setFoxMood('duck', 0.8);
@@ -975,12 +988,16 @@ export class KV2FoxTank {
       this.scarfTail.rotation.y = 0.28 + Math.sin(this.animClock * (5 + Math.abs(speed))) * 0.22;
     }
 
-    // Damage / Ricochet metallic glint flash
+    // Damage / Ricochet metallic glint flash (unified warm armor flash + blue ricochet glint)
     if (this.damageFlash > 0) {
       this.damageFlash = Math.max(0, this.damageFlash - dt);
-      const intensity = this.damageFlash / 0.28;
+      const intensity = this.damageFlash / HIT_FLASH_DURATION;
       for (const entry of this.flashMaterials) {
-        entry.mat.emissive.setRGB(0.85 * intensity, 0.2 * intensity, 0.1 * intensity);
+        entry.mat.emissive.setRGB(
+          HIT_FLASH_RGB[0] * intensity,
+          HIT_FLASH_RGB[1] * intensity,
+          HIT_FLASH_RGB[2] * intensity
+        );
       }
     } else if (this.ricochetFlash > 0) {
       this.ricochetFlash = Math.max(0, this.ricochetFlash - dt);

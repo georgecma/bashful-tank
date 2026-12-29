@@ -3,6 +3,7 @@ import { makeStyledMaterial } from '../../engine/scene.js';
 import { buildBadgerHead, buildRaccoonHead } from './critters/badgerAndRaccoon.js';
 import { buildSquirrelHead, buildOwlHead } from './critters/squirrelAndOwl.js';
 import { buildBoarHead, buildMarshalBearHead } from './critters/boarAndBear.js';
+import { tagCommanderRoot } from '../hitFlinch.js';
 
 const CAMO_TEX_CACHE = new Map();
 
@@ -504,6 +505,7 @@ export function addCritterCommander(parent, kind, scale, y, z, x = 0) {
   const g = buildCritterHeadModel(kind);
   g.position.set(x, y, z);
   g.scale.setScalar(scale);
+  tagCommanderRoot(g);
   parent.add(g);
   return g;
 }
