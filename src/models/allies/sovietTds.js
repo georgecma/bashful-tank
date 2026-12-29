@@ -823,8 +823,8 @@ function addSteppeLynxHatchCommander(
 // ============================================================================
 export function buildSu85Model(e) {
   e.isCasemate = true;
-  // 1943-44 Dnieper / Ukraine Summer 3-Color NKO Camo
-  const p = makeSovietPalette(e, 'summer_tri');
+  // Winter 1943-44 Ukraine/Dnieper chalk & slaked-lime winter whitewash over 4BO
+  const p = makeSovietPalette(e, 'winter_wash');
 
   // Keep e.turret fixed & empty at origin for casemate rigging
   e.turret.position.set(0, 0, 0);
@@ -1141,8 +1141,8 @@ export function buildSu85Model(e) {
 // ============================================================================
 export function buildSu152Model(e) {
   e.isCasemate = true;
-  // July 1943 Kursk "Zveroboy" Steppe Disruptive (4BO + sunlit 7K wheat-ochre + 6K brown)
-  const p = makeSovietPalette(e, 'kursk_ambush');
+  // Aug 1943 Kursk sector dusty combat 4BO olive green (Bundesarchiv archival photo verified)
+  const p = makeSovietPalette(e, 'field_4bo_dusty');
 
   e.turret.position.set(0, 0, 0);
   e.root.add(e.turret);
@@ -1559,8 +1559,8 @@ export function buildSu152Model(e) {
 // ============================================================================
 export function buildIsu152Model(e) {
   e.isCasemate = true;
-  // 1944-45 Heavy Forest Bi-Color Disruptive (deep 4BO + dark umber & charcoal shadows)
-  const p = makeSovietPalette(e, 'forest_bicolor');
+  // April 1945 Battle of Berlin deep 4BO green + white air-recognition roof bar
+  const p = makeSovietPalette(e, 'berlin_guards');
 
   e.turret.position.set(0, 0, 0);
   e.root.add(e.turret);
@@ -1754,6 +1754,11 @@ export function buildIsu152Model(e) {
   // Single-facet flush Soviet Red Stars on BOTH aft casemate side walls (1->2 left, 5->0 right — NEVER crossing cheek bend!)
   addSlopedSovietStar(e.root, casBot[1], casBot[2], casTop[1], casTop[2], casBaseY, casH, 1, 0.5, 0.08, 0.02);
   addSlopedSovietStar(e.root, casBot[5], casBot[0], casTop[5], casTop[0], casBaseY, casH, -1, 0.5, 0.08, 0.02);
+  // Berlin April 1945 white aerial-recognition bar across rear casemate roof
+  const berlinRoofMat = e._track(makeStyledMaterial(0xeae6da, { roughness: 0.86, metalness: 0.04 }));
+  const isuRoofBar = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.018, 0.19), berlinRoofMat);
+  isuRoofBar.position.set(0, roofY + 0.012, -0.42);
+  e.root.add(isuRoofBar);
 
   // 5) Front glacis crease beam, heavy IS-2 tow hooks, spare track links on lower nose glacis,
   //    compact coplanar driver's vision block, Vehicle-LEFT (+X) headlamp & horn (Net-Maquettes & Blueprint!)

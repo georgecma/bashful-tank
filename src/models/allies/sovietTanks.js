@@ -637,7 +637,7 @@ function buildT34HullBase(e, mats) {
 //    - Right-side sloped hull whip antenna pot just behind front glacis seam!
 // ============================================================================
 export function buildT34_76Model(e) {
-  // 1942-43 Stalingrad / Kharkov MK-7 Winter Whitewash over 4BO olive
+  // Winter 1943-44 Zhitomir chalk / slaked-lime winter whitewash over 4BO olive
   const mats = makeSovietPalette(e, 'winter_wash');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat } = mats;
 
@@ -3138,8 +3138,8 @@ function createIs3PikeHullGeo() {
 }
 
 export function buildIs3Model(e) {
-  // Sept 1945 Berlin Allied Victory Parade deep satin 4BO-L emerald-olive
-  const mats = makeSovietPalette(e, 'parade_emerald');
+  // Sept 7, 1945 Berlin Allied Victory Parade (IWM BU10257) factory-fresh dark satin 4BO
+  const mats = makeSovietPalette(e, 'parade_4bo');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat, rustMat } = mats;
 
   // 1) EXPOSED 1945 IS-3 HEAVY RUNNING GEAR (6 closely-packed road wheels, 3 return rollers, rear sprocket)

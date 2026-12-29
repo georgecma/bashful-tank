@@ -451,7 +451,7 @@ function addGunnerTorso(parent, x, y, z, mats, scale = 1.32) {
 //   - Flat rearward-tilted shield + twin rear boxes + slender round tubular split trails
 // ============================================================================
 export function buildZis3Nest(e) {
-  // Winter Whitewash (MK-7) divisional AT gun shield & split trails
+  // Jan 1944 Kazatin-Zhmerynka chalk/lime winter whitewash (32nd Guards Art. Regt. photo)
   const mats = createSovietEmplacementMaterials(e, 'winter_wash');
 
   // --- STATIONARY COMPACT HORSESHOE SANDBAG PARAPET ON e.root (R = 1.72, open rear!) ---
@@ -1056,8 +1056,8 @@ function addBs3LogDugoutPit(root, mats) {
 //   - 4 dual truck tires, heavy contoured sloped shield, heavy welded rectangular box-section trails
 // ============================================================================
 export function buildBs3Nest(e) {
-  // 1944 Woodland 3-Color heavy AT gun shield & carriage
-  const mats = createSovietEmplacementMaterials(e, 'woodland_tri');
+  // Official Red Army artillery 3-color 4BO/6K/7K camouflage (per 1941 UZTM 85mm gun photo)
+  const mats = createSovietEmplacementMaterials(e, 'summer_tri');
 
   // --- STATIONARY LOG-REVETTED HEXAGONAL TIMBER DUGOUT ON e.root (Option A) ---
   addBs3LogDugoutPit(e.root, mats);
@@ -1423,8 +1423,8 @@ export function buildBs3Nest(e) {
 // recuperator, exposed toothed elevation sector gear arc, Hedgehog scale=0.88!
 // ============================================================================
 export function buildB4Howitzer(e) {
-  // Siege Artillery Dark 3B-AU Olive-Slate & Umber Weathered ("Stalin's Sledgehammer")
-  const mats = createSovietEmplacementMaterials(e, 'siege_dark');
+  // Solid dark pre-war 3B / 4BO protective green (1941 Khaldei & April 1945 Berlin photos)
+  const mats = createSovietEmplacementMaterials(e, 'prewar_3b');
 
   // --- LOW UNOBSTRUCTED DARK-EARTH & TIMBER FIRING PAD ON e.root (NO SANDBAG PARAPET!) ---
   const groundPad = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.55, 0.06, 32), mats.earth);

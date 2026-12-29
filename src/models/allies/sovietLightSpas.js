@@ -711,8 +711,8 @@ function buildSharedSu76Chassis(e, mats, variant = 'su76m') {
 // Real: 5.00 m L x 2.73 m W x 2.17 m H -> Game: 3.57 u L x 2.36 u W x 1.94 u H
 // ============================================================================
 export function buildSu76mModel(e) {
-  // 1943 Southern Steppe 7K Khaki-Ochre & 4BO Two-Tone
-  const mats = makePalette(e, 'steppe_ochre');
+  // Official GAZ Gorky Factory 3-color 4BO (50%) + 6K brown (25%) + 7K yellow-earth (25%)
+  const mats = makePalette(e, 'summer_tri');
 
   // Shared 6-wheel SU-76M chassis
   buildSharedSu76Chassis(e, mats, 'su76m');
@@ -1104,8 +1104,8 @@ export function buildSu76mModel(e) {
 // STRICTLY WWII SINGLE-BARREL 37mm 61-K (NOT Cold War twin ZSU-37-2!)
 // ============================================================================
 export function buildZsu37Model(e) {
-  // 1945 Late-War Woodland Bi-Color (4BO + dark umber disruptive)
-  const mats = makePalette(e, 'forest_bicolor');
+  // Spring 1945 factory-fresh 4BO protective green (matching surviving Kubinka/factory photos)
+  const mats = makePalette(e, 'parade_4bo');
 
   // Shared 6-wheel SU-76M chassis with ZSU-37 flat rear turret deck & side radiator drums
   buildSharedSu76Chassis(e, mats, 'zsu37');

@@ -462,8 +462,8 @@ function addT70mRunningGear(e, mats) {
 }
 
 export function buildT70mModel(e) {
-  // 1942-43 Winter Whitewash (MK-7 chalk lime over 4BO olive)
-  const mats = makeSovietLightPalette(e, 'winter_wash');
+  // Aug-Sept 1943 Kharkov dusty field 4BO green
+  const mats = makeSovietLightPalette(e, 'field_4bo_dusty');
   const { oliveMain, oliveDark, oliveLight, steelMat, gunMetal, darkMat, slitMat, boreMat, rustMat, woodMat, lensMat, tailLightMat } = mats;
 
   // 1) T-70M RUNNING GEAR (5 road wheels, 3 return rollers, front toothed drive sprocket, wide 300mm tracks)
@@ -1104,8 +1104,8 @@ function buildBa64bOffroadWheel(wheelR, tireW, { rubberMat, rimBlackMat, steelMa
 }
 
 export function buildBa64bModel(e) {
-  // 1943-44 Recon Woodland 3-Color (4BO + 6K dark umber + 7K ochre-tan)
-  const mats = makeSovietLightPalette(e, 'woodland_tri');
+  // Feb 1943 Stalingrad factory chalk/lime winter whitewash over 4BO (archival photo verified)
+  const mats = makeSovietLightPalette(e, 'winter_wash');
   const { oliveMain, oliveDark, oliveLight, steelMat, gunMetal, rubberMat, rimBlackMat, darkMat, slitMat, boreMat, woodMat, lensMat, tailLightMat } = mats;
 
   // 1) GAZ-67B 4x4 UNDER-HULL CHASSIS, LIVE AXLES, DIFFERENTIALS, LEAF SPRINGS & 4 KNOBBY WHEELS
