@@ -279,11 +279,130 @@ export const STAGE_CONFIGS = [
   },
 
   // =========================================================================
-  // STAGE 2 · SUNLIT PINE GLADE — "Fortified Outpost Rings" (136 × 136)
+  // STAGE 2 · PINE AVENUE — ON-RAILS auto-drive cruise (120 × 120)
+  //   The tank drives itself down a gently weaving pine lane; the player only
+  //   aims & fires. A few soft roadside targets, one light outpost + weak boss
+  //   at the end arena where the tank halts. id:0 = easiest difficulty rank.
   // =========================================================================
   {
     id: 0,
-    title: '第二关 · 阳光松林空地',
+    onRails: true,
+    railSpeed: 4.0,
+    title: '第二关 · 松林大道',
+    shortName: '松林大道',
+    mapHalfSize: 60,
+    seed: 2,
+    skyFog: 0x7cb072, fogDensity: 0.006, hemiSky: 0xe6f8ff, hemiGround: 0x3b502a,
+    hemiIntensity: 1.05, sunColor: 0xfff3d1, sunIntensity: 1.95, fillColor: 0x99c6e8,
+    isTwilight: false, hasSnow: false, hasCreek: false,
+    groundBase: '#4f7a3e', groundPatches: ['#426932', '#5f8b47', '#6c7c40', '#7e6643'],
+    groundSpecks: ['#3a5e2c', '#74a353', '#b5b864'], trackColor: 0x3b2c1d,
+    treeType: 'pine', foliageColors: [0x2d5e31, 0x366d39, 0x244f28, 0x437c42],
+    trunkColor: 0x654328, rockColor: 0x70756b, roadWidth: 4.2,
+    railRoute: [[0, 52], [8, 34], [-8, 16], [8, -6], [0, -26], [0, -44]],
+    roads: [[[0, 52], [8, 34], [-8, 16], [8, -6], [0, -26], [0, -52]]],
+    outposts: [{ x: 0, z: -52, groupId: 'rail1_out', groupLabel: '松林据点' }],
+    barriers: [
+      ...barrierRow('timber', -3.2, 46, 3.2, 46, 2),
+      ...sandbagArc(0, -52, 7.4, -58, 58, 4),
+    ],
+    prepositionedEnemies: [
+      { type: 'mg42_nest', x: 13, z: 36, yaw: -0.3, groupId: 'rail1_a', alertRadius: 22 },
+      { type: 'opel_supply', x: -13, z: 16, yaw: 0.6, groupId: 'rail1_b', alertRadius: 16 },
+      { type: 'mg42_nest', x: 13, z: -6, yaw: -0.2, groupId: 'rail1_c', alertRadius: 22 },
+      { type: 'sdkfz222', x: -5, z: -54, yaw: 0.2, groupId: 'rail1_out', alertRadius: 24 },
+      { type: 'mg42_nest', x: 5, z: -55, yaw: 0.1, groupId: 'rail1_out', alertRadius: 24 },
+    ],
+    entryPoints: [{ x: 0, z: -60, targetX: 0, targetZ: -56, yaw: 0 }],
+    boss: { type: 'boss_trainer', name: '教官兔 · 四号坦克（训练队）', x: 0, z: -60, targetX: 0, targetZ: -56, escorts: [], halfHpWave: [] },
+    playerStart: { x: 0, z: 52, yaw: Math.PI },
+    reinforcementPool: [],
+  },
+
+  // =========================================================================
+  // STAGE 3 · BIRCH RIVER CRUISE — ON-RAILS auto-drive (120 × 120)
+  // =========================================================================
+  {
+    id: 0,
+    onRails: true,
+    railSpeed: 4.1,
+    title: '第三关 · 白桦巡游',
+    shortName: '白桦巡游',
+    mapHalfSize: 60,
+    seed: 3,
+    skyFog: 0xc28956, fogDensity: 0.0066, hemiSky: 0xffe4bc, hemiGround: 0x5c3e26,
+    hemiIntensity: 0.98, sunColor: 0xffc680, sunIntensity: 1.95, fillColor: 0xa488b8,
+    isTwilight: false, hasSnow: false, hasCreek: false,
+    groundBase: '#7c6538', groundPatches: ['#8e6a32', '#6c5a30', '#a96228', '#5e502d'],
+    groundSpecks: ['#d97b29', '#e3b23c', '#9e471c', '#5b4b28'], trackColor: 0x3e2a17,
+    treeType: 'birch', foliageColors: [0xd97d2b, 0xe8a832, 0xc7522a, 0xd49635],
+    trunkColor: 0xe6e0d2, rockColor: 0x797268, roadWidth: 4.2,
+    railRoute: [[0, 52], [-8, 34], [8, 14], [-8, -6], [0, -26], [0, -44]],
+    roads: [[[0, 52], [-8, 34], [8, 14], [-8, -6], [0, -26], [0, -52]]],
+    outposts: [{ x: 0, z: -52, groupId: 'rail2_out', groupLabel: '白桦据点' }],
+    barriers: [
+      ...barrierRow('timber', -3.2, 46, 3.2, 46, 2),
+      ...sandbagArc(0, -52, 7.4, -58, 58, 4),
+    ],
+    prepositionedEnemies: [
+      { type: 'mg42_nest', x: -13, z: 36, yaw: 0.3, groupId: 'rail2_a', alertRadius: 22 },
+      { type: 'pz3_j', x: 13, z: 14, yaw: -0.5, groupId: 'rail2_b', alertRadius: 22 },
+      { type: 'opel_supply', x: -13, z: -6, yaw: 0.6, groupId: 'rail2_c', alertRadius: 16 },
+      { type: 'mg42_nest', x: 6, z: -40, yaw: 0.1, groupId: 'rail2_d', alertRadius: 22 },
+      { type: 'sdkfz222', x: -5, z: -54, yaw: 0.2, groupId: 'rail2_out', alertRadius: 24 },
+      { type: 'mg42_nest', x: 5, z: -55, yaw: 0.1, groupId: 'rail2_out', alertRadius: 24 },
+    ],
+    entryPoints: [{ x: 0, z: -60, targetX: 0, targetZ: -56, yaw: 0 }],
+    boss: { type: 'boss_trainer2', name: '下士獾 · 三号突击炮（训练队）', x: 0, z: -60, targetX: 0, targetZ: -56, escorts: [], halfHpWave: [] },
+    playerStart: { x: 0, z: 52, yaw: Math.PI },
+    reinforcementPool: [],
+  },
+
+  // =========================================================================
+  // STAGE 4 · SNOW LANE PATROL — ON-RAILS auto-drive (120 × 120)
+  // =========================================================================
+  {
+    id: 0,
+    onRails: true,
+    railSpeed: 4.2,
+    title: '第四关 · 雪道巡逻',
+    shortName: '雪道巡逻',
+    mapHalfSize: 60,
+    seed: 4,
+    skyFog: 0x5a738c, fogDensity: 0.0072, hemiSky: 0xbfd8f2, hemiGround: 0x3b4a59,
+    hemiIntensity: 0.92, sunColor: 0xdbeeff, sunIntensity: 1.55, fillColor: 0x7ea2cc,
+    isTwilight: true, hasSnow: true, hasCreek: false,
+    groundBase: '#d6e3ec', groundPatches: ['#c4d5e3', '#e7f0f7', '#b2c6d6', '#9fb3c4'],
+    groundSpecks: ['#ffffff', '#94acc0', '#708496'], trackColor: 0x7c8e9e,
+    treeType: 'snow_pine', foliageColors: [0x294842, 0x31574f, 0x203b36],
+    trunkColor: 0x543c2a, rockColor: 0x677582, roadWidth: 4.2,
+    railRoute: [[0, 52], [10, 32], [-10, 10], [10, -12], [0, -30], [0, -44]],
+    roads: [[[0, 52], [10, 32], [-10, 10], [10, -12], [0, -30], [0, -52]]],
+    outposts: [{ x: 0, z: -52, groupId: 'rail3_out', groupLabel: '雪原据点' }],
+    barriers: [
+      ...barrierRow('timber', -3.2, 46, 3.2, 46, 2),
+      ...sandbagArc(0, -52, 7.4, -58, 58, 4),
+    ],
+    prepositionedEnemies: [
+      { type: 'mg42_nest', x: 15, z: 34, yaw: -0.3, groupId: 'rail3_a', alertRadius: 22 },
+      { type: 'pz4_h', x: -15, z: 10, yaw: 0.5, groupId: 'rail3_b', alertRadius: 22 },
+      { type: 'mg42_nest', x: 15, z: -12, yaw: -0.2, groupId: 'rail3_c', alertRadius: 22 },
+      { type: 'opel_supply', x: -6, z: -40, yaw: 0.6, groupId: 'rail3_d', alertRadius: 16 },
+      { type: 'sdkfz222', x: -5, z: -54, yaw: 0.2, groupId: 'rail3_out', alertRadius: 24 },
+      { type: 'mg42_nest', x: 5, z: -55, yaw: 0.1, groupId: 'rail3_out', alertRadius: 24 },
+    ],
+    entryPoints: [{ x: 0, z: -60, targetX: 0, targetZ: -56, yaw: 0 }],
+    boss: { type: 'boss_trainer3', name: '中士野猪 · 豹式坦克（训练队）', x: 0, z: -60, targetX: 0, targetZ: -56, escorts: [], halfHpWave: [] },
+    playerStart: { x: 0, z: 52, yaw: Math.PI },
+    reinforcementPool: [],
+  },
+
+  // =========================================================================
+  // STAGE 5 · SUNLIT PINE GLADE — "Fortified Outpost Rings" (136 × 136)
+  // =========================================================================
+  {
+    id: 0,
+    title: '第五关 · 阳光松林空地',
     shortName: '松林空地',
     mapHalfSize: 68,
     seed: 101,
@@ -432,7 +551,7 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 1,
-    title: '第三关 · 秋日白桦林',
+    title: '第六关 · 秋日白桦林',
     shortName: '白桦林',
     mapHalfSize: 72,
     seed: 202,
@@ -588,7 +707,7 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 2,
-    title: '第四关 · 迷雾寒冬林地',
+    title: '第七关 · 迷雾寒冬林地',
     shortName: '寒冬林地',
     mapHalfSize: 76,
     seed: 303,
@@ -705,7 +824,7 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 3,
-    title: '第五关 · 齐格菲高地防线',
+    title: '第八关 · 齐格菲高地防线',
     shortName: '齐格菲防线',
     mapHalfSize: 78,
     seed: 404,
@@ -881,7 +1000,7 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 4,
-    title: '第六关 · 库默斯多夫星形要塞',
+    title: '第九关 · 库默斯多夫星形要塞',
     shortName: '星形要塞',
     mapHalfSize: 88,
     seed: 505,

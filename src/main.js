@@ -543,11 +543,14 @@ class BashfulKV2Game {
     this.playerYaw = cfg.playerStart.yaw;
     this.playerSpeed = 0;
     this.player.turretYaw = 0;
-    this.aimMode = 'hull';
+    // On-rails stages auto-drive the tank; the player only aims & fires, so default
+    // straight to mouse aim (point-and-click) instead of hull-lock.
+    this.aimMode = cfg.onRails ? 'mouse' : 'hull';
     this.reloadTimer = 0;
     this.wasReloading = false;
     this.ambushTimer = 14.0;
     this.stageClearDelay = 0;
+    this._initRailPath(cfg);
 
     this.player.root.position.copy(this.playerPos);
     this.player.root.rotation.y = this.playerYaw;
@@ -581,15 +584,12 @@ class BashfulKV2Game {
     if (this.mode === 'playing') {
       this.music.setPaused(false);
       this.music.playRandomPatrol(this.sfx.ctx);
-      const hint = cfg.isTutorial
-        ? `${cfg.title} —— 沿山谷向北行驶：转向、瞄准炮塔并开火，熟悉操作要领！`
-        : cfg.id === 2
-          ? `${cfg.title} —— 先清掉外围据点，再伏击装甲车队！`
-          : cfg.id === 3
-            ? `${cfg.title} —— 突袭中央补给站，碾碎东西两个口袋阵地！`
-            : cfg.isStarFort
-              ? `${cfg.title} —— 攻破五棱堡星形要塞，当心 600mm「卡尔」臼炮！`
-              : `${cfg.title} —— 清剿 ${cfg.outposts.length} 座设防据点！`;
+      // Short, clear prompts so new/elderly players always know what to do.
+      const hint = cfg.onRails
+        ? '自动前进中 —— 移动鼠标瞄准，点击开炮！'
+        : cfg.isTutorial
+          ? '移动鼠标瞄准，点击开炮！'
+          : '清剿所有据点！';
       this.hud.showBanner(hint, 3600);
     }
   }
@@ -1125,6 +1125,51 @@ class BashfulKV2Game {
     });
   }
 
+  // Precompute the on-rails polyline (cumulative segment lengths) for auto-drive stages.
+  _initRailPath(cfg) {
+    this.railDist = 0;
+    this.railPath = null;
+    if (!cfg.onRails || !cfg.railRoute || cfg.railRoute.length < 2) return;
+    const pts = cfg.railRoute.map(([x, z]) => ({ x, z }));
+    const cum = [0];
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) {
+      total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      cum.push(total);
+    }
+    this.railPath = { pts, cum, total, speed: cfg.railSpeed || 4.0 };
+    // Snap the tank onto the start of the rail, facing down it.
+    const p0 = pts[0];
+    const p1 = pts[1];
+    this.playerPos.set(p0.x, 0, p0.z);
+    this.playerYaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+  }
+
+  // Auto-advance the tank along the rail; returns the position/heading for this frame.
+  // Holds at the final point so the player fights the end arena (outpost -> boss) in place.
+  _updateRailMovement(dt) {
+    const rp = this.railPath;
+    // Hold at the end once the final outpost/boss arena is reached.
+    const atEnd = this.railDist >= rp.total;
+    if (!atEnd) this.railDist = Math.min(rp.total, this.railDist + rp.speed * dt);
+    // Walk the polyline to railDist.
+    let seg = 1;
+    while (seg < rp.cum.length - 1 && rp.cum[seg] < this.railDist) seg++;
+    const a = rp.pts[seg - 1];
+    const b = rp.pts[seg];
+    const segLen = rp.cum[seg] - rp.cum[seg - 1] || 1;
+    const t = Math.max(0, Math.min(1, (this.railDist - rp.cum[seg - 1]) / segLen));
+    this.playerPos.x = a.x + (b.x - a.x) * t;
+    this.playerPos.z = a.z + (b.z - a.z) * t;
+    const targetYaw = Math.atan2(b.x - a.x, b.z - a.z);
+    // Smoothly steer the hull toward the path heading.
+    let dy = targetYaw - this.playerYaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    this.playerYaw += dy * Math.min(1, 4 * dt);
+    this.playerSpeed = atEnd ? 0 : rp.speed; // for track/exhaust FX
+  }
+
   _updatePlaying(dt) {
     if (this.ricochetToastCd > 0) {
       this.ricochetToastCd = Math.max(0, this.ricochetToastCd - dt);
@@ -1136,29 +1181,37 @@ class BashfulKV2Game {
       this.allyRicochetSfxCd = Math.max(0, this.allyRicochetSfxCd - dt);
     }
 
-    // 1. Player Movement (Hefty, planted 52-ton WWII KV-2 inertia & tracked traction)
-    const keyThrottle =
-      (this.keys.has('ArrowUp') || this.keys.has('KeyW') ? 1 : 0) -
-      (this.keys.has('ArrowDown') || this.keys.has('KeyS') ? 1 : 0);
-    const keySteer =
-      (this.keys.has('ArrowLeft') || this.keys.has('KeyA') ? 1 : 0) -
-      (this.keys.has('ArrowRight') || this.keys.has('KeyD') ? 1 : 0);
-
-    const throttle = keyThrottle !== 0 ? keyThrottle : this.touch.throttle;
-    const steer = keySteer !== 0 ? keySteer : this.touch.steer;
-
+    // 1. Player Movement. On-rails stages auto-drive (player only aims & fires);
+    // otherwise the player drives the hefty 52-ton KV-2 with throttle & steering.
+    // throttle/steer are hoisted so the player model's tread animation still reads them.
+    let throttle = 0;
+    let steer = 0;
     const topSpd = this._getTopSpeed();
-    const targetSpeed =
-      throttle > 0 ? topSpd * throttle : throttle < 0 ? topSpd * 0.52 * throttle : 0;
-    const accelRate = Math.abs(throttle) > 0.02 ? 5.6 : 8.6;
-    this.playerSpeed += (targetSpeed - this.playerSpeed) * Math.min(1, accelRate * dt);
+    if (this.railPath) {
+      this._updateRailMovement(dt);
+    } else {
+      const keyThrottle =
+        (this.keys.has('ArrowUp') || this.keys.has('KeyW') ? 1 : 0) -
+        (this.keys.has('ArrowDown') || this.keys.has('KeyS') ? 1 : 0);
+      const keySteer =
+        (this.keys.has('ArrowLeft') || this.keys.has('KeyA') ? 1 : 0) -
+        (this.keys.has('ArrowRight') || this.keys.has('KeyD') ? 1 : 0);
 
-    const turnRate = this._getTurnRate();
-    const reverseFlip = this.playerSpeed < -0.8 ? -1 : 1;
-    this.playerYaw += steer * turnRate * reverseFlip * dt;
+      throttle = keyThrottle !== 0 ? keyThrottle : this.touch.throttle;
+      steer = keySteer !== 0 ? keySteer : this.touch.steer;
 
-    this.playerPos.x += Math.sin(this.playerYaw) * this.playerSpeed * dt;
-    this.playerPos.z += Math.cos(this.playerYaw) * this.playerSpeed * dt;
+      const targetSpeed =
+        throttle > 0 ? topSpd * throttle : throttle < 0 ? topSpd * 0.52 * throttle : 0;
+      const accelRate = Math.abs(throttle) > 0.02 ? 5.6 : 8.6;
+      this.playerSpeed += (targetSpeed - this.playerSpeed) * Math.min(1, accelRate * dt);
+
+      const turnRate = this._getTurnRate();
+      const reverseFlip = this.playerSpeed < -0.8 ? -1 : 1;
+      this.playerYaw += steer * turnRate * reverseFlip * dt;
+
+      this.playerPos.x += Math.sin(this.playerYaw) * this.playerSpeed * dt;
+      this.playerPos.z += Math.cos(this.playerYaw) * this.playerSpeed * dt;
+    }
 
     // Collisions + crushing destructible forest trees, fences, sandbags, barricades & Czech hedgehogs!
     this.world.resolveTankCollisions(this.playerPos, this.playerRadius);

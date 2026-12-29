@@ -356,6 +356,44 @@ export const ENEMY_SPECS = {
     shotSpeed: 26,
     isBoss: true,
   },
+  boss_trainer2: {
+    name: '下士獾 · 三号突击炮（训练队）',
+    shortLabel: '训练突击炮',
+    category: '教程首领 · 训练队',
+    gunDesc: '7.5 cm StuK 40（减装药）',
+    hp: 190,
+    speed: 2.5,
+    radius: 2.3,
+    weightClass: 'boss',
+    score: 500,
+    fireRate: 3.6,
+    range: 30,
+    shotKind: 'standard',
+    caliber: 'standard',
+    caliberLabel: '75mm（训练）',
+    shotDamage: 10,
+    shotSpeed: 27,
+    isBoss: true,
+  },
+  boss_trainer3: {
+    name: '中士野猪 · 豹式坦克（训练队）',
+    shortLabel: '训练豹式',
+    category: '教程首领 · 训练队',
+    gunDesc: '7.5 cm KwK 42（减装药）',
+    hp: 240,
+    speed: 2.7,
+    radius: 2.4,
+    weightClass: 'boss',
+    score: 650,
+    fireRate: 3.4,
+    range: 32,
+    shotKind: 'standard',
+    caliber: 'standard',
+    caliberLabel: '75mm（训练）',
+    shotDamage: 11,
+    shotSpeed: 28,
+    isBoss: true,
+  },
   boss_sturmtiger: {
     name: '野猪准将 · 突击虎（38cm RW 61）',
     shortLabel: '突击虎',
@@ -858,6 +896,8 @@ export const VEHICLE_WEIGHT_CALIBER = {
   opel_supply:     { massTons: 5.8,  caliberMm: 0,   kind: 'unarmed' },
   jagdtiger:       { massTons: 72,   caliberMm: 128, kind: 'standard' },
   boss_trainer:    { massTons: 25,   caliberMm: 75,  kind: 'standard' },
+  boss_trainer2:   { massTons: 24,   caliberMm: 75,  kind: 'standard' },
+  boss_trainer3:   { massTons: 45,   caliberMm: 75,  kind: 'high_vel' },
   boss_tiger2:     { massTons: 69,   caliberMm: 88,  kind: 'high_vel' },
   boss_sturmtiger: { massTons: 68,   caliberMm: 380, kind: 'rocket_mortar' },
   boss_maus:       { massTons: 188,  caliberMm: 128, kind: 'standard' },
@@ -1252,6 +1292,8 @@ export class EnemyEntity {
       case 'opel_supply': return buildOpelSupply(this);
       case 'jagdtiger': return buildJagdtiger(this);
       case 'boss_trainer': return buildPz4(this, true);
+      case 'boss_trainer2': return buildStug3(this, false);
+      case 'boss_trainer3': return buildPantherG(this);
       case 'boss_tiger2': return buildTiger2Boss(this);
       case 'boss_sturmtiger': return buildSturmtigerBoss(this);
       case 'boss_maus': return buildMausBoss(this);

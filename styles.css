@@ -1770,3 +1770,95 @@ body.touch-ui .banner-toast {
     font-size: 7px;
   }
 }
+
+/* =====================================================================
+   Grandpa-friendly accessibility pass (applies to everyone):
+   declutter the HUD and enlarge the essential text so an elderly, first-
+   time player isn't overloaded and can clearly see what to do.
+   ===================================================================== */
+
+/* Hide advanced / text-heavy HUD so only the essentials remain:
+   drive legend, off-map support bar, combo meter, aim-mode pill, buff
+   pills and the minimap. The game still works without them. */
+.controls-mini,
+#foxhole-hq-hud,
+#combo-badge,
+#aim-mode-pill,
+.buff-row,
+.hud-minimap-panel {
+  display: none !important;
+}
+
+/* Enlarge the core HUD text that remains. */
+.stage-badge {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+.objective-row {
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+#objective-text {
+  font-size: 1.7rem;
+}
+.score-label {
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+}
+.score-value,
+.lives-value {
+  font-size: 1.9rem;
+}
+.gauge-header {
+  font-size: 1.2rem;
+}
+#hp-text,
+#reload-text {
+  font-size: 1.25rem;
+}
+.fox-mood {
+  font-size: 1.25rem;
+}
+.boss-title {
+  font-size: 1.4rem;
+}
+
+/* Big, central callouts & banners so instructions are unmissable. */
+.banner-toast {
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+.callout-layer {
+  font-size: 1.4rem;
+}
+
+/* Bigger, friendlier buttons and overlay text. */
+.btn-primary,
+.btn-secondary,
+.btn-ghost {
+  font-size: 1.45rem;
+  padding: 16px 30px;
+}
+.card h1 {
+  font-size: 3.1rem;
+}
+.card h2 {
+  font-size: 2.3rem;
+}
+.subtitle {
+  font-size: 1.5rem;
+}
+.tagline,
+.garage-sub,
+.best-score-line,
+#end-desc {
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+.ctrl-box {
+  font-size: 1.2rem;
+}
+.ctrl-box kbd,
+.ctrl-box b {
+  font-size: 1.1rem;
+}

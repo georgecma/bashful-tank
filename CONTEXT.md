@@ -7,8 +7,9 @@ A 2.5D top-down cartoon WWII tank game (a bashful plush fox commands a Soviet KV
 plush-animal "critter" German tanks). Pure static, **zero build step** — Three.js is
 vendored, assets are procedural. Runs directly in a browser.
 
-This fork is maintained for George: **UI fully localized to Simplified Chinese** and a
-gentle **Rookie Valley** tutorial added as the new first mission. Self-hosted at
+This fork is maintained for George, tuned for an **elderly first-time player (grandpa)**:
+**UI fully localized to Simplified Chinese**, a decluttered big-font HUD, and an easy
+on-ramp of guided levels before the original combat fronts. Self-hosted at
 https://tank.yangyzs.com (also upstream on GitHub Pages).
 
 ## Shape
@@ -35,8 +36,22 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   outpost (spawns boss), `_damageEnemy(e, 1e6, {sourceKind:'none'})` kills with full dmg.
 
 ## Decisions & constraints
-- **6 stages now** = Rookie Valley tutorial (array index 0) + the original 5 combat
-  fronts (shifted to 2–6). Engine reads `STAGE_CONFIGS.length`, so counts auto-adjust.
+- **9 stages now** = Rookie Valley tutorial (manual, index 0) + 3 **on-rails auto-drive**
+  cruises (松林大道 / 白桦巡游 / 雪道巡逻, indices 1–3) + the original 5 combat fronts
+  (shifted to 5–9). Engine reads `STAGE_CONFIGS.length`, so counts auto-adjust.
+- **On-rails stages** (`onRails:true` + `railRoute` + `railSpeed`): the tank auto-drives
+  the polyline and the player ONLY aims & fires (aim defaults to mouse → point-and-click;
+  left-click already fires). `main.js._initRailPath` precomputes the path on stage load;
+  `_updateRailMovement` advances `railDist` each frame and holds at the final point, where
+  a light outpost + weak boss (`boss_trainer`/`2`/`3`) form the end arena. The normal
+  movement branch (throttle/steer) only runs when `railPath` is null. `throttle/steer/
+  topSpd` are hoisted above the branch because later code (tread anim, engine SFX) reads
+  them.
+- **Accessibility / simplified UI (everyone):** an appended block at the end of
+  `styles.css` hides the drive legend, Foxhole-HQ support bar, combo meter, aim-mode pill,
+  buff pills and the minimap (`display:none`), and enlarges the remaining core text. The
+  hidden subsystems still run harmlessly (support works via 1/2/3, just invisible). Stage
+  prompts are short ("自动前进中 —— 移动鼠标瞄准，点击开炮！"); gauge labels are 装甲 / 主炮.
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
   `main.js._spawnEnemy` reads `world.stage.id` so inserting the tutorial (also `id:0`)
   left stages 2–6 at their exact original balance. Existing stages keep their original
@@ -75,9 +90,14 @@ call is active (`family-call/scripts/callstate.ps1`) and re-verify the other hos
   when waiting on the ~2.4s stage-clear → garage transition.
 
 ## State / open threads
-- Done & live-verified end-to-end through the public URL: tutorial, localization, hosting.
+- Done & live-verified through the public URL: localization, tutorial, 3 on-rails cruises,
+  simplified big-font HUD, hosting.
 - Changes committed on branch `zh-localization-and-tutorial`; **not pushed** to
   `georgecma/bashful-tank` (pushing main may rebuild its GitHub Pages site) — awaiting
   George's go-ahead.
 - Upstream preview pages (`tank-preview.html`, etc.) remain English (secondary 3D gallery).
-- Only the tutorial was added this round; stages 2–6 were intentionally left unchanged.
+- Stages 5–9 (the original 5 fronts) keep their original balance/layout; only their HUD
+  is simplified and their display numbers shifted.
+- Possible follow-ups: on-rails levels could "pause at combat gates" until a group is
+  cleared (currently constant-speed with a hold only at the end); support bar is hidden
+  rather than removed.
