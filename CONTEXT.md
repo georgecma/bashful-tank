@@ -36,18 +36,18 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   outpost (spawns boss), `_damageEnemy(e, 1e6, {sourceKind:'none'})` kills with full dmg.
 
 ## Decisions & constraints
-- **9 stages now** = Rookie Valley tutorial (index 0) + 3 **guided walled-lane** levels
-  (松林大道 / 白桦转角 / 雪原盆地, indices 1–3) + the original 5 combat fronts (shifted to
-  5–9). Engine reads `STAGE_CONFIGS.length`, so counts auto-adjust.
-- **Guided lanes (stages 2–4)** are MANUAL WASD/arrow drive (George reversed the earlier
-  auto-drive idea) but walled by boulder cliffs so you can't get lost, each a DIFFERENT
-  shape for variety: straight valley, L-bend (drive south then turn east), and a narrow
-  lane that funnels into a wide arena. Built with `rockWall` (vertical) + `wallLine` (any
-  segment). All `id:0` (easiest), end with a weak boss (`boss_trainer`/`2`/`3`).
-- **On-rails auto-drive engine still exists but is UNUSED** (`main.js._initRailPath` /
-  `_updateRailMovement`, guarded by `this.railPath`; no stage sets `onRails`). Kept inert
-  in case auto-drive is wanted again; `throttle/steer/topSpd` are hoisted above the
-  movement branch because later code (tread anim, engine SFX) reads them.
+- **6 stages** = an **L-shaped tutorial** (新兵山谷, index 0) + the original 5 combat fronts
+  (阳光松林空地 → 库默斯多夫星形要塞, indices 1–5). George scrapped the extra guided
+  "lane" levels — only the tutorial is a walled lane now; stages 2–6 are the originals
+  untouched. Engine reads `STAGE_CONFIGS.length`, so counts auto-adjust.
+- **The tutorial** is MANUAL WASD/arrow drive, walled by boulder cliffs (built with the
+  `wallLine` helper) into an L: drive south, bend east to a light outpost + the weak
+  `boss_trainer`. `id:0` = easiest rank. `isTutorial` gives it the "瞄准开炮" prompt.
+- **On-rails auto-drive engine still exists but is UNUSED & removable** (`main.js.
+  _initRailPath` / `_updateRailMovement`, guarded by `this.railPath`; no stage sets
+  `onRails`, `aimMode` is always 'hull'). Left inert to avoid reverting the hot movement
+  loop mid-iteration; `throttle/steer/topSpd` are hoisted above the movement branch
+  because later code (tread anim, engine SFX) reads them.
 - **Accessibility / simplified UI (everyone):** an appended block at the end of
   `styles.css` hides the drive legend, Foxhole-HQ support bar, combo meter, aim-mode pill,
   buff pills and the minimap (`display:none`), enlarges core text, and sets a big yellow

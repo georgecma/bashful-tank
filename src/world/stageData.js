@@ -181,16 +181,6 @@ const STAGE3_CONVOY_UNITS = STAGE3_CONVOY_SPECS.map(({ type, idx }) => {
   };
 });
 
-/** Helper: builds a continuous impassable boulder cliff wall along a vertical (N-S) line at x */
-function rockWall(x, z1, z2, count, r = 3.4) {
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    const t = count === 1 ? 0.5 : i / (count - 1);
-    out.push({ x, z: +(z1 + (z2 - z1) * t).toFixed(2), r });
-  }
-  return out;
-}
-
 /** Helper: builds a continuous impassable boulder wall along ANY straight segment,
  *  spacing boulders so they touch (used to shape bent lanes & arenas). */
 function wallLine(x1, z1, x2, z2, r = 3.4, spacing = 4.6) {
@@ -206,103 +196,19 @@ function wallLine(x1, z1, x2, z2, r = 3.4, spacing = 4.6) {
 
 export const STAGE_CONFIGS = [
   // =========================================================================
-  // STAGE 1 · ROOKIE VALLEY — "Training Run" (104 × 104) — TUTORIAL
-  //   A gentle straight N-S valley walled by boulder cliffs so there is exactly
-  //   one way forward. The player drives north up the lane, learns to steer, aim
-  //   the turret and fire on a handful of soft targets, clears one lightly-held
-  //   training outpost, then duels a weak Training Cadre "boss" at the north gate.
-  //   id: 0 keeps it at the easiest difficulty rank (stageScale 1.0, green plains
-  //   cosmetics) and does NOT trigger any stage-specific feature switch (1/2/3).
+  // STAGE 1 · ROOKIE BEND — L-shaped training valley (112 × 112) — TUTORIAL
+  //   Drive SOUTH down a walled pine lane, smash the gate, learn to aim & fire on
+  //   a few soft targets, then the valley turns EAST to a lightly-held training
+  //   outpost and a weak Training Cadre "boss". Boulder walls = exactly one way,
+  //   so a first-timer can't get lost. id:0 = easiest difficulty rank.
   // =========================================================================
   {
     id: 0,
     isTutorial: true,
     title: '第一关 · 新兵山谷',
     shortName: '新兵山谷',
-    mapHalfSize: 52,
+    mapHalfSize: 56,
     seed: 1,
-    skyFog: 0x7cb072,
-    fogDensity: 0.0062,
-    hemiSky: 0xe6f8ff,
-    hemiGround: 0x3b502a,
-    hemiIntensity: 1.05,
-    sunColor: 0xfff3d1,
-    sunIntensity: 1.95,
-    fillColor: 0x99c6e8,
-    isTwilight: false,
-    hasSnow: false,
-    hasCreek: false,
-    groundBase: '#4f7a3e',
-    groundPatches: ['#426932', '#5f8b47', '#6c7c40', '#7e6643'],
-    groundSpecks: ['#3a5e2c', '#74a353', '#b5b864'],
-    trackColor: 0x3b2c1d,
-    treeType: 'pine',
-    foliageColors: [0x2d5e31, 0x366d39, 0x244f28, 0x437c42],
-    trunkColor: 0x654328,
-    rockColor: 0x70756b,
-    roadWidth: 4.0,
-    // One straight road: the whole valley is a single lane south -> north.
-    roads: [[[0, 46], [0, -46]]],
-    outposts: [
-      { x: 0, z: -30, groupId: 'tut_out', groupLabel: '训练据点' },
-    ],
-    barriers: [
-      // Opening smashable gate right off the start line — teaches 52-ton ramming!
-      ...barrierRow('timber', -3.2, 34, 3.2, 34, 2),
-      { kind: 'hedgehog', x: -6.5, z: 34, rotY: 0.3 },
-      { kind: 'hedgehog', x: 6.5, z: 34, rotY: -0.3 },
-      // A lone mid-valley timber barricade to smash through on the way up
-      { kind: 'timber', x: 0, z: 6, rotY: 0 },
-      // Training outpost frontal sandbag arc (ram- or HE-smashable)
-      ...sandbagArc(0, -30, 7.6, -58, 58, 5),
-    ],
-    // Boulder cliff walls on BOTH sides form the narrow valley — only one way forward.
-    tacticalRocks: [
-      ...rockWall(-13, 46, -46, 20, 3.5),
-      ...rockWall(13, 46, -46, 20, 3.5),
-    ],
-    prepositionedEnemies: [
-      // First target: an unarmed supply truck sitting in the lane — safe aim & fire practice.
-      { type: 'opel_supply', x: 6, z: 18, yaw: 0.6, groupId: 'tut_truck', alertRadius: 15 },
-      // A stationary MG nest off to the LEFT — teaches rotating the turret to aim.
-      { type: 'mg42_nest', x: -6.5, z: 2, yaw: 0.1, groupId: 'tut_mg1', alertRadius: 18 },
-      // A stationary MG nest off to the RIGHT.
-      { type: 'mg42_nest', x: 6.5, z: -14, yaw: -0.1, groupId: 'tut_mg2', alertRadius: 18 },
-      // Training outpost garrison (shares the outpost group — waking one wakes both).
-      { type: 'sdkfz222', x: -5, z: -32, yaw: -0.4, groupId: 'tut_out', alertRadius: 22 },
-      { type: 'mg42_nest', x: 5, z: -33, yaw: -0.2, groupId: 'tut_out', alertRadius: 22 },
-    ],
-    entryPoints: [
-      { x: 0, z: -52, targetX: 0, targetZ: -40, yaw: 0 },
-    ],
-    boss: {
-      type: 'boss_trainer',
-      name: '教官兔 · 四号坦克（训练队）',
-      x: 0,
-      z: -52,
-      targetX: 0,
-      targetZ: -40,
-      hp: 150,
-      escorts: [],
-      halfHpWave: [],
-    },
-    playerStart: { x: 0, z: 42, yaw: Math.PI },
-    // Empty pool -> no surprise edge reinforcements in the tutorial (see main.js guard).
-    reinforcementPool: [],
-  },
-
-  // =========================================================================
-  // STAGE 2 · PINE LANE — guided straight valley, MANUAL WASD/arrow drive (104²)
-  //   Same easy walled-lane shape as the tutorial (boulder cliffs on both sides,
-  //   one road north) but the player drives with WASD/arrows. Light targets +
-  //   one outpost + a weak boss. id:0 = easiest difficulty rank.
-  // =========================================================================
-  {
-    id: 0,
-    title: '第二关 · 松林大道',
-    shortName: '松林大道',
-    mapHalfSize: 52,
-    seed: 2,
     skyFog: 0x7cb072, fogDensity: 0.0062, hemiSky: 0xe6f8ff, hemiGround: 0x3b502a,
     hemiIntensity: 1.05, sunColor: 0xfff3d1, sunIntensity: 1.95, fillColor: 0x99c6e8,
     isTwilight: false, hasSnow: false, hasCreek: false,
@@ -310,53 +216,18 @@ export const STAGE_CONFIGS = [
     groundSpecks: ['#3a5e2c', '#74a353', '#b5b864'], trackColor: 0x3b2c1d,
     treeType: 'pine', foliageColors: [0x2d5e31, 0x366d39, 0x244f28, 0x437c42],
     trunkColor: 0x654328, rockColor: 0x70756b, roadWidth: 4.0,
-    roads: [[[0, 46], [0, -46]]],
-    outposts: [{ x: 0, z: -30, groupId: 'lane2_out', groupLabel: '松林据点' }],
-    barriers: [
-      ...barrierRow('timber', -3.2, 34, 3.2, 34, 2),
-      ...sandbagArc(0, -30, 7.6, -58, 58, 5),
-    ],
-    tacticalRocks: [...rockWall(-13, 46, -46, 20, 3.5), ...rockWall(13, 46, -46, 20, 3.5)],
-    prepositionedEnemies: [
-      { type: 'opel_supply', x: 6, z: 18, yaw: 0.6, groupId: 'lane2_a', alertRadius: 16 },
-      { type: 'mg42_nest', x: -6.5, z: 2, yaw: 0.1, groupId: 'lane2_b', alertRadius: 20 },
-      { type: 'mg42_nest', x: 6.5, z: -14, yaw: -0.1, groupId: 'lane2_c', alertRadius: 20 },
-      { type: 'sdkfz222', x: -5, z: -32, yaw: -0.4, groupId: 'lane2_out', alertRadius: 22 },
-      { type: 'mg42_nest', x: 5, z: -33, yaw: -0.2, groupId: 'lane2_out', alertRadius: 22 },
-    ],
-    entryPoints: [{ x: 0, z: -52, targetX: 0, targetZ: -40, yaw: 0 }],
-    boss: { type: 'boss_trainer', name: '教官兔 · 四号坦克（训练队）', x: 0, z: -52, targetX: 0, targetZ: -40, escorts: [], halfHpWave: [] },
-    playerStart: { x: 0, z: 42, yaw: Math.PI },
-    reinforcementPool: [],
-  },
-
-  // =========================================================================
-  // STAGE 3 · BIRCH BEND — guided L-shaped lane, MANUAL WASD/arrow drive (112²)
-  //   Drive SOUTH down the birch lane, then the walled valley turns EAST to the
-  //   outpost & boss. Same can't-get-lost feel, a different shape to navigate.
-  // =========================================================================
-  {
-    id: 0,
-    title: '第三关 · 白桦转角',
-    shortName: '白桦转角',
-    mapHalfSize: 56,
-    seed: 3,
-    skyFog: 0xc28956, fogDensity: 0.0066, hemiSky: 0xffe4bc, hemiGround: 0x5c3e26,
-    hemiIntensity: 0.98, sunColor: 0xffc680, sunIntensity: 1.95, fillColor: 0xa488b8,
-    isTwilight: false, hasSnow: false, hasCreek: false,
-    groundBase: '#7c6538', groundPatches: ['#8e6a32', '#6c5a30', '#a96228', '#5e502d'],
-    groundSpecks: ['#d97b29', '#e3b23c', '#9e471c', '#5b4b28'], trackColor: 0x3e2a17,
-    treeType: 'birch', foliageColors: [0xd97d2b, 0xe8a832, 0xc7522a, 0xd49635],
-    trunkColor: 0xe6e0d2, rockColor: 0x797268, roadWidth: 4.0,
-    // South leg (0,44)->(0,-12), then East leg ->(40,-12).
+    // South leg (0,44)->(0,-12), then the valley bends East ->(40,-12).
     roads: [[[0, 44], [0, -12], [40, -12]]],
-    outposts: [{ x: 34, z: -12, groupId: 'bend_out', groupLabel: '白桦据点' }],
+    outposts: [{ x: 34, z: -12, groupId: 'tut_out', groupLabel: '训练据点' }],
     barriers: [
+      // Opening smashable gate right off the start line — teaches 52-ton ramming!
       ...barrierRow('timber', -3.2, 34, 3.2, 34, 2),
+      { kind: 'hedgehog', x: -6.5, z: 34, rotY: 0.3 },
+      { kind: 'hedgehog', x: 6.5, z: 34, rotY: -0.3 },
       ...sandbagArc(34, -12, 7.6, -150, -30, 5),
     ],
     // L-shaped boulder walls: vertical lane x=±13 (right wall opens at the bend),
-    // plus the horizontal leg's north (z=-2) & south (z=-22) walls.
+    // plus the east leg's north (z=-2) & south (z=-22) walls.
     tacticalRocks: [
       ...wallLine(-13, 44, -13, -22, 3.5),
       ...wallLine(13, 44, 13, -2, 3.5),
@@ -364,75 +235,27 @@ export const STAGE_CONFIGS = [
       ...wallLine(13, -2, 44, -2, 3.5),
     ],
     prepositionedEnemies: [
-      { type: 'mg42_nest', x: -6, z: 24, yaw: 0.2, groupId: 'bend_a', alertRadius: 20 },
-      { type: 'opel_supply', x: 6, z: 4, yaw: 0.6, groupId: 'bend_b', alertRadius: 16 },
-      { type: 'pz3_j', x: 18, z: -12, yaw: -1.4, groupId: 'bend_c', alertRadius: 22 },
-      { type: 'mg42_nest', x: 26, z: -9, yaw: -1.2, groupId: 'bend_d', alertRadius: 20 },
-      { type: 'sdkfz222', x: 32, z: -16, yaw: -1.6, groupId: 'bend_out', alertRadius: 22 },
-      { type: 'mg42_nest', x: 38, z: -10, yaw: -1.6, groupId: 'bend_out', alertRadius: 22 },
+      // Soft targets down the vertical lane — learn to aim the turret & fire.
+      { type: 'opel_supply', x: 6, z: 20, yaw: 0.6, groupId: 'tut_a', alertRadius: 15 },
+      { type: 'mg42_nest', x: -6, z: 2, yaw: 0.1, groupId: 'tut_b', alertRadius: 18 },
+      // Around the bend & at the training outpost.
+      { type: 'mg42_nest', x: 20, z: -9, yaw: -1.2, groupId: 'tut_c', alertRadius: 18 },
+      { type: 'sdkfz222', x: 32, z: -16, yaw: -1.6, groupId: 'tut_out', alertRadius: 22 },
+      { type: 'mg42_nest', x: 38, z: -10, yaw: -1.6, groupId: 'tut_out', alertRadius: 22 },
     ],
     entryPoints: [{ x: 48, z: -12, targetX: 40, targetZ: -12, yaw: -Math.PI / 2 }],
-    boss: { type: 'boss_trainer2', name: '下士獾 · 三号突击炮（训练队）', x: 48, z: -12, targetX: 40, targetZ: -12, escorts: [], halfHpWave: [] },
+    boss: { type: 'boss_trainer', name: '教官兔 · 四号坦克（训练队）', x: 48, z: -12, targetX: 40, targetZ: -12, escorts: [], halfHpWave: [] },
     playerStart: { x: 0, z: 40, yaw: Math.PI },
+    // Empty pool -> no surprise edge reinforcements in the tutorial (see main.js guard).
     reinforcementPool: [],
   },
 
   // =========================================================================
-  // STAGE 4 · SNOW BASIN — narrow lane opening into a walled ARENA (116²)
-  //   Drive down a short snow lane that opens into a wide bowl where the outpost
-  //   sits in the middle, defenders spread around, and the boss charges in from
-  //   the south gate. Manual WASD/arrow drive. A roomy fight, not a corridor.
+  // STAGE 2 · SUNLIT PINE GLADE — "Fortified Outpost Rings" (136 × 136)
   // =========================================================================
   {
     id: 0,
-    title: '第四关 · 雪原盆地',
-    shortName: '雪原盆地',
-    mapHalfSize: 58,
-    seed: 4,
-    skyFog: 0x5a738c, fogDensity: 0.0072, hemiSky: 0xbfd8f2, hemiGround: 0x3b4a59,
-    hemiIntensity: 0.92, sunColor: 0xdbeeff, sunIntensity: 1.55, fillColor: 0x7ea2cc,
-    isTwilight: true, hasSnow: true, hasCreek: false,
-    groundBase: '#d6e3ec', groundPatches: ['#c4d5e3', '#e7f0f7', '#b2c6d6', '#9fb3c4'],
-    groundSpecks: ['#ffffff', '#94acc0', '#708496'], trackColor: 0x7c8e9e,
-    treeType: 'snow_pine', foliageColors: [0x294842, 0x31574f, 0x203b36],
-    trunkColor: 0x543c2a, rockColor: 0x677582, roadWidth: 4.0,
-    roads: [[[0, 48], [0, -22]]],
-    outposts: [{ x: 0, z: -24, groupId: 'basin_out', groupLabel: '雪原据点' }],
-    barriers: [
-      ...barrierRow('timber', -3.2, 36, 3.2, 36, 2),
-      ...sandbagArc(0, -24, 8.0, -62, 62, 5),
-    ],
-    // Narrow entry lane (x=±11, z 48..-4) that funnels into a wide arena
-    // (x=±28, z -4..-44). Arena south wall has a central gap for the boss gate.
-    tacticalRocks: [
-      ...wallLine(-11, 48, -11, -4, 3.5),
-      ...wallLine(11, 48, 11, -4, 3.5),
-      ...wallLine(-28, -4, -11, -4, 3.5),
-      ...wallLine(11, -4, 28, -4, 3.5),
-      ...wallLine(-28, -4, -28, -44, 3.5),
-      ...wallLine(28, -4, 28, -44, 3.5),
-      ...wallLine(-28, -44, -7, -44, 3.5),
-      ...wallLine(7, -44, 28, -44, 3.5),
-    ],
-    prepositionedEnemies: [
-      { type: 'mg42_nest', x: 6, z: 22, yaw: -0.2, groupId: 'basin_a', alertRadius: 20 },
-      { type: 'pz4_h', x: -16, z: -14, yaw: 0.5, groupId: 'basin_b', alertRadius: 24 },
-      { type: 'mg42_nest', x: 18, z: -14, yaw: -0.4, groupId: 'basin_c', alertRadius: 22 },
-      { type: 'sdkfz222', x: -16, z: -36, yaw: 0.2, groupId: 'basin_out', alertRadius: 24 },
-      { type: 'mg42_nest', x: 16, z: -36, yaw: -0.2, groupId: 'basin_out', alertRadius: 24 },
-    ],
-    entryPoints: [{ x: 0, z: -54, targetX: 0, targetZ: -38, yaw: 0 }],
-    boss: { type: 'boss_trainer3', name: '中士野猪 · 豹式坦克（训练队）', x: 0, z: -54, targetX: 0, targetZ: -38, escorts: [], halfHpWave: [] },
-    playerStart: { x: 0, z: 44, yaw: Math.PI },
-    reinforcementPool: [],
-  },
-
-  // =========================================================================
-  // STAGE 5 · SUNLIT PINE GLADE — "Fortified Outpost Rings" (136 × 136)
-  // =========================================================================
-  {
-    id: 0,
-    title: '第五关 · 阳光松林空地',
+    title: '第二关 · 阳光松林空地',
     shortName: '松林空地',
     mapHalfSize: 68,
     seed: 101,
@@ -581,7 +404,7 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 1,
-    title: '第六关 · 秋日白桦林',
+    title: '第三关 · 秋日白桦林',
     shortName: '白桦林',
     mapHalfSize: 72,
     seed: 202,
@@ -737,7 +560,7 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 2,
-    title: '第七关 · 迷雾寒冬林地',
+    title: '第四关 · 迷雾寒冬林地',
     shortName: '寒冬林地',
     mapHalfSize: 76,
     seed: 303,
@@ -854,7 +677,7 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 3,
-    title: '第八关 · 齐格菲高地防线',
+    title: '第五关 · 齐格菲高地防线',
     shortName: '齐格菲防线',
     mapHalfSize: 78,
     seed: 404,
@@ -1030,7 +853,7 @@ export const STAGE_CONFIGS = [
   // =========================================================================
   {
     id: 4,
-    title: '第九关 · 库默斯多夫星形要塞',
+    title: '第六关 · 库默斯多夫星形要塞',
     shortName: '星形要塞',
     mapHalfSize: 88,
     seed: 505,
