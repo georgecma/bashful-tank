@@ -49,12 +49,20 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   loop mid-iteration; `throttle/steer/topSpd` are hoisted above the movement branch
   because later code (tread anim, engine SFX) reads them.
 - **Accessibility / simplified UI (everyone):** an appended block at the end of
-  `styles.css` hides the drive legend, Foxhole-HQ support bar, combo meter, aim-mode pill,
-  buff pills and the minimap (`display:none`), enlarges core text, and sets a big yellow
-  crosshair `cursor` on `#game-canvas`. Title screen = just the name + two control hints +
-  one big "▶ 开始游戏" button (3D gallery link removed). The Field Garage is "升级坦克":
-  effect-named upgrades (🔄 装填更快 / 🛡️ 装甲更强 / 💨 跑得更快 / 💥 火力更强), a star-pip
-  level, and one 升级 button — no descriptions. Gauge labels are 装甲 / 主炮.
+  `styles.css` hides the drive legend, Foxhole-HQ support bar, combo meter, aim-mode pill
+  and buff pills (`display:none`) — but KEEPS the minimap (George wants it, so you don't
+  get lost) — enlarges core text, and sets a big yellow crosshair `cursor` on
+  `#game-canvas`. Title screen = just the name + two control hints + one big "▶ 开始游戏"
+  button (3D gallery link removed). The Field Garage is "升级坦克": effect-named upgrades
+  (🔄 装填更快 / 🛡️ 装甲更强 / 💨 跑得更快 / 💥 火力更强), a star-pip level, and one 升级
+  button — no descriptions. Gauge labels are 装甲 / 主炮.
+- **Off-screen target arrows:** `main.js._updateEdgeMarkers()` (called each frame before
+  render; `#edge-markers` div) draws bright red arrows at the screen edge pointing at the
+  nearest off-screen enemies — or the remaining outposts once enemies are down — but only
+  when ≤1 are already on screen. Asymmetric insets keep them clear of the top/bottom HUD.
+- **Enemy HP / shots-to-kill:** player base shell = 95 dmg. The five light types that used
+  to die in one hit (mg42_nest, sdkfz222, nebelwerfer, pz2_luchs, pak40) were bumped to
+  ~118–125 so they take 2 shots; mediums already take 2, heavies 3 (left as the originals).
 - **No caching:** `server.cjs` sends `Cache-Control: no-store` so browser/edge always
   fetch the latest build (Cloudflare shows `cf-cache-status: BYPASS`).
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in

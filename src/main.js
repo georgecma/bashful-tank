@@ -16,6 +16,9 @@ class BashfulKV2Game {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.gameScene = new GameScene(this.canvas);
+    this.edgeMarkersEl = document.getElementById('edge-markers');
+    this.edgeMarkerPool = [];
+    this._edgeVec = new THREE.Vector3();
     this.sfx = new SoundEngine();
     this.music = new MusicManager();
     this.world = new ForestWorld(this.gameScene.scene);
@@ -1623,7 +1626,88 @@ class BashfulKV2Game {
       this.gameScene.reloadRing.group.visible = true;
     }
 
+    this._updateEdgeMarkers();
     this.gameScene.render();
+  }
+
+  // Draw bright arrows at the screen edge pointing to the nearest off-screen
+  // targets (enemies; or the remaining outposts once all enemies are down), but
+  // only when few/none are already visible — so you never get lost hunting the
+  // last stragglers. Hidden during busy on-screen fights and outside gameplay.
+  _updateEdgeMarkers() {
+    const el = this.edgeMarkersEl;
+    if (!el) return;
+    if (this.mode !== 'playing') {
+      if (el.style.display !== 'none') el.style.display = 'none';
+      return;
+    }
+    const cam = this.gameScene.camera;
+    const W = this.canvas.clientWidth || window.innerWidth;
+    const H = this.canvas.clientHeight || window.innerHeight;
+    const cx = W / 2;
+    const cy = H / 2;
+
+    // Targets: living enemies; if none remain, point at remaining outposts.
+    let targets = this.enemies.filter((e) => e.alive).map((e) => e.pos);
+    let isObjective = false;
+    if (targets.length === 0) {
+      targets = this.world.outposts.filter((o) => o.alive);
+      isObjective = true;
+    }
+
+    const offs = [];
+    let onScreen = 0;
+    for (const t of targets) {
+      const wx = t.x;
+      const wz = t.z;
+      this._edgeVec.set(wx, 1.6, wz).project(cam);
+      const behind = this._edgeVec.z > 1;
+      let sx = (this._edgeVec.x * 0.5 + 0.5) * W;
+      let sy = (-this._edgeVec.y * 0.5 + 0.5) * H;
+      if (behind) { sx = W - sx; sy = H - sy; }
+      const visible = !behind && sx >= 0 && sx <= W && sy >= 0 && sy <= H;
+      if (visible) { onScreen++; continue; }
+      offs.push({ sx, sy, dist: Math.hypot(wx - this.playerPos.x, wz - this.playerPos.z) });
+    }
+
+    // Plenty already on screen, or nothing off screen -> no arrows.
+    if (onScreen >= 2 || offs.length === 0) {
+      if (el.style.display !== 'none') el.style.display = 'none';
+      return;
+    }
+    el.style.display = 'block';
+    offs.sort((a, b) => a.dist - b.dist);
+    const show = offs.slice(0, 4);
+
+    while (this.edgeMarkerPool.length < show.length) {
+      const d = document.createElement('div');
+      d.className = 'edge-marker';
+      d.innerHTML = '<span class="edge-arrow">➤</span>';
+      el.appendChild(d);
+      this.edgeMarkerPool.push(d);
+    }
+    // Asymmetric insets so arrows sit in the clear play area, not over the
+    // top (objective/score) or bottom (gauges) HUD bars.
+    const padX = 46;
+    const padTop = 104;
+    const padBottom = 150;
+    for (let i = 0; i < this.edgeMarkerPool.length; i++) {
+      const m = this.edgeMarkerPool[i];
+      if (i >= show.length) { m.style.display = 'none'; continue; }
+      const s = show[i];
+      let dx = s.sx - cx;
+      let dy = s.sy - cy;
+      const len = Math.hypot(dx, dy) || 1;
+      dx /= len; dy /= len;
+      // Walk from center to the inset screen-edge rectangle along (dx, dy).
+      const vLimit = cy - (dy < 0 ? padTop : padBottom);
+      const scale = Math.min((cx - padX) / Math.max(Math.abs(dx), 1e-4), vLimit / Math.max(Math.abs(dy), 1e-4));
+      m.style.display = 'block';
+      m.style.left = `${cx + dx * scale}px`;
+      m.style.top = `${cy + dy * scale}px`;
+      m.classList.toggle('objective', isObjective);
+      m.firstChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    }
   }
 }
 

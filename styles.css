@@ -1779,14 +1779,38 @@ body.touch-ui .banner-toast {
 
 /* Hide advanced / text-heavy HUD so only the essentials remain:
    drive legend, off-map support bar, combo meter, aim-mode pill, buff
-   pills and the minimap. The game still works without them. */
+   pills. The minimap stays (so you can't get lost). */
 .controls-mini,
 #foxhole-hq-hud,
 #combo-badge,
 #aim-mode-pill,
-.buff-row,
-.hud-minimap-panel {
+.buff-row {
   display: none !important;
+}
+
+/* Off-screen enemy/objective pointers: bright arrows at the screen edge that
+   point toward the nearest target when few/none are visible, so you always know
+   where to go. */
+.edge-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.edge-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 2.6rem;
+  line-height: 1;
+  color: #ff3b2f;
+  text-shadow: 0 0 3px #1a1206, 0 2px 4px rgba(0, 0, 0, 0.6);
+  will-change: left, top;
+}
+.edge-marker.objective {
+  color: #ffd21e;
+}
+.edge-marker .edge-arrow {
+  display: inline-block;
 }
 
 /* Enlarge the core HUD text that remains. */
