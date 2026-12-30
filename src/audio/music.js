@@ -52,6 +52,10 @@ export class MusicManager {
     this.engine.setPaused(paused);
   }
 
+  setVoiceDuck(ducked) {
+    this.engine.setVoiceDuck(ducked);
+  }
+
   async preloadTrack(track) {
     return this.engine.loadTrack(track);
   }

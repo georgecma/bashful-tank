@@ -13,7 +13,7 @@ import { buildJu87StukaModel } from '../models/axis/ju87Stuka.js';
  *   - Non-blocking radio narrative feed & strategic defeat / victory evaluation
  */
 export class HistoricBattleDirector {
-  constructor(battleCfg, { scene, world, combat, support, sfx, music, hud, playCinematic = null }) {
+  constructor(battleCfg, { scene, world, combat, support, sfx, music, voice = null, hud, playCinematic = null }) {
     this.cfg = battleCfg;
     this.scene = scene;
     this.world = world;
@@ -21,6 +21,7 @@ export class HistoricBattleDirector {
     this.support = support;
     this.sfx = sfx;
     this.music = music;
+    this.voice = voice;
     this.hud = hud;
     this.playCinematic = playCinematic;
 
@@ -143,6 +144,10 @@ export class HistoricBattleDirector {
       defend_hq: ['🚩 DEFEND HQ', 'falling back to shield Prokhorovka HQ!'],
     };
     const [oTitle, oDesc] = orderInfo[order];
+    if (this.voice && affectedCount > 0) {
+      const ackKey = order === 'rally' ? 'order_rally' : order === 'defend_hq' ? 'order_hq' : 'order_push';
+      this.voice.play(ackKey);
+    }
     this.pushRadio(
       `📻 ${grpNames[grp]} (${affectedCount}) → ${oTitle}`,
       affectedCount > 0
@@ -335,6 +340,9 @@ export class HistoricBattleDirector {
     if (phase.openingRadio) {
       this.pushRadio(phase.openingRadio.sender, phase.openingRadio.text, 6.2);
     }
+    if (phase.voiceKey && this.voice) {
+      this.voice.play(phase.voiceKey);
+    }
 
     if (phase.triggerBossMusic && this.music) {
       this.music.playRandomBoss(this.sfx.ctx);
@@ -366,6 +374,7 @@ export class HistoricBattleDirector {
       const os = phase.openingStrike;
       const runStrike = () => {
         if (os.radio) this.pushRadio(os.radio.sender, os.radio.text, 4.8);
+        if (os.voiceKey && this.voice) this.voice.play(os.voiceKey);
         if (os.kind === 'ally_katyusha') {
           this.support.launchScriptedKatyusha(new THREE.Vector3(os.x, 0, os.z));
         }
@@ -446,6 +455,7 @@ export class HistoricBattleDirector {
         fired: false,
         run: () => {
           if (w.radio) this.pushRadio(w.radio.sender, w.radio.text, 5.8);
+          if (w.voiceKey && this.voice) this.voice.play(w.voiceKey);
           for (const u of w.units) this.spawnEnemy({ ...u, phaseTag: 'phase2_counter' }, enemiesArray);
           if (w.cinematic && this.playCinematic) {
             this.playCinematic(w.cinematic);
@@ -463,10 +473,13 @@ export class HistoricBattleDirector {
           if (st.radio) this.pushRadio('⚠️ Luftwaffe / Artillery Warning', st.radio, 5.2);
           const targetPt = this._pickEnemyStrikeTarget(st.target, ctx.playerPos);
           if (st.kind === 'german_artillery') {
+            if (this.voice) this.voice.play('artillery');
             this._launchGermanArtillery(targetPt);
           } else if (st.kind === 'german_stuka') {
+            if (this.voice) this.voice.play('stuka');
             this._launchGermanStuka(targetPt);
           } else if (st.kind === 'german_stuka_pair') {
+            if (this.voice) this.voice.play('stuka');
             this._launchGermanStuka(targetPt);
             const secondPt = this._pickEnemyStrikeTarget('cluster', ctx.playerPos, targetPt);
             this._launchGermanStuka(secondPt, 0.9);
@@ -1005,6 +1018,7 @@ export class HistoricBattleDirector {
       } else if (farm && farm.progress < 0.6 && !this._villageThreatWarned) {
         this._villageThreatWarned = true;
         if (this.sfx && this.sfx.playBossWarning) this.sfx.playBossWarning();
+        if (this.voice) this.voice.play('village_lost');
         this.pushRadio(
           '🚨 OKTYABRSKIY VILLAGE OVERRUN!',
           'German panzers are recapturing Oktyabrskiy Village! Hold countdown PAUSED—drive them out to resume the offensive!',
@@ -1057,6 +1071,7 @@ export class HistoricBattleDirector {
             this.desperateWaveTimer = 5.0;
             this.desperateStrikeTimer = 12.0;
             if (this.sfx && this.sfx.playBossWarning) this.sfx.playBossWarning();
+            if (this.voice) this.voice.play('ditch_breach');
             this.pushRadio(
               '🚨 II SS RESERVES COMMITTING!',
               'We crossed the Anti-Tank Ditch! II SS is throwing its remaining local panzer reserves onto Hill 252.2—hold the ridge and break them!',
@@ -1098,6 +1113,7 @@ export class HistoricBattleDirector {
 
                 if (this.desperateSpawnedUnits >= maxTotal) {
                   this.desperateExhaustedAnnounced = true;
+                  if (this.voice) this.voice.play('reserves_done');
                   if (flood.exhaustedRadio) {
                     this.pushRadio(flood.exhaustedRadio.sender, flood.exhaustedRadio.text, 6.2);
                   }
@@ -1120,9 +1136,11 @@ export class HistoricBattleDirector {
               this.desperateStrikesFired++;
               const pt = this._pickEnemyStrikeTarget('cluster', playerPos);
               if (this.desperateStrikesFired % 2 === 1) {
+                if (this.voice) this.voice.play('stuka');
                 this.pushRadio('⚠️ Luftwaffe / Artillery Warning', '✈️ Desperate Ju-87G Stuka dive over Hill 252.2!', 4.2);
                 this._launchGermanStuka(pt);
               } else {
+                if (this.voice) this.voice.play('artillery');
                 this.pushRadio('⚠️ Luftwaffe / Artillery Warning', '💥 German 15cm defensive barrage slamming our spearhead!', 4.2);
                 this._launchGermanArtillery(pt);
               }

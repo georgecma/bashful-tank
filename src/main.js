@@ -7,6 +7,7 @@ import { SupportSystem, getEnemyKillSupportPoints, LIGHT_ALLY_CALIBER_MULT } fro
 import { EnemyEntity, ENEMY_SPECS, resolveEnemyDirectionalHit } from './models/enemies.js';
 import { SoundEngine } from './audio/sfx.js';
 import { MusicManager } from './audio/music.js';
+import { VoiceManager } from './audio/voiceManager.js';
 import { GameHUD } from './ui/hud.js';
 import { TouchController } from './ui/touchControls.js';
 import { HISTORIC_BATTLES, getHistoricBattleById } from './battles/catalog.js';
@@ -21,6 +22,7 @@ class BashfulKV2Game {
     this.gameScene = new GameScene(this.canvas);
     this.sfx = new SoundEngine();
     this.music = new MusicManager();
+    this.voice = new VoiceManager({ music: this.music, sfx: this.sfx });
     this.world = new ForestWorld(this.gameScene.scene);
     this.combat = new CombatSystem(this.gameScene.scene, this.sfx);
     this.support = new SupportSystem(this.gameScene.scene, this.combat, this.sfx);
@@ -148,9 +150,17 @@ class BashfulKV2Game {
             e.alive = false;
             if (e.root && e.root.parent) e.root.parent.remove(e.root);
           }
-          if (this.battleDirector.sectorState.hill) {
-            this.battleDirector.sectorState.hill.progress = 1;
-            this.battleDirector.sectorState.hill.owner = 'soviet';
+          const hillSec = this.battleDirector.sectorState.hill;
+          if (hillSec) {
+            for (const e of this.enemies) {
+              if (!e.alive) continue;
+              if (Math.hypot(e.pos.x - hillSec.x, e.pos.z - hillSec.z) <= (hillSec.radius || 22) + 10) {
+                e.alive = false;
+                if (e.root && e.root.parent) e.root.parent.remove(e.root);
+              }
+            }
+            hillSec.progress = 1;
+            hillSec.owner = 'soviet';
             this.world.setSectorVisual('hill', 'soviet', 1);
           }
         }
@@ -471,6 +481,7 @@ class BashfulKV2Game {
       e.stopPropagation();
       this._unlockAudio();
       const muted = this.sfx.toggleMute();
+      this.voice.setMuted(muted);
       this.hud.setMutedIcon(muted);
     });
     const btnMusic = document.getElementById('btn-music');
@@ -552,11 +563,12 @@ class BashfulKV2Game {
   }
 
   _disposeHistoricBattle() {
+    this.voice.stop();
     if (this.battleDirector) {
       this.battleDirector.dispose();
       this.battleDirector = null;
     }
-    this.hud.setTier1SupportLabel('2× BT-7', '[1] Call 2× BT-7 Escort Tanks (35 pts · Max 4 active)');
+    this.hud.setTier1SupportLabel('2× BT-7', '[1] Call 2× BT-7 Escort Tanks (35 pts · Max 4 active)', 35);
   }
 
   _setupTitleShowcase() {
@@ -575,9 +587,12 @@ class BashfulKV2Game {
     renderHistoricBriefing(this.activeBattleCfg);
     this.mode = 'briefing';
     this.hud.showScreen('briefing');
+    this.voice.preloadKeys();
+    this.voice.play('briefing');
   }
 
   openPreBattleGarage() {
+    this.voice.stop();
     if (!this.activeBattleCfg) this.activeBattleCfg = HISTORIC_BATTLES[0];
     this.playMode = 'historic';
     this.preBattleGarage = true;
@@ -651,9 +666,11 @@ class BashfulKV2Game {
       support: this.support,
       sfx: this.sfx,
       music: this.music,
+      voice: this.voice,
       hud: this.hud,
       playCinematic: (cfg) => this._playCinematicShot(cfg),
     });
+    this.voice.preloadKeys();
     this.battleDirector.start(this.enemies);
 
     this.mode = 'playing';
@@ -704,6 +721,7 @@ class BashfulKV2Game {
     this.hud.showScreen(this.mode);
     this.music.setPaused(paused);
     if (paused) {
+      this.voice.stop();
       this.gameScene.cancelCinematic();
       this.hud.hideCinematicLetterbox();
       this.sfx.updateEngine(0, false);
@@ -2001,6 +2019,7 @@ class BashfulKV2Game {
             if (this.battleDirector._hqAlertCooldown <= 0) {
               this.battleDirector._hqAlertCooldown = 6.5;
               this.sfx.playBossWarning();
+              this.voice.play('hq_attack');
               this.hud.showRadioDispatch(
                 '🚨 PROKHOROVKA HQ UNDER FIRE!',
                 'German panzers are shelling Prokhorovka HQ—press [F1–F4] + [F7] to send a division to defend HQ!',
@@ -2066,6 +2085,7 @@ class BashfulKV2Game {
         this.touch.resetInputs();
         this.sfx.playVictory();
         this.music.playFinalVictory(this.sfx.ctx);
+        this.voice.play('victory', { force: true });
         const survivingAllies = this.battleDirector.allies.filter((a) => a.alive).length;
         const showHistoricVictoryPanel = () => {
           this.mode = 'victory';

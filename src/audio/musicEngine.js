@@ -247,9 +247,12 @@ export class MusicEngine {
 
   _effectiveMasterGain() {
     if (this.muted) return 0;
-    const base = Math.max(0, Math.min(1, this.volume)) * 0.34;
+    let g = Math.max(0, Math.min(1, this.volume)) * 0.34;
     // Soften gently to ~25% when the game is paused rather than hard-stopping
-    return this.paused ? base * 0.25 : base;
+    if (this.paused) g *= 0.25;
+    // Gently duck WWII marches while Historic Battle voice narration / radio speaks!
+    if (this.voiceDucked) g *= 0.48;
+    return g;
   }
 
   _applyMasterGain(rampSec = 0.06) {
@@ -279,6 +282,11 @@ export class MusicEngine {
   setPaused(paused) {
     this.paused = !!paused;
     this._applyMasterGain(0.12);
+  }
+
+  setVoiceDuck(ducked) {
+    this.voiceDucked = !!ducked;
+    this._applyMasterGain(ducked ? 0.16 : 0.42);
   }
 
   _createNoiseBuffer() {

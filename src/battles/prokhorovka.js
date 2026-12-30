@@ -386,6 +386,7 @@ export const PROKHOROVKA_BATTLE = {
         x: 20,
         z: -4,
         delay: 1.2,
+        voiceKey: 'katyusha',
         radio: {
           sender: '🚀 Guards Mortar Battery',
           text: 'Stalin\'s Organs firing! 20-rocket salvo slamming Oktyabrskiy Village square as the SS garrison scrambles!',
@@ -419,6 +420,7 @@ export const PROKHOROVKA_BATTLE = {
       name: 'Phase 2 · II SS Counter-Stroke & Das Reich HQ Assault',
       objective: 'Hold Oktyabrskiy Village & Smash the Das Reich Assault on HQ',
       holdDuration: 110,
+      voiceKey: 'phase2',
       openingRadio: {
         sender: '⚠️ Recon Intercept',
         text: 'Oktyabrskiy Village captured! Allies holding village perimeter—BRACE FOR IMPACT: Leibstandarte & heavy Das Reich columns incoming!',
@@ -442,6 +444,7 @@ export const PROKHOROVKA_BATTLE = {
         {
           // Wave 2: MAJOR SOUTHERN DAS REICH ASSAULT ON PROKHOROVKA HQ + Beat 2 Warning Pan!
           delay: 16,
+          voiceKey: 'das_reich',
           radio: { sender: '🚨 MAJOR DAS REICH ASSAULT ON HQ!', text: 'Heavy Das Reich column (Panther G, Pz. IVs, StuGs & StuH 42) storming the railway straight for Prokhorovka HQ—DIVERT AND DEFEND HQ!' },
           cinematic: {
             x: 74,
@@ -527,6 +530,7 @@ export const PROKHOROVKA_BATTLE = {
       name: 'Phase 3 · Storm Hill 252.2',
       objective: 'Breach the AT Ditch, Destroy the II SS Heavy Command Group & Seize Hill 252.2',
       triggerBossMusic: true,
+      voiceKey: 'phase3',
       openingRadio: {
         sender: '🚨 STAVKA PRIORITY — FINAL ASSAULT',
         text: 'Counter-attack broken! All Soviet armor UNLEASHED—cross the open steppe, breach the AT Ditch & storm Hill 252.2!',
