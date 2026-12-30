@@ -19,6 +19,9 @@ class BashfulKV2Game {
     this.edgeMarkersEl = document.getElementById('edge-markers');
     this.edgeMarkerPool = [];
     this._edgeVec = new THREE.Vector3();
+    // Off-map support UI is hidden in the simplified HUD; keep the feature disabled
+    // so its click-targeting can't block the cannon (see _triggerSupportSlot).
+    this.supportEnabled = false;
     this.sfx = new SoundEngine();
     this.music = new MusicManager();
     this.world = new ForestWorld(this.gameScene.scene);
@@ -517,6 +520,10 @@ class BashfulKV2Game {
   }
 
   _triggerSupportSlot(slot) {
+    // Off-map support (BT-7 / Il-2 / Katyusha) is hidden in the simplified UI. It's
+    // disabled so its ground-targeting mode can never swallow a left-click meant to
+    // fire the cannon. Flip `supportEnabled` to re-enable the whole feature.
+    if (!this.supportEnabled) return;
     const initialPt = this.aimMode === 'mouse' ? this.mouseGround : this.playerPos;
     const res = this.support.triggerSlot(slot, this.playerPos, this.world, initialPt);
     const isEnteringTarget = res && (res.action === 'target_il2' || res.action === 'target_katyusha');
