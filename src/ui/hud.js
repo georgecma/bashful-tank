@@ -68,11 +68,26 @@ export class GameHUD {
     this.hqBarTitle = document.getElementById('hq-bar-title');
     this.hqHpFill = document.getElementById('hq-hp-fill');
     this.hqAlertBanner = document.getElementById('hq-alert-banner');
-    this.allyStanceVal = document.getElementById('ally-stance-val');
+    this.cmdGroupBtns = Array.from(document.querySelectorAll('.cmd-grp-btn[data-ally-group]'));
+    this.cmdOrderBtns = Array.from(document.querySelectorAll('.cmd-ord-btn[data-ally-order]'));
+    this.cmdCntEls = {
+      light: document.getElementById('cmd-cnt-light'),
+      medium: document.getElementById('cmd-cnt-medium'),
+      heavy: document.getElementById('cmd-cnt-heavy'),
+      all: document.getElementById('cmd-cnt-all'),
+    };
+    this.cmdOrdEls = {
+      light: document.getElementById('cmd-ord-light'),
+      medium: document.getElementById('cmd-ord-medium'),
+      heavy: document.getElementById('cmd-ord-heavy'),
+    };
     this.radioDispatch = document.getElementById('radio-dispatch');
     this.radioSender = document.getElementById('radio-sender');
     this.radioText = document.getElementById('radio-text');
     this.radioTimer = null;
+    this.cinematicOverlay = document.getElementById('cinematic-overlay');
+    this.cinematicCaption = document.getElementById('cinematic-caption');
+    this.cinematicSkipBtn = document.getElementById('btn-cinematic-skip');
     this.briefingOverlay = document.getElementById('briefing-overlay');
     this.fhqLabel1 = document.getElementById('fhq-label-1');
     this.fhqCost1 = document.getElementById('fhq-cost-1');
@@ -163,6 +178,27 @@ export class GameHUD {
     }, Math.round(durationSec * 1000));
   }
 
+  showCinematicLetterbox(caption) {
+    if (!this.cinematicOverlay) return;
+    if (this.cinematicCaption) this.cinematicCaption.textContent = caption || '';
+    document.body.classList.add('cinematic-active');
+    this.cinematicOverlay.classList.remove('hidden');
+    requestAnimationFrame(() => {
+      this.cinematicOverlay.classList.add('active');
+    });
+  }
+
+  hideCinematicLetterbox() {
+    document.body.classList.remove('cinematic-active');
+    if (!this.cinematicOverlay) return;
+    this.cinematicOverlay.classList.remove('active');
+    setTimeout(() => {
+      if (this.cinematicOverlay && !this.cinematicOverlay.classList.contains('active')) {
+        this.cinematicOverlay.classList.add('hidden');
+      }
+    }, 340);
+  }
+
   setTier1SupportLabel(label, titleText, cost = null) {
     if (this.fhqLabel1) this.fhqLabel1.textContent = label;
     if (this.fhqCost1 && cost !== null) this.fhqCost1.textContent = String(cost);
@@ -188,13 +224,47 @@ export class GameHUD {
     this.btnMusic.setAttribute('aria-pressed', muted ? 'true' : 'false');
   }
 
+  updateCommandDeck({ selectedGroup, counts, orders }) {
+    const glyphs = { push: '⚔', rally: '🛡', defend_hq: '🚩' };
+    for (const grp of ['light', 'medium', 'heavy', 'all']) {
+      if (this.cmdCntEls[grp]) {
+        this.cmdCntEls[grp].textContent = String(counts[grp] ?? 0);
+      }
+    }
+    for (const cls of ['light', 'medium', 'heavy']) {
+      const el = this.cmdOrdEls[cls];
+      if (el) {
+        const ord = orders[cls] || 'push';
+        el.textContent = glyphs[ord] || '⚔';
+        el.className = `cmd-ord ord-${ord}`;
+      }
+    }
+    for (const btn of this.cmdGroupBtns) {
+      const g = btn.dataset.allyGroup;
+      btn.classList.toggle('is-selected', g === selectedGroup);
+      btn.classList.toggle('is-empty', (counts[g] ?? 0) === 0);
+    }
+    // Highlight the active order for the selected group (or if ALL share the same order!)
+    let activeOrder = null;
+    if (selectedGroup === 'all') {
+      if (orders.light === orders.medium && orders.medium === orders.heavy) {
+        activeOrder = orders.light;
+      }
+    } else {
+      activeOrder = orders[selectedGroup] || 'push';
+    }
+    for (const btn of this.cmdOrderBtns) {
+      btn.classList.toggle('is-active', btn.dataset.allyOrder === activeOrder);
+    }
+  }
+
   updateStats({
     stageTitle,
     outpostsLeft,
     objectiveOverride = null,
     hqPost = null,
     hqUnderAttack = false,
-    allyStanceLabel = null,
+    commandDeck = null,
     boss,
     lives = 3,
     maxLives = 3,
@@ -218,8 +288,8 @@ export class GameHUD {
           ? `🚨 ${hqPost.label || 'HQ'} UNDER ATTACK · ${hqPct}%`
           : `🚩 ${hqPost.label || 'HQ'} INTEGRITY · ${hqPct}%`;
         this.hqHpFill.style.width = `${hqPct}%`;
-        if (this.allyStanceVal && allyStanceLabel) {
-          this.allyStanceVal.textContent = allyStanceLabel;
+        if (commandDeck) {
+          this.updateCommandDeck(commandDeck);
         }
       } else {
         this.hqBarWrap.classList.add('hidden');

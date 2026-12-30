@@ -681,7 +681,7 @@ export class CombatSystem {
       x,
       z,
       age: 0,
-      life: 28,
+      life: 60,
       persistent,
     });
   }
@@ -835,7 +835,7 @@ export class CombatSystem {
       pt.mesh.material.opacity = Math.max(0, 1 - prog);
     }
 
-    // 3. Update Pickups
+    // 3. Update Pickups (elevated cleanly over Hill 252.2 & Railway Berm; 60s lifetime!)
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.age += dt;
@@ -852,8 +852,9 @@ export class CombatSystem {
         const pull = dt * 7.5;
         pk.x += (dx / dist) * pull;
         pk.z += (dz / dist) * pull;
-        pk.mesh.position.set(pk.x, 0.85, pk.z);
       }
+      const gY = world && world.getGroundHeight ? world.getGroundHeight(pk.x, pk.z) : 0;
+      pk.mesh.position.set(pk.x, gY + 0.85, pk.z);
 
       if (dist < playerRadius + 1.35) {
         callbacks.onPickup(pk);

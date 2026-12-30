@@ -52,7 +52,7 @@ export const PROKHOROVKA_BATTLE = {
       '08:30 Opening Katyusha barrage targets German static gunpits inside Oktyabrskiy Village.',
       'Wide 3-lane Soviet offensive: 18th & 29th Tank Corps storm the village, then hold & patrol until Phase 3.',
       'Terrain matters: roads give +12% speed; Hill 252.2 slopes (~0.62× uphill) & the railway berm (~0.45×) slow armor.',
-      'Press [F] anytime to command Soviet armor (PUSH FRONT · RALLY TO KV-2 · DEFEND HQ). Summon T-70Ms with [1].',
+      'Command divisions Mount & Blade style: [F1–F4] select Light/Med/Heavy/All → [F5] Push · [F6] Rally KV-2 · [F7] Defend HQ.',
     ],
     reconIntel: [
       'CONFIRMED: Heavy static defenses (PaK 40s, MG42s, Czech hedgehogs) fortify Oktyabrskiy Village; mobile panzers may sally out!',
@@ -195,11 +195,11 @@ export const PROKHOROVKA_BATTLE = {
       { kind: 'cottage', x: 2, z: -8, rotY: -0.12 },
     ],
 
-    // Friendly Soviet Prokhorovka HQ Command Bunker (must not fall!)
+    // Friendly Soviet Prokhorovka HQ Command Bunker (360 HP — must actively defend or it WILL fall!)
     hqPost: {
       x: 122,
       z: -18,
-      hp: 750,
+      hp: 360,
       radius: 4.5,
       label: 'PROKHOROVKA HQ',
     },
@@ -370,26 +370,32 @@ export const PROKHOROVKA_BATTLE = {
       objective: 'Break the SS Garrison & Capture Oktyabrskiy Village',
       openingRadio: {
         sender: '📻 5th Guards Tank Army HQ',
-        text: '08:30! Three Soviet spearheads advancing across the steppe—lead the push into Oktyabrskiy Village! Katyushas standing by for your approach!',
+        text: '08:30! Katyusha barrage inbound on Oktyabrskiy Village as German panzers scramble to disperse—charge in across all three lanes!',
       },
-      // Mobile German panzers immediately disperse & sally out at T=0.5s into 3 combat teams BEFORE the Katyusha fires!
+      // Mobile German panzers scramble to disperse at T=0.7s right as the T=1.2s timed Katyusha rains down!
       sallyEvent: {
-        delay: 0.5,
+        delay: 0.7,
         radio: {
           sender: '⚠️ Forward Recon Spotter',
-          text: 'German panzers dispersing out of Oktyabrskiy Village into 3 combat groups—meeting engagement across the whole front!',
+          text: 'German panzers dispersing out of Oktyabrskiy Village into 3 combat groups through the rocket smoke!',
         },
       },
-      // Delayed until player KV-2 nears Oktyabrskiy Village (x <= 66) so you SEE the dramatic rocket barrage land!
+      // Timed battle-start opening barrage + Beat 1 Cinematic Camera Pan (watches rockets hit as panzers scatter!)
       openingStrike: {
         kind: 'ally_katyusha',
-        x: 16,
+        x: 20,
         z: -4,
-        triggerPlayerX: 66,
-        fallbackDelay: 18.0,
+        delay: 1.2,
         radio: {
           sender: '🚀 Guards Mortar Battery',
-          text: 'Stalin\'s Organs firing! Katyusha salvo screaming down onto Oktyabrskiy Village square—charge in behind the smoke!',
+          text: 'Stalin\'s Organs firing! 20-rocket salvo slamming Oktyabrskiy Village square as the SS garrison scrambles!',
+        },
+        cinematic: {
+          x: 20,
+          z: -4,
+          duration: 5.6,
+          zoom: 1.24,
+          caption: '🚀 08:30 KATYUSHA BARRAGE · OKTYABRSKIY VILLAGE',
         },
       },
       alliedWaves: [
@@ -434,9 +440,16 @@ export const PROKHOROVKA_BATTLE = {
           ],
         },
         {
-          // Wave 2: MAJOR SOUTHERN DAS REICH ASSAULT ON PROKHOROVKA HQ + Village South Flank!
+          // Wave 2: MAJOR SOUTHERN DAS REICH ASSAULT ON PROKHOROVKA HQ + Beat 2 Warning Pan!
           delay: 16,
           radio: { sender: '🚨 MAJOR DAS REICH ASSAULT ON HQ!', text: 'Heavy Das Reich column (Panther G, Pz. IVs, StuGs & StuH 42) storming the railway straight for Prokhorovka HQ—DIVERT AND DEFEND HQ!' },
+          cinematic: {
+            x: 74,
+            z: 130,
+            duration: 4.0,
+            zoom: 1.24,
+            caption: '🚨 DAS REICH FLANK ASSAULT · PROKHOROVKA HQ THREATENED',
+          },
           units: [
             { type: 'panther_g', x: 74, z: 136, yaw: Math.PI, sectorTarget: [114, -18], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_tri' },
             { type: 'pz4_h', x: 66, z: 138, yaw: Math.PI, sectorTarget: [114, -18], alerted: true, unlimitedEngageRange: true },
@@ -519,15 +532,36 @@ export const PROKHOROVKA_BATTLE = {
         text: 'Counter-attack broken! All Soviet armor UNLEASHED—cross the open steppe, breach the AT Ditch & storm Hill 252.2!',
       },
       alliedStrike: { kind: 'ally_il2', from: [-24, -24], to: [-112, -36], delay: 4.5 },
+      // Beat 3 Cinematic Camera Reveal: glides onto Hill 252.2 as the Command Tiger I, Ferdinand & Il-2 converge!
+      cinematic: {
+        delay: 4.2,
+        x: -108,
+        z: -36,
+        duration: 5.2,
+        zoom: 1.3,
+        caption: '⚔️ II SS HEAVY COMMAND GROUP · HILL 252.2',
+      },
+      // Beat 4 Victory Finale: sweeping orbit around captured Hill 252.2 before showing Victory screen!
+      victoryCinematic: {
+        x: -106,
+        z: -36,
+        duration: 5.0,
+        zoom: 1.18,
+        orbitSpeed: 0.62,
+        caption: '🏆 HILL 252.2 CAPTURED · VICTORY AT PROKHOROVKA!',
+      },
       alliedWaves: [
         {
-          delay: 5,
-          radio: { sender: '📻 5th Guards Tank Army', text: 'All reserves committed! Follow the Il-2 strike across the Anti-Tank Ditch and take Hill 252.2!' },
+          delay: 4,
+          radio: { sender: '📻 5th Guards Tank Army', text: 'Heavy breakthrough echelon committed (KV-1s, SU-152s & T-34-76s)! Follow the Il-2 strike across the AT Ditch!' },
           units: [
             { type: 'kv1', x: 112, z: -56, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
-            { type: 'su152', x: 114, z: -40, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
-            { type: 't34_76', x: 110, z: -24, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
-            { type: 't34_76', x: 114, z: -70, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
+            { type: 'kv1', x: 110, z: -22, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
+            { type: 'su152', x: 116, z: -42, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
+            { type: 'su152', x: 114, z: -12, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
+            { type: 't34_76', x: 108, z: -68, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
+            { type: 't34_76', x: 106, z: -32, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
+            { type: 't34_76', x: 108, z: 2, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
           ],
         },
       ],
@@ -625,11 +659,11 @@ export const PROKHOROVKA_BATTLE = {
           unlimitedEngageRange: true,
         },
       ],
-      // FINITE RESERVE WAVES (4 waves every 20s = 12 tanks total, then STOPS with a radio callout!):
-      // Replaces endless spawning so breaching the AT Ditch triggers an intense, winnable climax!
+      // FINITE RESERVE WAVES (4 waves every 16s = 12 tanks total, then STOPS with a radio callout!):
+      // Timed cleanly to arrive throughout the ~48-65s Hill 252.2 summit capture!
       desperateFlood: {
-        intervalSec: 20,
-        strikeIntervalSec: 28,
+        intervalSec: 16,
+        strikeIntervalSec: 26,
         maxTotalUnits: 12,
         maxTotalStrikes: 3,
         maxActiveAxis: 20,

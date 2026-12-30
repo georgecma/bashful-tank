@@ -1478,7 +1478,9 @@ export class EnemyEntity {
       const alignCost = c.aimErr * (this.isCasemate ? 4.5 : 3.0);
       // Strong hysteresis bonus for sticking with current valid target
       const stickyBonus = c.ref === this.lockedTarget ? -5.5 : 0;
-      const score = c.d + alignCost + arcPenalty + stickyBonus;
+      // HQ-bound Axis raiders decisively focus fire on Prokhorovka HQ once within shelling range!
+      const hqPriorityBonus = c.ref && c.ref.isHqPost ? -13 : 0;
+      const score = c.d + alignCost + arcPenalty + stickyBonus + hqPriorityBonus;
       if (score < bestScore) {
         bestScore = score;
         best = c;
@@ -1506,9 +1508,17 @@ export class EnemyEntity {
     this.updateVisuals(dt);
 
     // Sticky, hysteresis-stabilized & firing-arc-aware target selection (KV-2, Soviet allies, & Prokhorovka HQ)
+    const hqDist =
+      world && world.hqPost && world.hqPost.alive
+        ? Math.hypot(world.hqPost.x - this.pos.x, world.hqPost.z - this.pos.z)
+        : Infinity;
+    const isHqRaider =
+      this.sectorTarget &&
+      world?.hqPost &&
+      Math.hypot(this.sectorTarget.x - world.hqPost.x, this.sectorTarget.z - world.hqPost.z) < 28;
     const combatAllies =
-      world && world.hqPost && world.hqPost.alive && this.pos.distanceTo(new THREE.Vector3(world.hqPost.x, 0, world.hqPost.z)) < 50
-        ? [...allies, { alive: true, pos: new THREE.Vector3(world.hqPost.x, 0, world.hqPost.z) }]
+      hqDist < 54
+        ? [...allies, { alive: true, isHqPost: !!isHqRaider, pos: new THREE.Vector3(world.hqPost.x, 0, world.hqPost.z) }]
         : allies;
     playerPos = this._selectCombatTarget(dt, playerPos, combatAllies);
 

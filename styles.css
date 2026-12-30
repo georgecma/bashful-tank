@@ -1654,8 +1654,8 @@ body.touch-ui .ctrl-box {
   position: fixed;
   top: 126px;
   left: 16px;
-  width: 274px;
-  padding: 7px 11px;
+  width: 294px;
+  padding: 8px 10px 9px;
   z-index: 16;
   border-color: rgba(232, 74, 58, 0.55);
   pointer-events: auto;
@@ -1674,26 +1674,166 @@ body.touch-ui .ctrl-box {
   to { box-shadow: 0 0 24px rgba(255, 76, 56, 0.95); }
 }
 
-.ally-stance-btn {
-  margin-top: 7px;
-  width: 100%;
-  background: rgba(42, 62, 34, 0.92);
-  color: #e6f5d5;
-  border: 1px solid rgba(154, 232, 134, 0.45);
+/* Mount & Blade Style Allied Division Command Deck */
+.cmd-deck {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.cmd-deck-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #cdd8bc;
+  margin-bottom: 5px;
+}
+
+.cmd-deck-hint {
+  color: #9cb089;
+  font-weight: 700;
+  letter-spacing: 0.25px;
+}
+
+.cmd-group-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-bottom: 5px;
+}
+
+.cmd-grp-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 2px;
   border-radius: 7px;
-  padding: 4px 8px;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
+  background: rgba(34, 46, 28, 0.88);
+  border: 1px solid rgba(154, 196, 128, 0.3);
+  color: #dbe8cc;
   cursor: pointer;
-  text-align: center;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
 }
-.ally-stance-btn:hover {
-  background: rgba(62, 92, 48, 0.96);
-  border-color: #ffd97d;
+
+.cmd-grp-btn:hover {
+  background: rgba(54, 74, 44, 0.96);
+  border-color: rgba(255, 217, 125, 0.72);
 }
-.ally-stance-btn strong {
+
+.cmd-grp-btn.is-selected {
+  background: linear-gradient(180deg, rgba(122, 92, 32, 0.92), rgba(76, 56, 18, 0.95));
+  border-color: #ffd166;
+  color: #fff6d6;
+  box-shadow: 0 0 10px rgba(255, 209, 102, 0.4);
+}
+
+.cmd-grp-btn.is-empty:not(.is-selected) {
+  opacity: 0.52;
+}
+
+.cmd-key {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.42);
   color: #ffd97d;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+}
+
+.cmd-tank-svg {
+  width: 38px;
+  height: 15px;
+  display: block;
+  margin: 1px 0 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
+
+.cmd-name {
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.35px;
+  line-height: 1.05;
+}
+
+/* Mobile / Touch UI: keep Command Deck ultra-compact with crisp words only (hide silhouettes & F-keys) */
+body.touch-ui .cmd-tank-svg,
+body.touch-ui .cmd-key,
+body.touch-ui .cmd-deck-hint {
+  display: none;
+}
+
+body.touch-ui .hq-bar-wrap {
+  width: 224px;
+  padding: 6px 8px;
+}
+
+@media (max-width: 780px) {
+  .cmd-tank-svg {
+    display: none;
+  }
+}
+
+.cmd-meta {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #eaf5d8;
+}
+
+.cmd-ord.ord-push { color: #7ef29a; }
+.cmd-ord.ord-rally { color: #ffd97d; }
+.cmd-ord.ord-defend_hq { color: #ff7b6b; }
+
+.cmd-order-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.cmd-ord-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  background: rgba(28, 38, 24, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #d6e2c8;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.cmd-ord-btn:hover {
+  background: rgba(52, 72, 42, 0.95);
+  border-color: rgba(255, 217, 125, 0.65);
+}
+
+.cmd-ord-btn[data-ally-order="push"].is-active {
+  background: rgba(34, 92, 48, 0.94);
+  border-color: #7ef29a;
+  color: #e8ffed;
+}
+
+.cmd-ord-btn[data-ally-order="rally"].is-active {
+  background: rgba(114, 84, 24, 0.94);
+  border-color: #ffd166;
+  color: #fff6d6;
+}
+
+.cmd-ord-btn[data-ally-order="defend_hq"].is-active {
+  background: rgba(128, 32, 26, 0.94);
+  border-color: #ff6e5e;
+  color: #ffe6e2;
 }
 
 .hq-alert-banner {
@@ -1719,6 +1859,95 @@ body.touch-ui .ctrl-box {
 
 .hq-alert-banner.below-boss {
   top: 68px;
+}
+
+/* Cinematic Camera Widescreen Letterbox Overlay */
+.cinematic-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.cinematic-overlay.active {
+  opacity: 1;
+}
+
+.cinematic-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 52px;
+  background: linear-gradient(180deg, rgba(10, 12, 9, 0.96), rgba(14, 17, 12, 0.92));
+  border-color: rgba(255, 209, 102, 0.32);
+  transition: transform 0.34s cubic-bezier(0.22, 0.85, 0.32, 1);
+}
+
+.cinematic-bar.top {
+  top: 0;
+  border-bottom: 1px solid rgba(255, 209, 102, 0.3);
+  transform: translateY(-100%);
+}
+
+.cinematic-bar.bottom {
+  bottom: 0;
+  border-top: 1px solid rgba(255, 209, 102, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 22px;
+  transform: translateY(100%);
+}
+
+.cinematic-overlay.active .cinematic-bar.top,
+.cinematic-overlay.active .cinematic-bar.bottom {
+  transform: translateY(0);
+}
+
+/* Smoothly fade gameplay HUD chrome during widescreen cinematics (keeps radio dispatch & letterbox crisp!) */
+body.cinematic-active .hud-panel,
+body.cinematic-active .foxhole-hq-hud,
+body.cinematic-active .hq-alert-banner {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.28s ease;
+}
+
+.cinematic-caption-wrap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(92vw, 920px);
+}
+
+.cinematic-caption {
+  color: #ffe299;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.cinematic-skip-btn {
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ece6d2;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cinematic-skip-btn:hover {
+  background: rgba(255, 209, 102, 0.26);
+  color: #fff6dc;
 }
 
 .hq-title {

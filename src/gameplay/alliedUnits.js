@@ -155,6 +155,7 @@ export class HistoricAlliedUnit {
     this.isPlayerEscort = !!options.isPlayerEscort;
     this.squad = options.squad || '5th Guards Tank Army';
     this.order = options.order || 'advance_sector'; // 'advance_sector' | 'hold_sector' | 'escort_player' | 'static_defense'
+    this.stance = options.stance || (this.isPlayerEscort ? 'rally' : 'push'); // Per-unit Mount & Blade order: 'push' | 'rally' | 'defend_hq'
     this.targetSector = options.targetSector || 'farm';
     this.hqIntercept = false;
     this.homePos = new THREE.Vector3(x, 0, z);
@@ -364,12 +365,13 @@ export class HistoricAlliedUnit {
       this.flankDir *= -1;
     }
 
+    const activeStance = this.stance || allyStance || 'push';
     const ditchX = world.stage?.atDitchNav?.x;
     const holdVillageLeash =
       phaseIndex < 2 &&
       !this.isStatic &&
       !this.isPlayerEscort &&
-      allyStance === 'push' &&
+      activeStance === 'push' &&
       ditchX !== undefined;
     const leashWestX = holdVillageLeash ? ditchX + 26 : -Infinity;
 
@@ -385,7 +387,7 @@ export class HistoricAlliedUnit {
         const d = this.pos.distanceTo(e.pos);
         if (d > scanRange) continue;
         let score = d - (e.isCommandUnit ? 9 : 0) - (e.type === 'pak40' || e.type === 'flak88' ? 5 : 0);
-        if ((this.hqIntercept || allyStance === 'defend_hq') && hqThreat && e === hqThreat) {
+        if ((this.hqIntercept || activeStance === 'defend_hq') && hqThreat && e === hqThreat) {
           score -= 22;
         }
         if (score < bestScore) {
@@ -409,8 +411,8 @@ export class HistoricAlliedUnit {
         desiredPos = evadePt;
         standOff = 2.0;
         urgencyMult = 1.18;
-      } else if (this.order === 'escort_player' || allyStance === 'rally') {
-        // PRIORITY 2a: Player Escorts OR [F] RALLY TO KV-2 — fan out in a spacious escort wedge around KV-2!
+      } else if (activeStance === 'rally') {
+        // PRIORITY 2a: [F6] RALLY TO KV-2 (or default Foxhole HQ escort) — fan out in an armored wedge around KV-2!
         this.orbitAngle += dt * 0.28;
         desiredPos = new THREE.Vector3(
           playerPos.x + Math.cos(this.orbitAngle) * this.orbitRadius,
@@ -418,8 +420,8 @@ export class HistoricAlliedUnit {
           playerPos.z + Math.sin(this.orbitAngle) * this.orbitRadius
         );
         standOff = 4.0;
-      } else if (allyStance === 'defend_hq' || (this.hqIntercept && hqThreat && hqThreat.alive)) {
-        // PRIORITY 2b: Defend Prokhorovka HQ / Intercept southern railway flankers!
+      } else if (activeStance === 'defend_hq' || (this.hqIntercept && hqThreat && hqThreat.alive)) {
+        // PRIORITY 2b: [F7] DEFEND HQ (or light-assist auto-peel on PUSH FRONT divisions)!
         if (hqThreat && hqThreat.alive) {
           desiredPos = hqThreat.pos.clone();
           standOff = 17;

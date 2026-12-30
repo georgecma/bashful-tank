@@ -13,7 +13,7 @@ import { buildJu87StukaModel } from '../models/axis/ju87Stuka.js';
  *   - Non-blocking radio narrative feed & strategic defeat / victory evaluation
  */
 export class HistoricBattleDirector {
-  constructor(battleCfg, { scene, world, combat, support, sfx, music, hud }) {
+  constructor(battleCfg, { scene, world, combat, support, sfx, music, hud, playCinematic = null }) {
     this.cfg = battleCfg;
     this.scene = scene;
     this.world = world;
@@ -22,6 +22,7 @@ export class HistoricBattleDirector {
     this.sfx = sfx;
     this.music = music;
     this.hud = hud;
+    this.playCinematic = playCinematic;
 
     this.group = new THREE.Group();
     this.scene.add(this.group);
@@ -30,6 +31,8 @@ export class HistoricBattleDirector {
     this.phaseIndex = 0; // 0 = Phase 1, 1 = Phase 2, 2 = Phase 3
     this.battleTime = 0;
     this.phaseTime = 0;
+    this.phase2HoldElapsed = 0;
+    this._villageThreatWarned = false;
 
     this.allies = [];
     this.enemyStrikes = []; // Active telegraphed German 15cm artillery & Ju-87G Stuka strikes!
@@ -46,7 +49,11 @@ export class HistoricBattleDirector {
     this.desperateSpawnedUnits = 0;
     this.desperateStrikesFired = 0;
     this.desperateExhaustedAnnounced = false;
-    this.allyStance = 'push'; // 'push' | 'rally' | 'defend_hq'
+    // Mount & Blade-style per-class division command state:
+    // F1=light, F2=medium, F3=heavy, F4=all -> F5=push, F6=rally, F7=defend_hq
+    this.selectedAllyGroup = 'all';
+    this.classOrders = { light: 'push', medium: 'push', heavy: 'push' };
+    this.allyStance = 'push'; // Kept synced with selected group for legacy callers
     this.hqUnderAttack = false;
     this.hqUnderFireTimer = 0;
     this.hqThreatEnemy = null;
@@ -93,23 +100,91 @@ export class HistoricBattleDirector {
     this.commandEnemies = [];
   }
 
-  cycleAllyStance() {
-    const order = ['push', 'rally', 'defend_hq'];
-    const idx = (order.indexOf(this.allyStance) + 1) % order.length;
-    this.allyStance = order[idx];
-    const msgs = {
-      push: ['📻 Allied Stance: PUSH FRONT', 'Soviet armor advancing to press the front line & objectives!'],
-      rally: ['📻 Allied Stance: RALLY TO KV-2', 'Mobile Soviet tanks forming an armored wedge around your KV-2!'],
-      defend_hq: ['📻 Allied Stance: DEFEND PROKHOROVKA HQ', 'All mobile Soviet armor falling back to shield Prokhorovka HQ!'],
+  selectAllyGroup(group) {
+    if (!['light', 'medium', 'heavy', 'all'].includes(group)) return this.selectedAllyGroup;
+    this.selectedAllyGroup = group;
+    if (group !== 'all') {
+      this.allyStance = this.classOrders[group] || 'push';
+    }
+    return this.selectedAllyGroup;
+  }
+
+  issueAllyOrder(order, explicitGroup = null) {
+    if (!['push', 'rally', 'defend_hq'].includes(order)) return null;
+    const grp = explicitGroup || this.selectedAllyGroup || 'all';
+    const targetClasses = grp === 'all' ? ['light', 'medium', 'heavy'] : [grp];
+
+    for (const cls of targetClasses) {
+      this.classOrders[cls] = order;
+    }
+    this.allyStance = order;
+
+    let affectedCount = 0;
+    for (const a of this.allies) {
+      if (!a.alive || a.isStatic) continue;
+      if (grp === 'all' || a.armorClass === grp) {
+        a.stance = order;
+        if (order === 'push' && !a.targetSector) {
+          a.targetSector = this.phaseIndex >= 2 ? 'hill' : 'farm';
+        }
+        affectedCount++;
+      }
+    }
+
+    const grpNames = {
+      light: 'LIGHT ARMOR',
+      medium: 'MEDIUM ARMOR',
+      heavy: 'HEAVY ARMOR',
+      all: 'ALL ARMOR',
     };
-    const [s, t] = msgs[this.allyStance];
-    this.pushRadio(s, t, 3.6);
-    return this.allyStance;
+    const orderInfo = {
+      push: ['⚔ PUSH FRONT', 'pressing the front line & objectives!'],
+      rally: ['🛡 RALLY TO KV-2', 'forming an armored wedge around your KV-2!'],
+      defend_hq: ['🚩 DEFEND HQ', 'falling back to shield Prokhorovka HQ!'],
+    };
+    const [oTitle, oDesc] = orderInfo[order];
+    this.pushRadio(
+      `📻 ${grpNames[grp]} (${affectedCount}) → ${oTitle}`,
+      affectedCount > 0
+        ? `${grpNames[grp]} ${oDesc}`
+        : `No mobile ${grpNames[grp].toLowerCase()} active yet—incoming reserves will follow ${oTitle}.`,
+      3.4
+    );
+    return { group: grp, order, count: affectedCount };
+  }
+
+  cycleAllyStance() {
+    const orderList = ['push', 'rally', 'defend_hq'];
+    const cur =
+      this.selectedAllyGroup === 'all'
+        ? this.classOrders.medium
+        : this.classOrders[this.selectedAllyGroup] || 'push';
+    const next = orderList[(orderList.indexOf(cur) + 1) % orderList.length];
+    this.issueAllyOrder(next);
+    return next;
+  }
+
+  getCommandDeckState() {
+    const counts = { light: 0, medium: 0, heavy: 0, all: 0 };
+    for (const a of this.allies) {
+      if (!a.alive || a.isStatic) continue;
+      if (counts[a.armorClass] !== undefined) counts[a.armorClass]++;
+      counts.all++;
+    }
+    return {
+      selectedGroup: this.selectedAllyGroup,
+      counts,
+      orders: { ...this.classOrders },
+    };
   }
 
   getAllyStanceLabel() {
-    if (this.allyStance === 'rally') return 'RALLY TO KV-2';
-    if (this.allyStance === 'defend_hq') return 'DEFEND HQ';
+    const cur =
+      this.selectedAllyGroup === 'all'
+        ? this.classOrders.medium
+        : this.classOrders[this.selectedAllyGroup] || 'push';
+    if (cur === 'rally') return 'RALLY TO KV-2';
+    if (cur === 'defend_hq') return 'DEFEND HQ';
     return 'PUSH FRONT';
   }
 
@@ -159,13 +234,18 @@ export class HistoricBattleDirector {
     const unit = new HistoricAlliedUnit(def.type, def.x, def.z, {
       yaw: def.yaw,
       order: def.order || 'advance_sector',
-      targetSector: def.targetSector || 'farm',
+      targetSector: def.targetSector || (this.phaseIndex >= 2 ? 'hill' : 'farm'),
       squad: def.squad || '5th Guards Tank Army',
       isPlayerEscort: !!def.isPlayerEscort,
       slotIndex: this.allies.length,
       camoOverride: this.pickSovietCamo(def.camoOverride),
       hideSpecialMarkings: this.cfg.camoTheater?.sovietHideMarkings !== false,
     });
+    // Summoned Foxhole HQ escorts spawn on RALLY TO KV-2 by default (obeying future F1/F4 orders);
+    // reinforcement waves automatically inherit their armor class's current Mount & Blade order!
+    if (!unit.isStatic && !def.isPlayerEscort) {
+      unit.stance = this.classOrders[unit.armorClass] || 'push';
+    }
     this.scene.add(unit.root);
     this.allies.push(unit);
     this.stats.alliesSpawned++;
@@ -246,6 +326,8 @@ export class HistoricBattleDirector {
   _beginPhase(index, enemiesArray) {
     this.phaseIndex = index;
     this.phaseTime = 0;
+    this.phase2HoldElapsed = 0;
+    this._villageThreatWarned = false;
     this.scheduledEvents = [];
     const phase = this.cfg.phases[index];
     if (!phase) return;
@@ -279,34 +361,44 @@ export class HistoricBattleDirector {
     }
 
     // Scripted opening allied Katyusha or Il-2 strike!
-    // Supports proximity-triggered launch (`triggerPlayerX`) so the player actually sees the
-    // Katyusha rockets rain down as they roll into Oktyabrskiy Village (with a fallback timer)!
+    // Supports proximity-triggered launch (`triggerPlayerX`) + optional cinematic camera pan!
     if (phase.openingStrike) {
       const os = phase.openingStrike;
+      const runStrike = () => {
+        if (os.radio) this.pushRadio(os.radio.sender, os.radio.text, 4.8);
+        if (os.kind === 'ally_katyusha') {
+          this.support.launchScriptedKatyusha(new THREE.Vector3(os.x, 0, os.z));
+        }
+        if (os.cinematic && this.playCinematic) {
+          this.playCinematic(os.cinematic);
+        }
+      };
       if (os.triggerPlayerX !== undefined) {
         this.scheduledEvents.push({
           time: os.fallbackDelay || 18.0,
           triggerPlayerX: os.triggerPlayerX,
           fired: false,
-          run: () => {
-            if (os.radio) this.pushRadio(os.radio.sender, os.radio.text, 4.8);
-            if (os.kind === 'ally_katyusha') {
-              this.support.launchScriptedKatyusha(new THREE.Vector3(os.x, 0, os.z));
-            }
-          },
+          run: runStrike,
         });
       } else {
         this.scheduledEvents.push({
           time: os.delay || 2.0,
           fired: false,
-          run: () => {
-            if (os.radio) this.pushRadio(os.radio.sender, os.radio.text, 4.8);
-            if (os.kind === 'ally_katyusha') {
-              this.support.launchScriptedKatyusha(new THREE.Vector3(os.x, 0, os.z));
-            }
-          },
+          run: runStrike,
         });
       }
+    }
+
+    // Optional phase-level cinematic beat (e.g., Phase 3 Hill 252.2 Command Group + Il-2 Reveal!)
+    if (phase.cinematic && this.playCinematic) {
+      const pc = phase.cinematic;
+      this.scheduledEvents.push({
+        time: pc.delay !== undefined ? pc.delay : 0.4,
+        fired: false,
+        run: () => {
+          this.playCinematic(pc);
+        },
+      });
     }
     if (phase.alliedStrike) {
       this.scheduledEvents.push({
@@ -347,7 +439,7 @@ export class HistoricBattleDirector {
       });
     }
 
-    // Enemy counter-attack waves (Phase 2)
+    // Enemy counter-attack waves (Phase 2) + optional dramatic warning camera pan!
     for (const w of phase.enemyWaves || []) {
       this.scheduledEvents.push({
         time: w.delay,
@@ -355,6 +447,9 @@ export class HistoricBattleDirector {
         run: () => {
           if (w.radio) this.pushRadio(w.radio.sender, w.radio.text, 5.8);
           for (const u of w.units) this.spawnEnemy({ ...u, phaseTag: 'phase2_counter' }, enemiesArray);
+          if (w.cinematic && this.playCinematic) {
+            this.playCinematic(w.cinematic);
+          }
         },
       });
     }
@@ -396,12 +491,9 @@ export class HistoricBattleDirector {
         this.spawnEnemy({ ...u, phaseTag: 'phase3_hill' }, enemiesArray);
         if (u.isCommandUnit) this.initialCommandCount++;
       }
-      // Redirect surviving mobile allies to storm Hill 252.2!
-      if (this.allyStance === 'defend_hq' && !this.hqUnderAttack) {
-        this.allyStance = 'push';
-      }
+      // Redirect surviving mobile allies to advance toward Hill 252.2 when on PUSH FRONT!
       for (const a of this.allies) {
-        if (a.alive && !a.isStatic && !a.isPlayerEscort) {
+        if (a.alive && !a.isStatic) {
           a.order = 'advance_sector';
           a.targetSector = 'hill';
         }
@@ -786,8 +878,16 @@ export class HistoricBattleDirector {
       return `Phase 1/3: Capture Oktyabrskiy Farm (${pct}%)`;
     }
     if (this.phaseIndex === 1) {
-      const rem = Math.max(0, Math.ceil((phase.holdDuration || 95) - this.phaseTime));
-      return `Phase 2/3: Repel Counter-Attack (${rem}s) · Defend HQ`;
+      const farm = this.sectorState.farm;
+      const pct = Math.round((farm?.progress || 0) * 100);
+      if (farm && farm.progress <= 0.05) {
+        return '🚨 VILLAGE LOST! Retake Oktyabrskiy Village to Resume!';
+      }
+      if (farm && farm.owner !== 'soviet') {
+        return `⚠️ VILLAGE CONTESTED (${pct}%) — HOLD PAUSED!`;
+      }
+      const rem = Math.max(0, Math.ceil((phase.holdDuration || 110) - this.phase2HoldElapsed));
+      return `Phase 2/3: Hold Oktyabrskiy Village (${rem}s) · Defend HQ`;
     }
     const aliveCmd = this.commandEnemies.filter((e) => e.alive).length;
     if (aliveCmd > 0) {
@@ -834,14 +934,15 @@ export class HistoricBattleDirector {
       this.hqUnderAttack = false;
     }
 
-    // Dynamically assign up to 3 closest mobile Soviet allies to peel back and intercept HQ threats!
+    // Light-assist auto-HQ intercept: ONLY divisions currently left on PUSH FRONT peel up to 2 nearby tanks;
+    // divisions explicitly ordered to RALLY TO KV-2 or DEFEND HQ strictly obey the player!
     for (const a of this.allies) a.hqIntercept = false;
-    if (this.hqThreatEnemy && this.allyStance === 'push') {
-      const mobile = this.allies
-        .filter((a) => a.alive && !a.isStatic && !a.isPlayerEscort)
+    if (this.hqThreatEnemy) {
+      const eligible = this.allies
+        .filter((a) => a.alive && !a.isStatic && a.stance === 'push')
         .sort((a, b) => a.pos.distanceTo(this.hqThreatEnemy.pos) - b.pos.distanceTo(this.hqThreatEnemy.pos));
-      for (let k = 0; k < Math.min(3, mobile.length); k++) {
-        mobile[k].hqIntercept = true;
+      for (let k = 0; k < Math.min(2, eligible.length); k++) {
+        eligible[k].hqIntercept = true;
       }
     }
 
@@ -893,15 +994,31 @@ export class HistoricBattleDirector {
         this._beginPhase(1, enemies);
       }
     }
-    // Check Phase 2 -> Phase 3 (Hold duration complete OR all Phase 2 counter-attackers destroyed after waves spawned!)
+    // Check Phase 2 -> Phase 3 (Tug-of-War Village Hold: countdown ONLY ticks while Soviet forces hold Oktyabrskiy Village!)
     else if (this.phaseIndex === 1) {
       const phase2 = this.cfg.phases[1];
+      const farm = this.sectorState.farm;
+      const villageHeld = farm && farm.owner === 'soviet' && farm.progress >= 0.72;
+      if (villageHeld) {
+        this.phase2HoldElapsed += dt;
+        if (farm.progress >= 0.9) this._villageThreatWarned = false;
+      } else if (farm && farm.progress < 0.6 && !this._villageThreatWarned) {
+        this._villageThreatWarned = true;
+        if (this.sfx && this.sfx.playBossWarning) this.sfx.playBossWarning();
+        this.pushRadio(
+          '🚨 OKTYABRSKIY VILLAGE OVERRUN!',
+          'German panzers are recapturing Oktyabrskiy Village! Hold countdown PAUSED—drive them out to resume the offensive!',
+          5.6
+        );
+      }
+
       const latestWaveDelay = (phase2.enemyWaves || []).reduce((m, w) => Math.max(m, w.delay || 0), 0);
       const allEnemyWavesSpawned = this.phaseTime >= latestWaveDelay + 4;
       const aliveCounter = enemies.filter((e) => e.alive && e.objectiveTag === 'phase2_counter').length;
       if (
-        this.phaseTime >= (phase2.holdDuration || 110) ||
-        (allEnemyWavesSpawned && aliveCounter === 0)
+        villageHeld &&
+        (this.phase2HoldElapsed >= (phase2.holdDuration || 110) ||
+          (allEnemyWavesSpawned && aliveCounter === 0))
       ) {
         this.stats.phasesCompleted = 2;
         this._beginPhase(2, enemies);
@@ -1064,20 +1181,38 @@ export class HistoricBattleDirector {
       if (dx * dx + dz * dz <= r2) axisScore += e.isCommandUnit ? 2.5 : 1.1;
     }
 
-    // Hill 252.2 captures ~3x slower than Oktyabrskiy Village so the mid-Phase-3 SS Reserve counter-push has real impact!
+    // Hill 252.2 captures deliberately slowly (~48-65s capped even with an allied swarm!)
+    // so all 4 finite II SS reserve waves arrive and contest the summit before victory!
     const isHill = secId === 'hill';
-    const clearBase = isHill ? 0.042 : 0.14;
-    const clearPerUnit = isHill ? 0.014 : 0.045;
-    const contestedRate = isHill ? 0.016 : 0.06;
+    const clearRate = isHill
+      ? Math.min(0.021, 0.011 + Math.min(sovietScore, 4.0) * 0.0024)
+      : 0.14 + sovietScore * 0.045;
+    const contestedRate = isHill ? 0.007 : 0.06;
 
     if (sovietScore > 0 && axisScore === 0) {
-      sec.progress = Math.min(1, sec.progress + dt * (clearBase + sovietScore * clearPerUnit));
+      sec.progress = Math.min(1, sec.progress + dt * clearRate);
     } else if (sovietScore > axisScore * 1.4 && axisScore < 2.0) {
       sec.progress = Math.min(1, sec.progress + dt * contestedRate);
+    } else if (isHill && axisScore > sovietScore && sec.progress > 0) {
+      // German reserve panzers cresting Hill 252.2 can push capture back if left unchallenged!
+      const hillDrain = Math.min(0.018, 0.006 + (axisScore - sovietScore) * 0.004);
+      sec.progress = Math.max(0, sec.progress - dt * hillDrain);
+    } else if (secId === 'farm' && this.phaseIndex === 1 && axisScore > sovietScore) {
+      // Phase 2 Tug-of-War: unopposed German panzers actively drain & recapture Oktyabrskiy Village!
+      const drainRate = 0.068 + (axisScore - sovietScore) * 0.028;
+      sec.progress = Math.max(0, sec.progress - dt * drainRate);
     }
 
-    const owner =
-      sec.progress >= 1 ? 'soviet' : sovietScore > 0 || sec.progress > 0.08 ? 'contested' : 'axis';
+    let owner = 'axis';
+    if (secId === 'farm' && this.phaseIndex === 1) {
+      // In Phase 2, keep Soviet control while >= 72% & not overwhelmed; drop to contested/axis as Germans push in!
+      if (sec.progress >= 0.72 && axisScore <= sovietScore * 1.15) owner = 'soviet';
+      else if (sec.progress <= 0.05) owner = 'axis';
+      else owner = 'contested';
+    } else {
+      owner =
+        sec.progress >= 1 ? 'soviet' : sovietScore > 0 || sec.progress > 0.08 ? 'contested' : 'axis';
+    }
     sec.owner = owner;
     this.world.setSectorVisual(secId, owner, sec.progress);
   }

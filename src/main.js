@@ -84,13 +84,23 @@ class BashfulKV2Game {
     this.touch = new TouchController({
       onFirePress: () => {
         this._unlockAudio();
-        if (this.mode === 'playing') {
+        if (this.mode === 'victory_cinematic' && e.code === 'Space') {
+        this._skipCinematic();
+        return;
+      }
+
+      if (this.mode === 'playing') {
           this._tryFirePlayer();
         }
       },
       onCenterTurret: () => {
         this._unlockAudio();
-        if (this.mode === 'playing') {
+        if (this.mode === 'victory_cinematic' && e.code === 'Space') {
+        this._skipCinematic();
+        return;
+      }
+
+      if (this.mode === 'playing') {
           this.aimMode = 'hull';
           this.hud.showBanner('Turret Re-Centered (Hull-Lock)', 1400);
         }
@@ -131,6 +141,18 @@ class BashfulKV2Game {
         const phaseParam = Number(urlParams.get('phase'));
         if (phaseParam >= 2 && phaseParam <= 3 && this.battleDirector) {
           this.battleDirector._beginPhase(phaseParam - 1, this.enemies);
+        }
+        if (urlParams.get('victory') === '1' && this.battleDirector) {
+          this.battleDirector._beginPhase(2, this.enemies);
+          for (const e of this.battleDirector.commandEnemies) {
+            e.alive = false;
+            if (e.root && e.root.parent) e.root.parent.remove(e.root);
+          }
+          if (this.battleDirector.sectorState.hill) {
+            this.battleDirector.sectorState.hill.progress = 1;
+            this.battleDirector.sectorState.hill.owner = 'soviet';
+            this.world.setSectorVisual('hill', 'soviet', 1);
+          }
         }
       }
     } else if (screenParam === 'garage') {
@@ -202,9 +224,22 @@ class BashfulKV2Game {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
+      // Intercept browser F1-F7 defaults (Help / Reload F5 / Focus URL / Caret) during Historic Battles!
+      if (
+        this.mode === 'playing' &&
+        this.playMode === 'historic' &&
+        this.battleDirector &&
+        ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7'].includes(e.code)
+      ) {
+        e.preventDefault();
+      }
       this.keys.add(e.code);
 
       if (e.code === 'Escape') {
+        if ((this.mode === 'playing' || this.mode === 'victory_cinematic') && this.gameScene.isCinematicActive()) {
+          this._skipCinematic();
+          return;
+        }
         if (this.mode === 'playing' && this.support.isTargeting()) {
           this.support.cancelTargeting();
           this.hud.showBanner('Support targeting cancelled — turret control restored.', 1600);
@@ -221,7 +256,16 @@ class BashfulKV2Game {
         }
       }
 
+      if (this.mode === 'victory_cinematic' && e.code === 'Space') {
+        this._skipCinematic();
+        return;
+      }
+
       if (this.mode === 'playing') {
+        if (e.code === 'Space' && this.gameScene.isCinematicActive()) {
+          this._skipCinematic();
+          return;
+        }
         if (e.code === 'Digit1' || e.code === 'Numpad1') {
           this._triggerSupportSlot(1);
         } else if (e.code === 'Digit2' || e.code === 'Numpad2') {
@@ -236,8 +280,15 @@ class BashfulKV2Game {
           this.aimMode = 'hull';
           this.hud.showBanner('Turret Re-Centered (Hull-Lock)', 1400);
         }
-        if (e.code === 'KeyF' && this.playMode === 'historic' && this.battleDirector) {
-          this.battleDirector.cycleAllyStance();
+        if (this.playMode === 'historic' && this.battleDirector) {
+          if (e.code === 'F1') this.battleDirector.selectAllyGroup('light');
+          else if (e.code === 'F2') this.battleDirector.selectAllyGroup('medium');
+          else if (e.code === 'F3') this.battleDirector.selectAllyGroup('heavy');
+          else if (e.code === 'F4') this.battleDirector.selectAllyGroup('all');
+          else if (e.code === 'F5') this.battleDirector.issueAllyOrder('push');
+          else if (e.code === 'F6') this.battleDirector.issueAllyOrder('rally');
+          else if (e.code === 'F7') this.battleDirector.issueAllyOrder('defend_hq');
+          else if (e.code === 'KeyF') this.battleDirector.cycleAllyStance();
         }
         if (e.code === 'Space') {
           this._tryFirePlayer();
@@ -366,6 +417,14 @@ class BashfulKV2Game {
         }
       });
     }
+    const cinSkipBtn = document.getElementById('btn-cinematic-skip');
+    if (cinSkipBtn) {
+      cinSkipBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      cinSkipBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._skipCinematic();
+      });
+    }
 
     // UI Buttons
     document.getElementById('btn-start').addEventListener('click', () => {
@@ -422,13 +481,22 @@ class BashfulKV2Game {
         this._toggleMusic();
       });
     }
-    const btnAllyStance = document.getElementById('btn-ally-stance');
-    if (btnAllyStance) {
-      btnAllyStance.addEventListener('pointerdown', (e) => e.stopPropagation());
-      btnAllyStance.addEventListener('click', (e) => {
+    // Mount & Blade Allied Division Command Deck clickable buttons (F1-F4 select -> F5-F7 order)
+    for (const btn of document.querySelectorAll('.cmd-grp-btn[data-ally-group]')) {
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this.playMode === 'historic' && this.battleDirector) {
-          this.battleDirector.cycleAllyStance();
+          this.battleDirector.selectAllyGroup(btn.dataset.allyGroup);
+        }
+      });
+    }
+    for (const btn of document.querySelectorAll('.cmd-ord-btn[data-ally-order]')) {
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.playMode === 'historic' && this.battleDirector) {
+          this.battleDirector.issueAllyOrder(btn.dataset.allyOrder);
         }
       });
     }
@@ -584,6 +652,7 @@ class BashfulKV2Game {
       sfx: this.sfx,
       music: this.music,
       hud: this.hud,
+      playCinematic: (cfg) => this._playCinematicShot(cfg),
     });
     this.battleDirector.start(this.enemies);
 
@@ -593,7 +662,35 @@ class BashfulKV2Game {
     this.music.playRandomPatrol(this.sfx.ctx);
   }
 
+  _playCinematicShot({ x, z, duration = 4.2, zoom = 1.22, orbitSpeed = 0, keepOnEnd = false, caption = '', onEnd = null }) {
+    if (this.mode !== 'playing' && this.mode !== 'victory_cinematic') return;
+    this.support.cancelTargeting();
+    this.hud.showCinematicLetterbox(caption);
+    this.gameScene.playCinematicShot({
+      x,
+      z,
+      duration,
+      zoom,
+      orbitSpeed,
+      keepOnEnd,
+      onEnd: () => {
+        this.hud.hideCinematicLetterbox();
+        this.spawnInvulnTimer = Math.max(this.spawnInvulnTimer, 1.0);
+        if (onEnd) onEnd();
+      },
+    });
+  }
+
+  _skipCinematic() {
+    if (!this.gameScene.isCinematicActive()) return;
+    this.gameScene.skipCinematic();
+    this.hud.hideCinematicLetterbox();
+    this.spawnInvulnTimer = Math.max(this.spawnInvulnTimer, 0.8);
+  }
+
   _returnToTitle() {
+    this.gameScene.cancelCinematic();
+    this.hud.hideCinematicLetterbox();
     this.sfx.updateEngine(0, false);
     this.music.setPaused(false);
     this.music.fadeOutAndStop(0.6);
@@ -607,6 +704,8 @@ class BashfulKV2Game {
     this.hud.showScreen(this.mode);
     this.music.setPaused(paused);
     if (paused) {
+      this.gameScene.cancelCinematic();
+      this.hud.hideCinematicLetterbox();
       this.sfx.updateEngine(0, false);
       this.touch.resetInputs();
       this.support.cancelTargeting();
@@ -1049,12 +1148,20 @@ class BashfulKV2Game {
       } else {
         this.hud.spawnCallout(`+${pts}`);
         // Pickup drop chance (Opel Supply Trucks guarantee a Honey-Berry Health Box;
-        // Boss escorts favor Honey-Berry repair crates when KV-2 HP < 60%!)
+        // Phase 3 Historic Battles boost drop rate to 58% with heavy Health-Kit bias so KV-2 can sustain the ridge fight!)
+        const isHistoricPhase3 = this.playMode === 'historic' && this.battleDirector?.phaseIndex === 2;
+        const dropChance = isHistoricPhase3 ? 0.58 : 0.38;
         if (enemy.type === 'opel_supply') {
           this.combat.spawnPickup(enemy.pos.x, enemy.pos.z, 'repair');
-        } else if (enemy.guaranteedPickup || Math.random() < 0.38) {
-          const escortRepairBias = enemy.isBossEscort && this.hp < this.maxHp * 0.6 && Math.random() < 0.75;
-          this.combat.spawnPickup(enemy.pos.x, enemy.pos.z, escortRepairBias ? 'repair' : null);
+        } else if (enemy.guaranteedPickup || Math.random() < dropChance) {
+          let forceRepair = false;
+          if (isHistoricPhase3) {
+            const repairBias = this.hp < this.maxHp * 0.65 ? 0.68 : 0.56;
+            forceRepair = Math.random() < repairBias;
+          } else if (enemy.isBossEscort && this.hp < this.maxHp * 0.6 && Math.random() < 0.75) {
+            forceRepair = true;
+          }
+          this.combat.spawnPickup(enemy.pos.x, enemy.pos.z, forceRepair ? 'repair' : null);
         }
       }
     }
@@ -1173,6 +1280,10 @@ class BashfulKV2Game {
    */
   _damagePlayer(hitInfo) {
     if (this.mode !== 'playing') return { bounced: false };
+    // Full player safety during cinematic camera pans + post-pan grace window!
+    if (this.gameScene.isCinematicActive() || this.spawnInvulnTimer > 0) {
+      return { bounced: false };
+    }
 
     const { damage, caliber, caliberLabel, originPos, isMortar } =
       typeof hitInfo === 'number'
@@ -1432,8 +1543,9 @@ class BashfulKV2Game {
       (this.keys.has('ArrowLeft') || this.keys.has('KeyA') ? 1 : 0) -
       (this.keys.has('ArrowRight') || this.keys.has('KeyD') ? 1 : 0);
 
-    const throttle = keyThrottle !== 0 ? keyThrottle : this.touch.throttle;
-    const steer = keySteer !== 0 ? keySteer : this.touch.steer;
+    const inCinematic = this.gameScene.isCinematicActive();
+    const throttle = inCinematic ? 0 : (keyThrottle !== 0 ? keyThrottle : this.touch.throttle);
+    const steer = inCinematic ? 0 : (keySteer !== 0 ? keySteer : this.touch.steer);
 
     const topSpd = this._getTopSpeed();
     const fwdX = Math.sin(this.playerYaw);
@@ -1537,9 +1649,9 @@ class BashfulKV2Game {
       touchTurretError = Math.abs(delta - step);
     }
 
-    // Hold Space, manual FIRE button, OR pull Right Aim Stick into outer fire ring (once aligned!)
+    // Hold Space, manual FIRE button, OR pull Right Aim Stick into outer fire ring (paused during cinematics!)
     const stickAutoFire = this.touch.aimFireActive && touchTurretError < 0.28;
-    if ((this.keys.has('Space') || this.touch.fireHeld || stickAutoFire) && this.reloadTimer <= 0) {
+    if (!inCinematic && (this.keys.has('Space') || this.touch.fireHeld || stickAutoFire) && this.reloadTimer <= 0) {
       this._tryFirePlayer();
       if (stickAutoFire && navigator.vibrate) {
         try { navigator.vibrate(18); } catch (_) {}
@@ -1891,7 +2003,7 @@ class BashfulKV2Game {
               this.sfx.playBossWarning();
               this.hud.showRadioDispatch(
                 '🚨 PROKHOROVKA HQ UNDER FIRE!',
-                'German panzers are shelling Prokhorovka HQ—press [F] to defend HQ or intercept!',
+                'German panzers are shelling Prokhorovka HQ—press [F1–F4] + [F7] to send a division to defend HQ!',
                 4.8
               );
             }
@@ -1950,23 +2062,55 @@ class BashfulKV2Game {
         this.hud.showRadioDispatch(bRes.radioEvent.sender, bRes.radioEvent.text, bRes.radioEvent.duration);
       }
       if (bRes.status === 'victory') {
-        this.mode = 'victory';
         this.sfx.updateEngine(0, false);
         this.touch.resetInputs();
         this.sfx.playVictory();
         this.music.playFinalVictory(this.sfx.ctx);
-        this.hud.renderEndScreen({
-          victory: true,
-          score: this.score,
-          kills: this.totalKills,
-          trees: this.world.treesToppledCount,
-          best: Math.max(this.bestScore, this.score),
-        });
         const survivingAllies = this.battleDirector.allies.filter((a) => a.alive).length;
-        this.hud.endBadge.textContent = `HISTORIC VICTORY · ${this.activeBattleCfg.date.toUpperCase()}`;
-        this.hud.endTitle.textContent = 'PROKHOROVKA SECURED!';
-        this.hud.endDesc.textContent = `The II SS Panzer Corps advance is broken! Hill 252.2 and Oktyabrskiy State Farm are in Soviet hands with ${survivingAllies} allied units standing strong alongside Bashful Fox.`;
-        this.hud.showScreen('victory');
+        const showHistoricVictoryPanel = () => {
+          this.mode = 'victory';
+          this.hud.hideCinematicLetterbox();
+          this.hud.renderEndScreen({
+            victory: true,
+            score: this.score,
+            kills: this.totalKills,
+            trees: this.world.treesToppledCount,
+            best: Math.max(this.bestScore, this.score),
+          });
+          this.hud.endBadge.textContent = `HISTORIC VICTORY · ${this.activeBattleCfg.date.toUpperCase()}`;
+          this.hud.endTitle.textContent = 'PROKHOROVKA SECURED!';
+          this.hud.endDesc.textContent = `The II SS Panzer Corps advance is broken! Hill 252.2 and Oktyabrskiy State Farm are in Soviet hands with ${survivingAllies} allied units standing strong alongside Bashful Fox.`;
+          this.hud.showScreen('victory');
+        };
+
+        const phase3 = this.activeBattleCfg?.phases?.[2];
+        const vc = phase3?.victoryCinematic;
+        // Clear remaining shattered German defenders on the map in celebratory blasts!
+        for (const other of this.enemies) {
+          if (other.alive) {
+            other.alive = false;
+            if (other.root && other.root.parent) other.root.parent.remove(other.root);
+            this.combat.spawnExplosion(other.pos, 0.9, false);
+          }
+        }
+        if (vc) {
+          // Beat 4: Sweeping hero orbit around the captured Hill 252.2 summit before Victory screen!
+          this.mode = 'victory_cinematic';
+          this.gameScene.reticleGroup.visible = false;
+          this.gameScene.reloadRing.group.visible = false;
+          this._playCinematicShot({
+            x: vc.x,
+            z: vc.z,
+            duration: vc.duration || 5.0,
+            zoom: vc.zoom || 1.18,
+            orbitSpeed: vc.orbitSpeed || 0.62,
+            keepOnEnd: true,
+            caption: vc.caption || '🏆 VICTORY!',
+            onEnd: showHistoricVictoryPanel,
+          });
+        } else {
+          showHistoricVictoryPanel();
+        }
         return;
       }
       if (bRes.status === 'defeat_hq') {
@@ -2024,7 +2168,7 @@ class BashfulKV2Game {
       objectiveOverride: this.battleDirector ? this.battleDirector.getCurrentObjectiveText() : null,
       hqPost: this.battleDirector ? this.world.hqPost : null,
       hqUnderAttack: this.battleDirector ? this.battleDirector.hqUnderAttack : false,
-      allyStanceLabel: this.battleDirector ? this.battleDirector.getAllyStanceLabel() : null,
+      commandDeck: this.battleDirector ? this.battleDirector.getCommandDeckState() : null,
       boss: activeBossBar,
       lives: this.lives,
       maxLives: this.maxLives,
@@ -2054,12 +2198,22 @@ class BashfulKV2Game {
 
   _loop(now) {
     requestAnimationFrame((t) => this._loop(t));
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
+    const rawDt = Math.max(0.001, (now - this.lastFrame) / 1000);
+    const dt = Math.min(0.05, rawDt);
     this.lastFrame = now;
     this.clock += dt;
 
     if (this.mode === 'playing') {
       this._updatePlaying(dt);
+    } else if (this.mode === 'victory_cinematic') {
+      // Sweeping orbital victory camera around captured Hill 252.2 before the Victory screen!
+      // Uses a wider dt clamp (0.2s) so the 5.0s orbit stays true to wall-clock even on low-FPS GPUs!
+      const cinDt = Math.min(0.2, rawDt);
+      this.player.update(dt, 0, 0, 0);
+      this.world.update(dt, this.clock);
+      this.gameScene.reticleGroup.visible = false;
+      this.gameScene.reloadRing.group.visible = false;
+      this.gameScene.updateCamera(this.playerPos, 0, 1, cinDt);
     } else if (this.mode === 'title') {
       // Atmospheric live 3D showcase orbit around Bashful Fox & KV-2 in the pine forest!
       this.player.turretYaw = Math.sin(this.clock * 0.55) * 0.65;
