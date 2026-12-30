@@ -41,6 +41,8 @@ import {
   buildNebelwerferNest,
   buildKarlGerat,
 } from './axis/siegeArtillery.js';
+import { withAxisCamoOverride } from './axis/shared.js';
+import { routeAroundBattleObstacles } from '../gameplay/battleNav.js';
 import {
   HIT_FLASH_DURATION,
   COMMANDER_DUCK_DURATION,
@@ -690,18 +692,26 @@ export const ENEMY_ARMOR_MULTIPLIERS = {
   light: {
     he152: { front: 1.1, side: 1.2, rear: 1.35 },
     ally45: { front: 1.0, side: 1.15, rear: 1.35 },
+    ally76: { front: 1.1, side: 1.2, rear: 1.35 },
+    ally152: { front: 1.15, side: 1.25, rear: 1.4 },
   },
   medium: {
     he152: { front: 0.85, side: 1.05, rear: 1.3 },
     ally45: { front: 0.45, side: 0.95, rear: 1.3 },
+    ally76: { front: 0.88, side: 1.05, rear: 1.3 },
+    ally152: { front: 0.95, side: 1.12, rear: 1.35 },
   },
   heavy: {
     he152: { front: 0.68, side: 0.95, rear: 1.2 },
     ally45: { front: 0, side: 0.6, rear: 1.1 }, // BT-7 45mm AP ricochets off Heavy fronts!
+    ally76: { front: 0.25, side: 0.82, rear: 1.15 }, // 76mm F-34 struggles vs Tiger/Ferdinand front!
+    ally152: { front: 0.72, side: 0.98, rear: 1.25 }, // SU-152 "Zveroboy" cracks heavy armor!
   },
   super: {
     he152: { front: 0.55, side: 0.85, rear: 1.1 },
     ally45: { front: 0, side: 0.35, rear: 0.85 }, // BT-7 45mm AP ricochets off Super-Heavy fronts!
+    ally76: { front: 0, side: 0.52, rear: 0.95 },
+    ally152: { front: 0.6, side: 0.88, rear: 1.15 },
   },
 };
 
@@ -732,9 +742,14 @@ export function resolveEnemyDirectionalHit(enemy, rawDamage, hitInfo = null) {
   const tier = ENEMY_ARMOR_TIER_BY_TYPE[enemy.type];
   const sourceKind = hitInfo?.sourceKind || 'none';
 
-  // Top-down air/rocket strikes (Il-2 / Katyusha): 1.0× on regular foes, historical roof/deck armor on Bosses
+  // Top-down air/rocket strikes (Il-2 / Katyusha):
+  // 1.0x on regular foes, historical roof/deck armor on Patrol Bosses, and optional per-unit override
+  // (e.g. 0.55x on Historic Battle Command Units) without ever touching Patrol non-boss super-heavies!
   if (sourceKind === 'top') {
-    const topMult = BOSS_TOP_ARMOR_MULTIPLIERS[enemy.type] ?? 1.0;
+    const topMult =
+      enemy.supportDamageMult !== undefined && enemy.supportDamageMult !== null
+        ? enemy.supportDamageMult
+        : (BOSS_TOP_ARMOR_MULTIPLIERS[enemy.type] ?? 1.0);
     return {
       finalDamage: Math.max(1, Math.round(rawDamage * topMult)),
       zone: 'top',
@@ -787,7 +802,10 @@ export function resolveEnemyDirectionalHit(enemy, rawDamage, hitInfo = null) {
   }
 
   const table = ENEMY_ARMOR_MULTIPLIERS[tier];
-  const weaponKey = sourceKind === 'ally45' ? 'ally45' : 'he152';
+  const weaponKey =
+    sourceKind === 'ally45' || sourceKind === 'ally76' || sourceKind === 'ally152'
+      ? sourceKind
+      : 'he152';
   let mult = table[weaponKey][zone];
 
   // Jagdpanzer IV/70's 80mm sloped frontal casemate is extra tough vs 45mm AP
@@ -800,7 +818,7 @@ export function resolveEnemyDirectionalHit(enemy, rawDamage, hitInfo = null) {
     mult = Math.min(1.0, mult + 0.12);
   }
 
-  if (weaponKey === 'ally45' && mult <= 0) {
+  if ((weaponKey === 'ally45' || weaponKey === 'ally76') && mult <= 0) {
     return {
       finalDamage: 0,
       zone,
@@ -1029,9 +1047,15 @@ export class EnemyEntity {
   constructor(type, x, z, stageScale = 1, options = {}) {
     const spec = ENEMY_SPECS[type];
     this.type = type;
-    this.name = spec.name;
-    this.shortLabel = spec.shortLabel || spec.name;
-    this.isBoss = !!spec.isBoss;
+    this.name = options.nameOverride || spec.name;
+    this.shortLabel = options.shortLabelOverride || spec.shortLabel || spec.name;
+    this.isBoss = options.isBoss !== undefined ? !!options.isBoss : !!spec.isBoss;
+    this.isCommandUnit = !!options.isCommandUnit;
+    this.supportDamageMult = options.supportDamageMult !== undefined ? options.supportDamageMult : null;
+    this.unlimitedEngageRange = !!options.unlimitedEngageRange || !!options.isCommandUnit;
+    this.camoOverride = options.camoOverride || null;
+    this.objectiveTag = options.objectiveTag || null;
+    this.sectorTarget = options.sectorTarget ? options.sectorTarget.clone() : null;
     this.isCasemate = !!spec.isCasemate;
     this.isStatic = !!spec.isStatic;
     this.maxTraverse = spec.maxTraverse || null;
@@ -1058,7 +1082,9 @@ export class EnemyEntity {
             ? 40
             : 30;
 
-    this.maxHp = Math.round(spec.hp * (this.isBoss ? 1 : stageScale));
+    this.maxHp = options.hpOverride !== undefined
+      ? Math.round(options.hpOverride)
+      : Math.round(spec.hp * (this.isBoss ? 1 : stageScale));
     this.hp = this.maxHp;
     this.speed = spec.speed;
     this.radius = spec.radius;
@@ -1097,6 +1123,8 @@ export class EnemyEntity {
     this.animClock = Math.random() * 6;
 
     this.root = new THREE.Group();
+    this.root.rotation.order = 'YXZ';
+    this.terrainPitch = 0;
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.yaw;
     this.turret = new THREE.Group();
@@ -1114,7 +1142,7 @@ export class EnemyEntity {
     this.rearBarrelRecoil = 0;
     this.flakBarrelRecoil = 0;
 
-    this._buildVisual();
+    withAxisCamoOverride(this.camoOverride, () => this._buildVisual());
 
     // Unified tilt rig: mobile vehicles & tracked Karl-Gerät rock their whole hull;
     // static fortified emplacements keep their dirt/sandbag/concrete pit grounded while
@@ -1477,12 +1505,51 @@ export class EnemyEntity {
 
     this.updateVisuals(dt);
 
-    // Sticky, hysteresis-stabilized & firing-arc-aware target selection (KV-2 vs allied BT-7s)
-    playerPos = this._selectCombatTarget(dt, playerPos, allies);
+    // Sticky, hysteresis-stabilized & firing-arc-aware target selection (KV-2, Soviet allies, & Prokhorovka HQ)
+    const combatAllies =
+      world && world.hqPost && world.hqPost.alive && this.pos.distanceTo(new THREE.Vector3(world.hqPost.x, 0, world.hqPost.z)) < 50
+        ? [...allies, { alive: true, pos: new THREE.Vector3(world.hqPost.x, 0, world.hqPost.z) }]
+        : allies;
+    playerPos = this._selectCombatTarget(dt, playerPos, combatAllies);
 
-    const dx = playerPos.x - this.pos.x;
-    const dz = playerPos.z - this.pos.z;
-    const dist = Math.hypot(dx, dz) || 0.001;
+    let dx = playerPos.x - this.pos.x;
+    let dz = playerPos.z - this.pos.z;
+    let dist = Math.hypot(dx, dz) || 0.001;
+
+    // Historic Battle sector-assault marching: cleanly routes through AT-ditch breaches & uses terrain speed/tilt!
+    if (this.sectorTarget && dist > this.range * 0.96 && this.speed > 0) {
+      const sdist = Math.hypot(this.sectorTarget.x - this.pos.x, this.sectorTarget.z - this.pos.z);
+      if (sdist > 7.5) {
+        const nav = routeAroundBattleObstacles(this.pos, this.sectorTarget, world.stage);
+        const routed = nav.point;
+        const rdx = routed.x - this.pos.x;
+        const rdz = routed.z - this.pos.z;
+        const sYaw = Math.atan2(rdx, rdz);
+        let sDiff = sYaw - this.yaw;
+        while (sDiff > Math.PI) sDiff -= Math.PI * 2;
+        while (sDiff < -Math.PI) sDiff += Math.PI * 2;
+        this.yaw += Math.max(-2.2 * dt, Math.min(2.2 * dt, sDiff));
+        const moveFactor = Math.abs(sDiff) < 0.85 ? 0.96 : 0.42;
+        const fwdX = Math.sin(this.yaw);
+        const fwdZ = Math.cos(this.yaw);
+        const terrain = world.getTerrainSample
+          ? world.getTerrainSample(this.pos.x, this.pos.z, fwdX, fwdZ, fwdX, fwdZ)
+          : { speedMult: 1.0, groundY: 0, pitchX: 0 };
+        const finalSpd = this.speed * moveFactor * terrain.speedMult;
+        this.pos.x += fwdX * finalSpd * dt;
+        this.pos.z += fwdZ * finalSpd * dt;
+        world.resolveTankCollisions(this.pos, this.radius);
+        world.crushEnvironmentAt(this.pos.x, this.pos.z, this.radius * 0.85);
+        for (const w of this.wheels) w.rotation.x += finalSpd * dt * 1.6;
+        this.terrainPitch += (terrain.pitchX - this.terrainPitch) * Math.min(1, dt * 8.5);
+        this.pos.y = terrain.groundY;
+        this.root.position.copy(this.pos);
+        this.root.rotation.y = this.yaw;
+        this.root.rotation.x = this.terrainPitch;
+        return;
+      }
+    }
+
     const angleToPlayer = Math.atan2(dx, dz);
 
     const alertDist = this.alertRadius;
@@ -1563,7 +1630,7 @@ export class EnemyEntity {
     // 2. Combat Movement AI (with Bodyguard Screen formation when escorting a Stage Boss!)
     let hullAlignedForCasemate = true;
     const activeBossEscort = this.escortTarget && this.escortTarget.alive;
-    if (this.speed > 0 && (dist < 64 || activeBossEscort)) {
+    if (this.speed > 0 && (dist < 64 || activeBossEscort || this.unlimitedEngageRange)) {
       this.strafeTimer -= dt;
       if (this.strafeTimer <= 0) {
         this.strafeTimer = 2.5 + Math.random() * 2.5;
@@ -1660,8 +1727,14 @@ export class EnemyEntity {
       }
 
       if (moveSpd > 0) {
-        this.pos.x += Math.sin(this.yaw) * moveSpd * dt;
-        this.pos.z += Math.cos(this.yaw) * moveSpd * dt;
+        const fwdX = Math.sin(this.yaw);
+        const fwdZ = Math.cos(this.yaw);
+        const terrain = world.getTerrainSample
+          ? world.getTerrainSample(this.pos.x, this.pos.z, fwdX, fwdZ, fwdX, fwdZ)
+          : { speedMult: 1.0, groundY: 0, pitchX: 0 };
+        const finalSpd = moveSpd * terrain.speedMult;
+        this.pos.x += fwdX * finalSpd * dt;
+        this.pos.z += fwdZ * finalSpd * dt;
         world.resolveTankCollisions(this.pos, this.radius);
         if (this.type === 'boss_ratte') {
           world.crushEnvironmentAt(this.pos.x, this.pos.z, this.radius * 0.92, (tx, tz, c) =>
@@ -1669,7 +1742,7 @@ export class EnemyEntity {
           );
         }
         for (const w of this.wheels) {
-          w.rotation.x += moveSpd * dt * 1.6;
+          w.rotation.x += finalSpd * dt * 1.6;
         }
       }
     }
@@ -1726,8 +1799,16 @@ export class EnemyEntity {
       }
     }
 
+    const eFwdX = Math.sin(this.yaw);
+    const eFwdZ = Math.cos(this.yaw);
+    const eTerrain = world.getTerrainSample
+      ? world.getTerrainSample(this.pos.x, this.pos.z, 0, 0, eFwdX, eFwdZ)
+      : { groundY: 0, pitchX: 0 };
+    this.terrainPitch += ((this.isStatic ? 0 : eTerrain.pitchX) - this.terrainPitch) * Math.min(1, dt * 8.5);
+    this.pos.y = eTerrain.groundY;
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.yaw;
+    this.root.rotation.x = this.terrainPitch;
 
     // 4. Firing AI (requires barrel/turret alignment; handles sequential MG 42 & Nebelwerfer bursts!)
     if (this.burstRemaining > 0) {

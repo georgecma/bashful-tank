@@ -648,14 +648,16 @@ export class SupportSystem {
         map: this.il2Tex,
         transparent: true,
         depthWrite: false,
+        depthTest: false,
         side: THREE.DoubleSide,
       })
     );
     il2Plane.rotation.x = -Math.PI / 2;
+    il2Plane.renderOrder = 32;
     // Offset so pivot is at the Start Anchor (+X is forward along strip -> mapped via rotation.y!)
     il2Plane.position.x = SUPPORT_CONFIG.il2.length * 0.5;
     this.il2AimGroup = new THREE.Group();
-    this.il2AimGroup.position.y = 0.14;
+    this.il2AimGroup.position.y = 0.24;
     this.il2AimGroup.add(il2Plane);
     this.il2AimGroup.visible = false;
     this.group.add(this.il2AimGroup);
@@ -675,11 +677,13 @@ export class SupportSystem {
         map: this.katTex,
         transparent: true,
         depthWrite: false,
+        depthTest: false,
         side: THREE.DoubleSide,
       })
     );
     this.katAimMesh.rotation.x = -Math.PI / 2;
-    this.katAimMesh.position.y = 0.14;
+    this.katAimMesh.renderOrder = 32;
+    this.katAimMesh.position.y = 0.24;
     this.katAimMesh.visible = false;
     this.group.add(this.katAimMesh);
   }
@@ -697,13 +701,15 @@ export class SupportSystem {
         map: tex,
         transparent: true,
         depthWrite: false,
+        depthTest: false,
         side: THREE.DoubleSide,
       })
     );
     plane.rotation.x = -Math.PI / 2;
+    plane.renderOrder = 28;
     plane.position.x = SUPPORT_CONFIG.il2.length * 0.5;
     const grp = new THREE.Group();
-    grp.position.set(anchor.x, 0.12, anchor.z);
+    grp.position.set(anchor.x, 0.22, anchor.z);
     grp.rotation.y = angle;
     grp.add(plane);
     this.group.add(grp);
@@ -724,11 +730,13 @@ export class SupportSystem {
         map: tex,
         transparent: true,
         depthWrite: false,
+        depthTest: false,
         side: THREE.DoubleSide,
       })
     );
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(center.x, 0.12, center.z);
+    mesh.renderOrder = 28;
+    mesh.position.set(center.x, 0.22, center.z);
     this.group.add(mesh);
     return { mesh, ctx, tex };
   }
@@ -1128,6 +1136,16 @@ export class SupportSystem {
       flakShotIdx: 0,
       totalDur: cfg.flyInDelay + (cfg.length + 64) / cfg.speed,
     });
+  }
+
+  // Scripted Historic Battle Allied Fire Support (free narrative strikes!)
+  launchScriptedKatyusha(center) {
+    this._launchKatyushaBarrage(center.clone());
+  }
+
+  launchScriptedIl2(fromPos, toPos) {
+    const angle = Math.atan2(-(toPos.z - fromPos.z), toPos.x - fromPos.x);
+    this._launchIl2Run(fromPos.clone(), angle);
   }
 
   // ==========================================================================

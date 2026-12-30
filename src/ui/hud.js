@@ -64,6 +64,18 @@ export class GameHUD {
     this.bossBarWrap = document.getElementById('boss-bar-wrap');
     this.bossName = document.getElementById('boss-name');
     this.bossHpFill = document.getElementById('boss-hp-fill');
+    this.hqBarWrap = document.getElementById('hq-bar-wrap');
+    this.hqBarTitle = document.getElementById('hq-bar-title');
+    this.hqHpFill = document.getElementById('hq-hp-fill');
+    this.hqAlertBanner = document.getElementById('hq-alert-banner');
+    this.allyStanceVal = document.getElementById('ally-stance-val');
+    this.radioDispatch = document.getElementById('radio-dispatch');
+    this.radioSender = document.getElementById('radio-sender');
+    this.radioText = document.getElementById('radio-text');
+    this.radioTimer = null;
+    this.briefingOverlay = document.getElementById('briefing-overlay');
+    this.fhqLabel1 = document.getElementById('fhq-label-1');
+    this.fhqCost1 = document.getElementById('fhq-cost-1');
 
     this.foxPortrait = document.getElementById('fox-portrait');
     this.foxMoodLabel = document.getElementById('fox-mood');
@@ -134,7 +146,27 @@ export class GameHUD {
     this.titleOverlay.classList.toggle('hidden', mode !== 'title');
     this.pauseOverlay.classList.toggle('hidden', mode !== 'paused');
     this.garageOverlay.classList.toggle('hidden', mode !== 'garage');
+    if (this.briefingOverlay) {
+      this.briefingOverlay.classList.toggle('hidden', mode !== 'briefing');
+    }
     this.endOverlay.classList.toggle('hidden', mode !== 'victory' && mode !== 'gameover');
+  }
+
+  showRadioDispatch(sender, text, durationSec = 5.4) {
+    if (!this.radioDispatch) return;
+    this.radioSender.textContent = sender;
+    this.radioText.textContent = text;
+    this.radioDispatch.classList.remove('hidden');
+    clearTimeout(this.radioTimer);
+    this.radioTimer = setTimeout(() => {
+      this.radioDispatch.classList.add('hidden');
+    }, Math.round(durationSec * 1000));
+  }
+
+  setTier1SupportLabel(label, titleText, cost = null) {
+    if (this.fhqLabel1) this.fhqLabel1.textContent = label;
+    if (this.fhqCost1 && cost !== null) this.fhqCost1.textContent = String(cost);
+    if (this.fhqBtns[1] && titleText) this.fhqBtns[1].title = titleText;
   }
 
   setBestScore(best) {
@@ -156,8 +188,48 @@ export class GameHUD {
     this.btnMusic.setAttribute('aria-pressed', muted ? 'true' : 'false');
   }
 
-  updateStats({ stageTitle, outpostsLeft, boss, lives = 3, maxLives = 3, score, combo, hp, maxHp, reloadRatio, buffs, aimMode, foxMood }) {
+  updateStats({
+    stageTitle,
+    outpostsLeft,
+    objectiveOverride = null,
+    hqPost = null,
+    hqUnderAttack = false,
+    allyStanceLabel = null,
+    boss,
+    lives = 3,
+    maxLives = 3,
+    score,
+    combo,
+    hp,
+    maxHp,
+    reloadRatio,
+    buffs,
+    aimMode,
+    foxMood,
+  }) {
     this.stageName.textContent = stageTitle;
+
+    if (this.hqBarWrap) {
+      if (hqPost) {
+        this.hqBarWrap.classList.remove('hidden');
+        this.hqBarWrap.classList.toggle('under-attack', !!hqUnderAttack);
+        const hqPct = Math.max(0, Math.round((hqPost.hp / Math.max(1, hqPost.maxHp)) * 100));
+        this.hqBarTitle.textContent = hqUnderAttack
+          ? `🚨 ${hqPost.label || 'HQ'} UNDER ATTACK · ${hqPct}%`
+          : `🚩 ${hqPost.label || 'HQ'} INTEGRITY · ${hqPct}%`;
+        this.hqHpFill.style.width = `${hqPct}%`;
+        if (this.allyStanceVal && allyStanceLabel) {
+          this.allyStanceVal.textContent = allyStanceLabel;
+        }
+      } else {
+        this.hqBarWrap.classList.add('hidden');
+        this.hqBarWrap.classList.remove('under-attack');
+      }
+    }
+    if (this.hqAlertBanner) {
+      this.hqAlertBanner.classList.toggle('hidden', !hqUnderAttack);
+      this.hqAlertBanner.classList.toggle('below-boss', !!(boss && (boss.alive || boss.hp > 0)));
+    }
 
     if (this.livesValue) {
       const livesKey = `${lives}/${maxLives}`;
@@ -171,17 +243,18 @@ export class GameHUD {
       }
     }
 
-    if (boss && boss.alive) {
-      this.objectiveText.textContent = `Defeat Boss: ${boss.name}`;
+    if (boss && (boss.alive || boss.hp > 0)) {
+      this.objectiveText.textContent = objectiveOverride || `Defeat Boss: ${boss.name}`;
       this.bossBarWrap.classList.remove('hidden');
       this.bossName.textContent = boss.name;
-      this.bossHpFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+      this.bossHpFill.style.width = `${Math.max(0, (boss.hp / Math.max(1, boss.maxHp)) * 100)}%`;
     } else {
       this.bossBarWrap.classList.add('hidden');
       this.objectiveText.textContent =
-        outpostsLeft > 0
+        objectiveOverride ||
+        (outpostsLeft > 0
           ? `Clear Critter Outposts: ${outpostsLeft} left`
-          : 'Boss Approaching in Northern Clearing!';
+          : 'Boss Approaching in Northern Clearing!');
     }
 
     this.scoreValue.textContent = score.toLocaleString();
@@ -391,7 +464,18 @@ export class GameHUD {
     this.endBest.textContent = best.toLocaleString();
   }
 
-  drawMinimap(world, playerPos, playerHullYaw, playerTurretWorldYaw, enemies, pickups, allies = [], support = null) {
+  drawMinimap(
+    world,
+    playerPos,
+    playerHullYaw,
+    playerTurretWorldYaw,
+    enemies,
+    pickups,
+    allies = [],
+    support = null,
+    enemyStrikes = [],
+    hqUnderAttack = false
+  ) {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
@@ -485,6 +569,86 @@ export class GameHUD {
       ctx.fillStyle = '#a37544';
       for (const bx of world.stage.bridgesX) {
         ctx.fillRect(toMapX(bx) - 5, cy - 6, 10, 12);
+      }
+    }
+
+    // Historic Battle landmarks: Psel River, Railway Embankment, AT Ditches, Sectors & Prokhorovka HQ!
+    if (world.stage.riverBarrier) {
+      const rb = world.stage.riverBarrier;
+      ctx.strokeStyle = '#3c85a8';
+      ctx.lineWidth = Math.max(5, (rb.width / (half * 2)) * w);
+      ctx.beginPath();
+      for (let x = -half; x <= half; x += 8) {
+        const rz = rb.baseZ + Math.sin(x * rb.freq) * rb.amp;
+        if (x === -half) ctx.moveTo(toMapX(x), toMapY(rz));
+        else ctx.lineTo(toMapX(x), toMapY(rz));
+      }
+      ctx.stroke();
+    }
+    if (world.stage.railwayEmbankment) {
+      const rail = world.stage.railwayEmbankment;
+      ctx.strokeStyle = 'rgba(218, 206, 178, 0.55)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(toMapX(rail.start[0]), toMapY(rail.start[1]));
+      ctx.lineTo(toMapX(rail.end[0]), toMapY(rail.end[1]));
+      ctx.stroke();
+    }
+    if (world.stage.atDitches) {
+      ctx.strokeStyle = '#18130d';
+      ctx.lineWidth = 2.6;
+      for (const d of world.stage.atDitches) {
+        ctx.beginPath();
+        ctx.moveTo(toMapX(d.start[0]), toMapY(d.start[1]));
+        ctx.lineTo(toMapX(d.end[0]), toMapY(d.end[1]));
+        ctx.stroke();
+      }
+    }
+    for (const sec of world.sectors || []) {
+      const sx = toMapX(sec.x);
+      const sy = toMapY(sec.z);
+      const sr = (sec.radius / (half * 2)) * w;
+      ctx.strokeStyle =
+        sec.owner === 'soviet' ? '#5be37d' : sec.owner === 'contested' ? '#ffd166' : 'rgba(170, 194, 218, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (world.hqPost && world.hqPost.alive) {
+      const hx = toMapX(world.hqPost.x);
+      const hy = toMapY(world.hqPost.z);
+      if (hqUnderAttack) {
+        const pulse = (performance.now() * 0.0022) % 1;
+        ctx.strokeStyle = `rgba(255, 62, 48, ${(1 - pulse).toFixed(2)})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 6 + pulse * 18, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ff3b30';
+        ctx.font = '900 10px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('HQ!', hx, hy - 9);
+      }
+      ctx.fillStyle = hqUnderAttack ? '#ff2a1f' : '#e84838';
+      ctx.fillRect(hx - 4.5, hy - 4.5, 9, 9);
+      ctx.strokeStyle = '#ffd97d';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(hx - 4.5, hy - 4.5, 9, 9);
+    }
+    if (enemyStrikes && enemyStrikes.length > 0) {
+      ctx.strokeStyle = 'rgba(255, 62, 48, 0.95)';
+      ctx.fillStyle = 'rgba(255, 48, 36, 0.28)';
+      ctx.lineWidth = 1.8;
+      for (const st of enemyStrikes) {
+        const cx = toMapX(st.center.x);
+        const cy = toMapY(st.center.z);
+        const r = ((st.radius || 10) / (half * 2)) * w;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
     }
 

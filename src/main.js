@@ -9,6 +9,9 @@ import { SoundEngine } from './audio/sfx.js';
 import { MusicManager } from './audio/music.js';
 import { GameHUD } from './ui/hud.js';
 import { TouchController } from './ui/touchControls.js';
+import { HISTORIC_BATTLES, getHistoricBattleById } from './battles/catalog.js';
+import { HistoricBattleDirector } from './gameplay/battleDirector.js';
+import { renderHistoricBriefing } from './ui/briefing.js';
 
 const BEST_SCORE_KEY = 'bashful_kv2_best_score_v1';
 
@@ -29,7 +32,12 @@ class BashfulKV2Game {
     this.gameScene.scene.add(this.player.root);
 
     // Game mode & progression state
-    this.mode = 'title'; // 'title' | 'playing' | 'paused' | 'garage' | 'victory' | 'gameover'
+    this.mode = 'title'; // 'title' | 'briefing' | 'playing' | 'paused' | 'garage' | 'victory' | 'gameover'
+    this.playMode = 'patrol'; // 'patrol' | 'historic'
+    this.activeBattleCfg = null;
+    this.battleDirector = null;
+    this.preBattleGarage = false;
+    this.spawnInvulnTimer = 0;
     this.stageIndex = 0;
     this.maxLives = 3;
     this.lives = this.maxLives;
@@ -103,7 +111,29 @@ class BashfulKV2Game {
     const urlParams = new URLSearchParams(window.location.search);
     const screenParam = urlParams.get('screen');
     const stageParam = Number(urlParams.get('stage'));
-    if (screenParam === 'garage') {
+    const battleParam = urlParams.get('battle');
+    if (battleParam) {
+      const bCfg = getHistoricBattleById(battleParam);
+      if (urlParams.get('god') === '1') this.debugGodMode = true;
+      if (urlParams.get('briefing') === '1') {
+        this.openHistoricBriefing(bCfg.id);
+      } else if (urlParams.get('garage') === '1') {
+        this.activeBattleCfg = bCfg;
+        this.openPreBattleGarage();
+      } else {
+        this.upgrades = { loader: 1, armor: 1, engine: 1, heCharge: 1 };
+        this.startHistoricBattle(bCfg);
+        const hqPts = Number(urlParams.get('hqpts'));
+        if (hqPts > 0 && !Number.isNaN(hqPts)) this.support.addPoints(hqPts, false);
+        if (urlParams.get('stuka') === '1' && this.battleDirector) {
+          this.battleDirector._launchGermanStuka(this.playerPos.clone().add(new THREE.Vector3(-4, 0, 0)));
+        }
+        const phaseParam = Number(urlParams.get('phase'));
+        if (phaseParam >= 2 && phaseParam <= 3 && this.battleDirector) {
+          this.battleDirector._beginPhase(phaseParam - 1, this.enemies);
+        }
+      }
+    } else if (screenParam === 'garage') {
       this._loadStage(0, true);
       this.scrapStars = 8;
       this.mode = 'garage';
@@ -205,6 +235,9 @@ class BashfulKV2Game {
         if (e.code === 'KeyR' || e.code === 'KeyL') {
           this.aimMode = 'hull';
           this.hud.showBanner('Turret Re-Centered (Hull-Lock)', 1400);
+        }
+        if (e.code === 'KeyF' && this.playMode === 'historic' && this.battleDirector) {
+          this.battleDirector.cycleAllyStance();
         }
         if (e.code === 'Space') {
           this._tryFirePlayer();
@@ -339,6 +372,34 @@ class BashfulKV2Game {
       this._unlockAudio();
       this.startNewCampaign();
     });
+    const btnHistoric = document.getElementById('btn-historic-battles');
+    if (btnHistoric) {
+      btnHistoric.addEventListener('click', () => {
+        this._unlockAudio();
+        this.openHistoricBriefing(HISTORIC_BATTLES[0].id);
+      });
+    }
+    const btnBriefBack = document.getElementById('btn-briefing-back');
+    if (btnBriefBack) {
+      btnBriefBack.addEventListener('click', () => this._returnToTitle());
+    }
+    const btnBriefGarage = document.getElementById('btn-briefing-garage');
+    if (btnBriefGarage) {
+      btnBriefGarage.addEventListener('click', () => {
+        this._unlockAudio();
+        this.openPreBattleGarage();
+      });
+    }
+    const btnGarageReset = document.getElementById('btn-garage-reset');
+    if (btnGarageReset) {
+      btnGarageReset.addEventListener('click', () => {
+        if (!this.preBattleGarage || !this.activeBattleCfg) return;
+        this.upgrades = { loader: 0, armor: 0, engine: 0, heCharge: 0 };
+        this.scrapStars = this.activeBattleCfg.preBattleUpgradeStars || 4;
+        this.sfx.playPickup();
+        this._refreshGarageUI();
+      });
+    }
     const btnPause = document.getElementById('btn-pause');
     btnPause.addEventListener('pointerdown', (e) => e.stopPropagation());
     btnPause.addEventListener('click', (e) => {
@@ -361,9 +422,23 @@ class BashfulKV2Game {
         this._toggleMusic();
       });
     }
+    const btnAllyStance = document.getElementById('btn-ally-stance');
+    if (btnAllyStance) {
+      btnAllyStance.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btnAllyStance.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.playMode === 'historic' && this.battleDirector) {
+          this.battleDirector.cycleAllyStance();
+        }
+      });
+    }
     document.getElementById('btn-resume').addEventListener('click', () => this.setPaused(false));
     document.getElementById('btn-restart-stage').addEventListener('click', () => {
       this._unlockAudio();
+      if (this.playMode === 'historic' && this.activeBattleCfg) {
+        this.startHistoricBattle(this.activeBattleCfg);
+        return;
+      }
       this.score = this.stageStartScore;
       this.totalKills = this.stageStartKills;
       this.world.treesToppledCount = this.stageStartTrees;
@@ -378,6 +453,11 @@ class BashfulKV2Game {
     document.getElementById('btn-quit-title').addEventListener('click', () => this._returnToTitle());
     document.getElementById('btn-next-stage').addEventListener('click', () => {
       this._unlockAudio();
+      if (this.preBattleGarage && this.activeBattleCfg) {
+        this.preBattleGarage = false;
+        this.startHistoricBattle(this.activeBattleCfg);
+        return;
+      }
       this.stageIndex++;
       this._snapshotStageStart();
       this.mode = 'playing';
@@ -386,19 +466,131 @@ class BashfulKV2Game {
     });
     document.getElementById('btn-retry-stage').addEventListener('click', () => {
       this._unlockAudio();
-      this._retryCurrentStage();
+      if (this.playMode === 'historic' && this.activeBattleCfg) {
+        this.startHistoricBattle(this.activeBattleCfg);
+      } else {
+        this._retryCurrentStage();
+      }
     });
     document.getElementById('btn-play-again').addEventListener('click', () => {
       this._unlockAudio();
-      this.startNewCampaign();
+      if (this.playMode === 'historic' && this.activeBattleCfg) {
+        this.openHistoricBriefing(this.activeBattleCfg.id);
+      } else {
+        this.startNewCampaign();
+      }
     });
     document.getElementById('btn-end-title').addEventListener('click', () => this._returnToTitle());
   }
 
+  _disposeHistoricBattle() {
+    if (this.battleDirector) {
+      this.battleDirector.dispose();
+      this.battleDirector = null;
+    }
+    this.hud.setTier1SupportLabel('2× BT-7', '[1] Call 2× BT-7 Escort Tanks (35 pts · Max 4 active)');
+  }
+
   _setupTitleShowcase() {
+    this._disposeHistoricBattle();
+    this.playMode = 'patrol';
+    this.preBattleGarage = false;
     this._loadStage(0, true);
     this.mode = 'title';
     this.hud.showScreen('title');
+  }
+
+  openHistoricBriefing(battleId) {
+    this._disposeHistoricBattle();
+    this.playMode = 'historic';
+    this.activeBattleCfg = getHistoricBattleById(battleId);
+    renderHistoricBriefing(this.activeBattleCfg);
+    this.mode = 'briefing';
+    this.hud.showScreen('briefing');
+  }
+
+  openPreBattleGarage() {
+    if (!this.activeBattleCfg) this.activeBattleCfg = HISTORIC_BATTLES[0];
+    this.playMode = 'historic';
+    this.preBattleGarage = true;
+    this.upgrades = { loader: 0, armor: 0, engine: 0, heCharge: 0 };
+    this.scrapStars = this.activeBattleCfg.preBattleUpgradeStars || 4;
+    this.mode = 'garage';
+    this.hud.showScreen('garage');
+    this._refreshGarageUI();
+  }
+
+  startHistoricBattle(battleCfg) {
+    this._disposeHistoricBattle();
+    this.playMode = 'historic';
+    this.preBattleGarage = false;
+    this.activeBattleCfg = battleCfg;
+
+    this._clearEnemies();
+    this.combat.clear();
+    this.support.resetForStage();
+    this.hud.setTier1SupportLabel('2× BT-7', '[1] Call 2× BT-7 Wingmen (35 pts · Max 4 active)', 35);
+    this.touchSupportPointerId = null;
+
+    this.maxLives = battleCfg.maxLives || 3;
+    this.lives = this.maxLives;
+    this.score = 0;
+    this.totalKills = 0;
+    this.world.treesToppledCount = 0;
+    this.combo = 1;
+    this.comboTimer = 0;
+    this.buffs = { superHe: 0, espressoTimer: 0, shield: false };
+
+    const mapCfg = this.world.buildCustomStage(battleCfg.map);
+    this.gameScene.applyBiomeLighting(mapCfg);
+    this.player.setNightMode(!!mapCfg.isTwilight);
+
+    this.maxHp = 140 + this.upgrades.armor * 35;
+    this.hp = this.maxHp;
+    this.playerPos.set(mapCfg.playerStart.x, 0, mapCfg.playerStart.z);
+    this.playerYaw = mapCfg.playerStart.yaw;
+    this.playerSpeed = 0;
+    this.player.turretYaw = 0;
+    this.aimMode = 'hull';
+    this.reloadTimer = 0;
+    this.wasReloading = false;
+    this.spawnInvulnTimer = 2.0;
+
+    this.player.root.position.copy(this.playerPos);
+    this.player.root.rotation.y = this.playerYaw;
+    this.player.setShieldVisible(false);
+
+    if (mapCfg.staticPickups) {
+      for (const sp of mapCfg.staticPickups) {
+        this.combat.spawnPickup(sp.x, sp.z, sp.kind || sp.type, true);
+      }
+    }
+
+    // Battle-themed Foxhole HQ Tier 1 label & cost
+    const t1 = battleCfg.foxholeHq?.tier1;
+    if (t1) {
+      this.hud.setTier1SupportLabel(
+        t1.label || 'T-70M',
+        `[1] Call ${t1.label} ${t1.sublabel || 'Escort'} (${t1.cost} pts · Max ${t1.maxActive} active)`,
+        t1.cost || 25
+      );
+    }
+
+    this.battleDirector = new HistoricBattleDirector(battleCfg, {
+      scene: this.gameScene.scene,
+      world: this.world,
+      combat: this.combat,
+      support: this.support,
+      sfx: this.sfx,
+      music: this.music,
+      hud: this.hud,
+    });
+    this.battleDirector.start(this.enemies);
+
+    this.mode = 'playing';
+    this.hud.showScreen('playing');
+    this.music.setPaused(false);
+    this.music.playRandomPatrol(this.sfx.ctx);
   }
 
   _returnToTitle() {
@@ -455,6 +647,9 @@ class BashfulKV2Game {
   }
 
   startNewCampaign() {
+    this._disposeHistoricBattle();
+    this.playMode = 'patrol';
+    this.preBattleGarage = false;
     this.stageIndex = 0;
     this.lives = this.maxLives;
     this.score = 0;
@@ -508,6 +703,32 @@ class BashfulKV2Game {
   }
 
   _triggerSupportSlot(slot) {
+    // Battle-themed Foxhole HQ Tier 1 (e.g., Prokhorovka Guards T-34-76 Escort!)
+    if (slot === 1 && this.playMode === 'historic' && this.battleDirector && this.activeBattleCfg?.foxholeHq?.tier1) {
+      const t1 = this.activeBattleCfg.foxholeHq.tier1;
+      const cost = t1.cost || 35;
+      if (this.support.cooldowns.bt7 > 0) {
+        this.hud.showBanner(`${t1.label} recharging (${Math.ceil(this.support.cooldowns.bt7)}s)!`, 1500);
+        return;
+      }
+      if (this.support.points < cost) {
+        this.hud.showBanner(`Need ${cost} Foxhole HQ pts for ${t1.label} (have ${Math.floor(this.support.points)})`, 1600);
+        return;
+      }
+      if (this.battleDirector.getActiveEscortCount() >= (t1.maxActive || 3)) {
+        this.hud.showBanner(`Max ${t1.maxActive || 3} ${t1.label} escorts already deployed!`, 1600);
+        return;
+      }
+      this.support.points -= cost;
+      this.support.cooldowns.bt7 = t1.cooldown || 14;
+      this.battleDirector.spawnFoxholeTier1Escort(this.playerPos, this.playerYaw);
+      this.player.triggerHappyReaction();
+      this.sfx.playFoxYip('happy');
+      this.music.playSupportStinger('bt7', this.sfx.ctx);
+      this.hud.showBanner(t1.banner || `🚩 ${t1.label} Guards Escort arriving!`, 3200);
+      return;
+    }
+
     const initialPt = this.aimMode === 'mouse' ? this.mouseGround : this.playerPos;
     const res = this.support.triggerSlot(slot, this.playerPos, this.world, initialPt);
     const isEnteringTarget = res && (res.action === 'target_il2' || res.action === 'target_katyusha');
@@ -525,6 +746,7 @@ class BashfulKV2Game {
     this._clearEnemies();
     this.combat.clear();
     this.support.resetForStage();
+    this.hud.setTier1SupportLabel('2× BT-7', '[1] Call 2× BT-7 Wingmen (35 pts · Max 4 active)', 35);
     this.touchSupportPointerId = null;
 
     const cfg = this.world.buildStage(index);
@@ -743,8 +965,14 @@ class BashfulKV2Game {
     }
     const killed = enemy.takeDamage(finalDmg);
 
-    // Boss 50% HP dramatic reinforcement wave (2 fresh bodyguard escorts rushing from flanking roads!)
-    if (enemy.isBoss && enemy.alive && !this.bossHalfHpWaveSpawned && enemy.hp <= enemy.maxHp * 0.5) {
+    // Boss 50% HP dramatic reinforcement wave (Patrol Campaign stage bosses only!)
+    if (
+      this.playMode !== 'historic' &&
+      enemy.isBoss &&
+      enemy.alive &&
+      !this.bossHalfHpWaveSpawned &&
+      enemy.hp <= enemy.maxHp * 0.5
+    ) {
       this._spawnBossHalfHpWave();
     }
 
@@ -764,7 +992,18 @@ class BashfulKV2Game {
     }
 
     if (killed) {
-      this.support.addPoints(getEnemyKillSupportPoints(enemy.type, enemy.isBoss));
+      // Discount ambient scripted Historic Battle ally kills (20%) & off-map air/rocket kills (25%)
+      // so Foxhole HQ points stay earned primarily by KV-2 & summoned Foxhole HQ escorts (100%)!
+      const baseHqPts = getEnemyKillSupportPoints(enemy.type, enemy.isBoss);
+      const hqKillMult = hitInfo?.isScriptedAlly
+        ? 0.2
+        : isOffMapSupport
+          ? 0.25
+          : 1.0;
+      const awardedHqPts = Math.round(baseHqPts * hqKillMult);
+      if (awardedHqPts > 0) {
+        this.support.addPoints(awardedHqPts);
+      }
       this.gameScene.scene.remove(enemy.root);
       const bigBoom = enemy.isBoss || enemy.isStarFortCore;
       this.combat.spawnExplosion(enemy.pos, bigBoom ? 2.2 : 1.15, bigBoom);
@@ -778,7 +1017,11 @@ class BashfulKV2Game {
         this.sfx.playFoxYip('happy');
       }
 
-      if (enemy.isBoss) {
+      if (this.battleDirector) {
+        this.battleDirector.onEnemyKilled(enemy);
+      }
+
+      if (enemy.isBoss && this.playMode !== 'historic') {
         this.hud.spawnCallout(`BOSS DEFEATED! +${pts}`);
         this.sfx.playVictory();
         const isFinalStage = this.stageIndex >= STAGE_CONFIGS.length - 1;
@@ -796,6 +1039,9 @@ class BashfulKV2Game {
             this.combat.spawnExplosion(other.pos, 0.85, false);
           }
         }
+      } else if (enemy.isCommandUnit && this.playMode === 'historic') {
+        this.hud.spawnCallout(`COMMAND ARMOR DESTROYED! +${pts}`, -8, 'ricochet');
+        this.combat.spawnPickup(enemy.pos.x, enemy.pos.z, 'repair');
       } else if (enemy.isStarFortCore) {
         this.hud.spawnCallout(`600mm KARL-GERÄT SILENCED! +${pts}`, -8, 'ricochet');
         this.combat.spawnPickup(enemy.pos.x - 1.8, enemy.pos.z, 'super_he', true);
@@ -1028,7 +1274,7 @@ class BashfulKV2Game {
       return { bounced: true };
     }
 
-    if (this.debugGodMode) {
+    if (this.debugGodMode || this.spawnInvulnTimer > 0) {
       return { bounced: false };
     }
     this.hp = Math.max(0, this.hp - finalDamage);
@@ -1044,14 +1290,34 @@ class BashfulKV2Game {
 
     if (this.hp <= 0) {
       this.lives = Math.max(0, this.lives - 1);
+      this.combat.spawnExplosion(this.playerPos, 1.8, false);
+
+      // In Historic Battles: respawn replacement KV-2 live at Prokhorovka HQ while lives remain!
+      if (this.playMode === 'historic' && this.activeBattleCfg && this.lives > 0) {
+        const start = this.activeBattleCfg.map.playerStart;
+        this.hp = this.maxHp;
+        this.playerPos.set(start.x, 0, start.z);
+        this.playerYaw = start.yaw;
+        this.playerSpeed = 0;
+        this.player.turretYaw = 0;
+        this.spawnInvulnTimer = 2.8;
+        this.player.root.position.copy(this.playerPos);
+        this.player.root.rotation.y = this.playerYaw;
+        this.hud.showRadioDispatch(
+          '🦊 Replacement KV-2 Deployed',
+          `Fresh KV-2 rolling out from Prokhorovka HQ! (${this.lives} ${this.lives === 1 ? 'life' : 'lives'} remaining)`,
+          4.2
+        );
+        return { bounced: false };
+      }
+
       this.mode = 'gameover';
       this.sfx.updateEngine(0, false);
       this.music.fadeOutAndStop(0.8);
       this.touch.resetInputs();
-      this.combat.spawnExplosion(this.playerPos, 1.8, false);
       this.hud.renderEndScreen({
         victory: false,
-        canRetryStage: this.lives > 0,
+        canRetryStage: this.playMode === 'historic' ? true : this.lives > 0,
         livesLeft: this.lives,
         stageNumber: this.stageIndex + 1,
         score: this.lives > 0 ? this.stageStartScore : this.score,
@@ -1059,6 +1325,12 @@ class BashfulKV2Game {
         trees: this.world.treesToppledCount,
         best: this.bestScore,
       });
+      if (this.playMode === 'historic') {
+        this.hud.endBadge.textContent = 'ALL 3 KV-2 TANKS LOST · PROKHOROVKA';
+        this.hud.endTitle.textContent = 'BATTLE LOST';
+        this.hud.endDesc.textContent =
+          'Your KV-2 battalion was knocked out in the Psel–Railway corridor. Reconfigure your upgrades and strike back!';
+      }
       this.hud.showScreen('gameover');
     }
     return { bounced: false };
@@ -1106,6 +1378,27 @@ class BashfulKV2Game {
   }
 
   _refreshGarageUI() {
+    const resetBtn = document.getElementById('btn-garage-reset');
+    const nextBtn = document.getElementById('btn-next-stage');
+    if (this.preBattleGarage && this.activeBattleCfg) {
+      if (resetBtn) resetBtn.classList.remove('hidden');
+      if (nextBtn) nextBtn.textContent = `DEPLOY TO ${this.activeBattleCfg.title.toUpperCase()} →`;
+      this.hud.renderGarage(
+        `PRE-BATTLE PREP · ${this.activeBattleCfg.title.toUpperCase()}`,
+        this.scrapStars,
+        this.upgrades,
+        (item, cost) => {
+          if (this.scrapStars < cost || this.upgrades[item.id] >= item.maxLevel) return;
+          this.scrapStars -= cost;
+          this.upgrades[item.id]++;
+          this.sfx.playPickup();
+          this._refreshGarageUI();
+        }
+      );
+      return;
+    }
+    if (resetBtn) resetBtn.classList.add('hidden');
+    if (nextBtn) nextBtn.textContent = 'ROLL OUT TO NEXT STAGE →';
     const stageName = STAGE_CONFIGS[this.stageIndex].shortName.toUpperCase();
     this.hud.renderGarage(stageName, this.scrapStars, this.upgrades, (item, cost) => {
       if (this.scrapStars < cost || this.upgrades[item.id] >= item.maxLevel) return;
@@ -1143,8 +1436,23 @@ class BashfulKV2Game {
     const steer = keySteer !== 0 ? keySteer : this.touch.steer;
 
     const topSpd = this._getTopSpeed();
+    const fwdX = Math.sin(this.playerYaw);
+    const fwdZ = Math.cos(this.playerYaw);
+    const moveSign = this.playerSpeed >= -0.05 ? 1 : -1;
+    const pTerrain = this.world.getTerrainSample
+      ? this.world.getTerrainSample(
+          this.playerPos.x,
+          this.playerPos.z,
+          Math.abs(throttle) > 0.02 || Math.abs(this.playerSpeed) > 0.2 ? fwdX * moveSign : 0,
+          Math.abs(throttle) > 0.02 || Math.abs(this.playerSpeed) > 0.2 ? fwdZ * moveSign : 0,
+          fwdX,
+          fwdZ
+        )
+      : { speedMult: 1.0, groundY: 0, pitchX: 0 };
+
+    const effTopSpd = topSpd * pTerrain.speedMult;
     const targetSpeed =
-      throttle > 0 ? topSpd * throttle : throttle < 0 ? topSpd * 0.52 * throttle : 0;
+      throttle > 0 ? effTopSpd * throttle : throttle < 0 ? effTopSpd * 0.52 * throttle : 0;
     const accelRate = Math.abs(throttle) > 0.02 ? 5.6 : 8.6;
     this.playerSpeed += (targetSpeed - this.playerSpeed) * Math.min(1, accelRate * dt);
 
@@ -1258,46 +1566,74 @@ class BashfulKV2Game {
       }
     }
 
-    // Sync KV-2 visual transform & Bashful Fox animations
+    // Sync KV-2 visual transform (including smooth hill/railway elevation & hull pitch tilt) & Bashful Fox animations
+    if (this.player.root.rotation.order !== 'YXZ') {
+      this.player.root.rotation.order = 'YXZ';
+    }
+    const postTerrain = this.world.getTerrainSample
+      ? this.world.getTerrainSample(this.playerPos.x, this.playerPos.z, 0, 0, Math.sin(this.playerYaw), Math.cos(this.playerYaw))
+      : { groundY: 0, pitchX: 0 };
+    this.playerTerrainPitch =
+      (this.playerTerrainPitch || 0) +
+      (postTerrain.pitchX - (this.playerTerrainPitch || 0)) * Math.min(1, dt * 9.0);
+    this.playerPos.y = postTerrain.groundY;
     this.player.root.position.copy(this.playerPos);
     this.player.root.rotation.y = this.playerYaw;
+    this.player.root.rotation.x = this.playerTerrainPitch;
     this.player.update(dt, this.playerSpeed, throttle, steer);
     this.sfx.updateEngine(this.playerSpeed / topSpd, true);
 
-    // Update 3D aim reticle & diegetic reload ring
+    // Update 3D aim reticle & diegetic reload ring (elevated cleanly over Hill 252.2 & Railway Berm!)
     const aimDir = this.player.getTurretWorldDirection();
     if (this.aimMode === 'mouse') {
-      this.gameScene.reticleGroup.position.set(this.mouseGround.x, 0.08, this.mouseGround.z);
+      const rx = this.mouseGround.x;
+      const rz = this.mouseGround.z;
+      const rY = this.world.getGroundHeight ? this.world.getGroundHeight(rx, rz) : 0;
+      this.gameScene.reticleGroup.position.set(rx, rY + 0.16, rz);
     } else {
-      this.gameScene.reticleGroup.position.set(
-        this.playerPos.x + aimDir.x * 16,
-        0.08,
-        this.playerPos.z + aimDir.z * 16
-      );
+      const rx = this.playerPos.x + aimDir.x * 16;
+      const rz = this.playerPos.z + aimDir.z * 16;
+      const rY = this.world.getGroundHeight ? this.world.getGroundHeight(rx, rz) : 0;
+      this.gameScene.reticleGroup.position.set(rx, rY + 0.16, rz);
     }
     const reloadRatio = 1 - this.reloadTimer / this._getReloadDuration();
-    this.gameScene.updateReloadRing(this.playerPos.x, this.playerPos.z, reloadRatio, this.buffs.superHe > 0);
+    this.gameScene.updateReloadRing(
+      this.playerPos.x,
+      this.playerPos.z,
+      reloadRatio,
+      this.buffs.superHe > 0,
+      this.playerPos.y
+    );
     this.touch.updateReloadUI(reloadRatio, this.buffs.superHe > 0);
 
-    // 4. Localized outpost strongpoint alerts (plus Stage 3 Convoy, Stage 4 2-outpost pockets & Stage 5 Karl-Gerät!)
-    for (const op of this.world.outposts) {
-      if (!op.alive || op.triggered) continue;
-      const d = Math.hypot(this.playerPos.x - op.x, this.playerPos.z - op.z);
-      if (d < (op.alertRadius || 28)) {
-        this._alertGroup(op.groupId, op.groupLabel);
-      }
+    if (this.spawnInvulnTimer > 0) {
+      this.spawnInvulnTimer = Math.max(0, this.spawnInvulnTimer - dt);
     }
 
-    // Mobile reinforcements drive in naturally from map-edge border roads when enemy count drops low
-    const activeNonBoss = this.enemies.filter((e) => e.alive && !e.isBoss).length;
-    if (!this.bossSpawned && activeNonBoss < 3) {
-      this.ambushTimer -= dt;
-      if (this.ambushTimer <= 0) {
-        this.ambushTimer = 18.0 + Math.random() * 8.0;
-        const pool = this.world.stage.reinforcementPool;
-        const pick = pool[Math.floor(Math.random() * pool.length)];
-        this._spawnEdgeReinforcement(pick);
-        this.hud.showBanner('Axis Reinforcement Entering from Forest Edge!', 3600);
+    const allAllies = this.battleDirector
+      ? [...this.support.allies, ...this.battleDirector.allies]
+      : this.support.allies;
+
+    // 4. Patrol Campaign Outpost Alerts & Ambush Timer (skipped in Historic Battles!)
+    if (this.playMode !== 'historic') {
+      for (const op of this.world.outposts) {
+        if (!op.alive || op.triggered) continue;
+        const d = Math.hypot(this.playerPos.x - op.x, this.playerPos.z - op.z);
+        if (d < (op.alertRadius || 28)) {
+          this._alertGroup(op.groupId, op.groupLabel);
+        }
+      }
+
+      const activeNonBoss = this.enemies.filter((e) => e.alive && !e.isBoss).length;
+      if (!this.bossSpawned && activeNonBoss < 3) {
+        this.ambushTimer -= dt;
+        if (this.ambushTimer <= 0) {
+          this.ambushTimer = 18.0 + Math.random() * 8.0;
+          const pool = this.world.stage.reinforcementPool;
+          const pick = pool[Math.floor(Math.random() * pool.length)];
+          this._spawnEdgeReinforcement(pick);
+          this.hud.showBanner('Axis Reinforcement Entering from Forest Edge!', 3600);
+        }
       }
     }
 
@@ -1314,11 +1650,11 @@ class BashfulKV2Game {
         this.world,
         this.combat,
         (type) => {
-          if (this.enemies.length < 5) {
+          if (this.playMode !== 'historic' && this.enemies.length < 5) {
             this._spawnEdgeReinforcement(type);
           }
         },
-        this.support.allies
+        allAllies
       );
 
       // Prevent tank-to-tank clipping & apply heavy KV-2 ram damage to small vehicles!
@@ -1420,6 +1756,119 @@ class BashfulKV2Game {
       }
     }
 
+    // Hard tank-to-tank collisions for Player <-> Allies, Ally <-> Ally, and Ally <-> Enemy
+    // (Prevents KV-2 from ever phasing through stationary or moving T-34-76s / ZiS-3s!)
+    for (let i = 0; i < allAllies.length; i++) {
+      const a = allAllies[i];
+      if (!a || !a.alive) continue;
+      const aRad = a.radius || 1.8;
+
+      // Player KV-2 <-> Allied unit
+      {
+        const dx = a.pos.x - this.playerPos.x;
+        const dz = a.pos.z - this.playerPos.z;
+        const minD = aRad + this.playerRadius;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD * minD && d2 > 0.0001) {
+          const d = Math.sqrt(d2);
+          const overlap = minD - d;
+          const nx = dx / d;
+          const nz = dz / d;
+          if (a.isStatic || !a.speed) {
+            this.playerPos.x -= nx * overlap;
+            this.playerPos.z -= nz * overlap;
+          } else {
+            // 52-ton KV-2 gently nudges lighter allied tanks aside without phasing through!
+            a.pos.x += nx * overlap * 0.68;
+            a.pos.z += nz * overlap * 0.68;
+            this.playerPos.x -= nx * overlap * 0.32;
+            this.playerPos.z -= nz * overlap * 0.32;
+            this.world.resolveTankCollisions(a.pos, aRad);
+            a.root.position.copy(a.pos);
+          }
+          this.world.resolveTankCollisions(this.playerPos, this.playerRadius);
+          this.player.root.position.copy(this.playerPos);
+        }
+      }
+
+      // Ally <-> Ally hard separation
+      for (let j = i + 1; j < allAllies.length; j++) {
+        const b = allAllies[j];
+        if (!b || !b.alive) continue;
+        const bRad = b.radius || 1.8;
+        const dx = b.pos.x - a.pos.x;
+        const dz = b.pos.z - a.pos.z;
+        const minD = aRad + bRad + 0.35;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD * minD && d2 > 0.0001) {
+          const d = Math.sqrt(d2);
+          const overlap = minD - d;
+          const nx = dx / d;
+          const nz = dz / d;
+          const aMov = !a.isStatic && a.speed > 0;
+          const bMov = !b.isStatic && b.speed > 0;
+          if (aMov && bMov) {
+            a.pos.x -= nx * overlap * 0.5;
+            a.pos.z -= nz * overlap * 0.5;
+            b.pos.x += nx * overlap * 0.5;
+            b.pos.z += nz * overlap * 0.5;
+          } else if (aMov) {
+            a.pos.x -= nx * overlap;
+            a.pos.z -= nz * overlap;
+          } else if (bMov) {
+            b.pos.x += nx * overlap;
+            b.pos.z += nz * overlap;
+          }
+          if (aMov) {
+            this.world.resolveTankCollisions(a.pos, aRad);
+            a.root.position.copy(a.pos);
+          }
+          if (bMov) {
+            this.world.resolveTankCollisions(b.pos, bRad);
+            b.root.position.copy(b.pos);
+          }
+        }
+      }
+
+      // Ally <-> Enemy hard separation
+      for (let k = 0; k < this.enemies.length; k++) {
+        const e = this.enemies[k];
+        if (!e.alive) continue;
+        const dx = e.pos.x - a.pos.x;
+        const dz = e.pos.z - a.pos.z;
+        const minD = aRad + e.radius;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD * minD && d2 > 0.0001) {
+          const d = Math.sqrt(d2);
+          const overlap = minD - d;
+          const nx = dx / d;
+          const nz = dz / d;
+          const aMov = !a.isStatic && a.speed > 0;
+          const eMov = !e.isStatic && e.speed > 0 && !e.isBoss;
+          if (aMov && eMov) {
+            a.pos.x -= nx * overlap * 0.5;
+            a.pos.z -= nz * overlap * 0.5;
+            e.pos.x += nx * overlap * 0.5;
+            e.pos.z += nz * overlap * 0.5;
+          } else if (aMov) {
+            a.pos.x -= nx * overlap;
+            a.pos.z -= nz * overlap;
+          } else if (eMov) {
+            e.pos.x += nx * overlap;
+            e.pos.z += nz * overlap;
+          }
+          if (aMov) {
+            this.world.resolveTankCollisions(a.pos, aRad);
+            a.root.position.copy(a.pos);
+          }
+          if (eMov) {
+            this.world.resolveTankCollisions(e.pos, e.radius);
+            e.root.position.copy(e.pos);
+          }
+        }
+      }
+    }
+
     // 6. Update Combat Projectiles, Particles & Pickups (including Allied BT-7 shells & enemy fire vs BT-7s!)
     this.combat.update(
       dt,
@@ -1432,7 +1881,32 @@ class BashfulKV2Game {
         onDamageEnemy: (enemy, dmg, hitInfo) => this._damageEnemy(enemy, dmg, hitInfo),
         onDamageOutpost: (op, dmg) => this._damageOutpost(op, dmg),
         onDamagePlayer: (hitInfo) => this._damagePlayer(hitInfo),
+        onDamageHq: (dmg) => {
+          if (!this.world.hqPost || !this.world.hqPost.alive) return;
+          this.world.damageHqPost(dmg);
+          if (this.battleDirector) {
+            this.battleDirector.notifyHqDamaged();
+            if (this.battleDirector._hqAlertCooldown <= 0) {
+              this.battleDirector._hqAlertCooldown = 6.5;
+              this.sfx.playBossWarning();
+              this.hud.showRadioDispatch(
+                '🚨 PROKHOROVKA HQ UNDER FIRE!',
+                'German panzers are shelling Prokhorovka HQ—press [F] to defend HQ or intercept!',
+                4.8
+              );
+            }
+          }
+        },
+        onDamageAlly: (ally, hitInfo) => {
+          if (ally.isHistoricAlly && this.battleDirector) {
+            this.battleDirector.onAllyDamaged(ally, hitInfo);
+          }
+        },
         onLightArmorAlly: (ally, hitInfo) => {
+          if (ally.isHistoricAlly && this.battleDirector) {
+            this.battleDirector.onAllyDamaged(ally, hitInfo);
+            return;
+          }
           const mult = LIGHT_ALLY_CALIBER_MULT[hitInfo.caliber] ?? 1.0;
           const scaledDmg = Math.max(1, Math.round(hitInfo.damage * mult));
           const destroyed = ally.takeDamage(scaledDmg);
@@ -1452,7 +1926,7 @@ class BashfulKV2Game {
           this.sfx.playFoxYip('happy');
         },
       },
-      this.support.allies
+      allAllies
     );
 
     // 6b. Update Foxhole HQ Support System (Allied BT-7 Escort AI, Il-2M3 Strafes, Katyusha 20-Rocket Barrages!)
@@ -1461,6 +1935,63 @@ class BashfulKV2Game {
       onDamageOutpost: (op, dmg) => this._damageOutpost(op, dmg),
       onSupportShake: (intensity, dur) => this.gameScene.addShake(intensity, dur),
     });
+
+    // 6c. Update Historic Battle Director (Prokhorovka Waves, Sectors, Enemy Artillery & Ju-87G Stuka!)
+    if (this.battleDirector) {
+      const bRes = this.battleDirector.update(dt, {
+        playerPos: this.playerPos,
+        playerRadius: this.playerRadius,
+        enemies: this.enemies,
+        callbacks: {
+          onDamagePlayer: (hitInfo) => this._damagePlayer(hitInfo),
+        },
+      });
+      if (bRes.radioEvent) {
+        this.hud.showRadioDispatch(bRes.radioEvent.sender, bRes.radioEvent.text, bRes.radioEvent.duration);
+      }
+      if (bRes.status === 'victory') {
+        this.mode = 'victory';
+        this.sfx.updateEngine(0, false);
+        this.touch.resetInputs();
+        this.sfx.playVictory();
+        this.music.playFinalVictory(this.sfx.ctx);
+        this.hud.renderEndScreen({
+          victory: true,
+          score: this.score,
+          kills: this.totalKills,
+          trees: this.world.treesToppledCount,
+          best: Math.max(this.bestScore, this.score),
+        });
+        const survivingAllies = this.battleDirector.allies.filter((a) => a.alive).length;
+        this.hud.endBadge.textContent = `HISTORIC VICTORY · ${this.activeBattleCfg.date.toUpperCase()}`;
+        this.hud.endTitle.textContent = 'PROKHOROVKA SECURED!';
+        this.hud.endDesc.textContent = `The II SS Panzer Corps advance is broken! Hill 252.2 and Oktyabrskiy State Farm are in Soviet hands with ${survivingAllies} allied units standing strong alongside Bashful Fox.`;
+        this.hud.showScreen('victory');
+        return;
+      }
+      if (bRes.status === 'defeat_hq') {
+        this.mode = 'gameover';
+        this.sfx.updateEngine(0, false);
+        this.music.fadeOutAndStop(0.8);
+        this.touch.resetInputs();
+        this.hud.renderEndScreen({
+          victory: false,
+          canRetryStage: true,
+          livesLeft: this.lives,
+          stageNumber: 1,
+          score: this.score,
+          kills: this.totalKills,
+          trees: this.world.treesToppledCount,
+          best: this.bestScore,
+        });
+        this.hud.endBadge.textContent = 'STRATEGIC DEFEAT · HQ OVERRUN';
+        this.hud.endTitle.textContent = 'PROKHOROVKA HQ FELL';
+        this.hud.endDesc.textContent =
+          'German panzers broke through the southern railway flank and destroyed Prokhorovka HQ. Intercept the Das Reich column next time!';
+        this.hud.showScreen('gameover');
+        return;
+      }
+    }
 
     // 7. Update Forest World & Camera
     this.world.update(dt, this.clock);
@@ -1476,10 +2007,25 @@ class BashfulKV2Game {
 
     // 9. Update HUD & Live Minimap
     const outpostsLeft = this.world.outposts.filter((o) => o.alive).length;
+    const activeBossBar = this.battleDirector ? this.battleDirector.getActiveBossForBar() : this.boss;
+    const hudSupportState = this.support.getHudState();
+    if (this.battleDirector && this.activeBattleCfg?.foxholeHq?.tier1) {
+      const t1 = this.activeBattleCfg.foxholeHq.tier1;
+      hudSupportState.activeBt7 = this.battleDirector.getActiveEscortCount();
+      hudSupportState.maxBt7 = t1.maxActive || 3;
+      hudSupportState.canUse.bt7 =
+        this.support.points >= (t1.cost || 35) &&
+        this.support.cooldowns.bt7 <= 0 &&
+        hudSupportState.activeBt7 < hudSupportState.maxBt7;
+    }
     this.hud.updateStats({
       stageTitle: this.world.stage.title,
       outpostsLeft,
-      boss: this.boss,
+      objectiveOverride: this.battleDirector ? this.battleDirector.getCurrentObjectiveText() : null,
+      hqPost: this.battleDirector ? this.world.hqPost : null,
+      hqUnderAttack: this.battleDirector ? this.battleDirector.hqUnderAttack : false,
+      allyStanceLabel: this.battleDirector ? this.battleDirector.getAllyStanceLabel() : null,
+      boss: activeBossBar,
       lives: this.lives,
       maxLives: this.maxLives,
       score: this.score,
@@ -1491,7 +2037,7 @@ class BashfulKV2Game {
       aimMode: this.aimMode,
       foxMood: this.player.foxMood,
     });
-    this.hud.updateSupportHUD(this.support.getHudState(), this.touch.active);
+    this.hud.updateSupportHUD(hudSupportState, this.touch.active);
     this.hud.drawMinimap(
       this.world,
       this.playerPos,
@@ -1499,8 +2045,10 @@ class BashfulKV2Game {
       this.playerYaw + this.player.turretYaw,
       this.enemies,
       this.combat.pickups,
-      this.support.allies,
-      this.support
+      allAllies,
+      this.support,
+      this.battleDirector ? this.battleDirector.enemyStrikes : [],
+      this.battleDirector ? this.battleDirector.hqUnderAttack : false
     );
   }
 

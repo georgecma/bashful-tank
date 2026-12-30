@@ -325,12 +325,27 @@ export class CombatSystem {
   /**
    * Fires an allied Soviet BT-7 45mm 20-K AP round at an Axis enemy!
    */
-  fireAllyShell(origin, targetPos, { damage = 28, speed = 31 } = {}) {
-    const dir = new THREE.Vector3(targetPos.x - origin.x, 0, targetPos.z - origin.z);
+  fireAllyShell(
+    origin,
+    targetOrDir,
+    {
+      damage = 28,
+      speed = 31,
+      splashRadius = 1.4,
+      sourceKind = 'ally45',
+      originPos = null,
+      isDir = false,
+      isScriptedAlly = false,
+    } = {}
+  ) {
+    const dir = isDir
+      ? targetOrDir.clone().setY(0)
+      : new THREE.Vector3(targetOrDir.x - origin.x, 0, targetOrDir.z - origin.z);
     if (dir.lengthSq() < 0.001) return;
     dir.normalize();
 
-    const mesh = this._createShellMesh('ally45');
+    const meshKind = sourceKind === 'ally152' ? 'he152' : 'ally45';
+    const mesh = this._createShellMesh(meshKind);
     const vel = new THREE.Vector3(dir.x * speed, 0, dir.z * speed);
     mesh.position.copy(origin);
     mesh.lookAt(origin.x + vel.x, origin.y + vel.y, origin.z + vel.z);
@@ -338,18 +353,20 @@ export class CombatSystem {
 
     this.projectiles.push({
       owner: 'ally',
-      kind: 'ally45',
-      originPos: origin.clone(),
+      kind: meshKind,
+      sourceKind,
+      isScriptedAlly: !!isScriptedAlly,
+      originPos: originPos ? originPos.clone() : origin.clone(),
       mesh,
       pos: origin.clone(),
       vel,
       gravity: 0,
       damage,
-      splashRadius: 1.4,
-      life: 1.45,
+      splashRadius,
+      life: 1.55,
       smokeTimer: 0,
     });
-    this.spawnMuzzleFlash(origin, dir, 0.56);
+    this.spawnMuzzleFlash(origin, dir, sourceKind === 'ally152' ? 0.88 : 0.56);
     this.sfx.playAllyShot?.();
   }
 
@@ -754,13 +771,20 @@ export class CombatSystem {
         }
       }
 
-      // Enemy shell hitting player or allied BT-7s
+      // Enemy shell hitting player, allied units, or friendly Historic Battle HQ bunker
       if (!detonated && p.owner === 'enemy' && p.kind !== 'mortar' && p.kind !== 'rocket380' && p.kind !== 'nebel_rocket') {
         const dx = p.pos.x - playerPos.x;
         const dz = p.pos.z - playerPos.z;
         if (dx * dx + dz * dz < (playerRadius + 0.35) * (playerRadius + 0.35)) {
           detonated = true;
-        } else if (allies && allies.length > 0) {
+        } else if (world.hqPost && world.hqPost.alive) {
+          const hdx = p.pos.x - world.hqPost.x;
+          const hdz = p.pos.z - world.hqPost.z;
+          if (hdx * hdx + hdz * hdz < (world.hqPost.radius + 0.45) * (world.hqPost.radius + 0.45)) {
+            detonated = true;
+          }
+        }
+        if (!detonated && allies && allies.length > 0) {
           for (const ally of allies) {
             if (!ally.alive) continue;
             const adx = p.pos.x - ally.pos.x;
@@ -856,7 +880,8 @@ export class CombatSystem {
         const d = Math.hypot(e.pos.x - impact.x, e.pos.z - impact.z);
         if (d <= e.radius + p.splashRadius) {
           const res = callbacks.onDamageEnemy(e, p.damage, {
-            sourceKind: 'ally45',
+            sourceKind: p.sourceKind || 'ally45',
+            isScriptedAlly: !!p.isScriptedAlly,
             impactPos: impact,
             originPos: p.originPos || impact,
           });
@@ -994,6 +1019,15 @@ export class CombatSystem {
           isMortar: isArcing,
         });
         bounced = !!(res && res.bounced);
+      }
+
+      // Also check Historic Battle friendly HQ Bunker damage!
+      if (world.hqPost && world.hqPost.alive && callbacks.onDamageHq) {
+        const hd = Math.hypot(world.hqPost.x - impact.x, world.hqPost.z - impact.z);
+        const hqHitRad = p.splashRadius > 0 ? p.splashRadius + world.hqPost.radius * 0.65 : world.hqPost.radius + 0.65;
+        if (hd <= hqHitRad) {
+          callbacks.onDamageHq(p.damage);
+        }
       }
 
       // Also apply enemy damage to allied wingmen (routed by armorClass for future medium/heavy allies!)

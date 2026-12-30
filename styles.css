@@ -1499,6 +1499,283 @@ body.touch-ui .ctrl-box {
   box-shadow: 0 0 12px rgba(245, 195, 81, 0.34);
 }
 
+/* ============================================================================
+   HISTORIC BATTLES MODE — BUTTON, BRIEFING MODAL, HQ BAR & RADIO DISPATCH
+   ============================================================================ */
+
+.btn-historic {
+  background: linear-gradient(180deg, #c94132, #8f2419);
+  color: #fff6dc;
+  border: 2px solid #ffd573;
+  border-radius: 12px;
+  padding: 12px 22px;
+  font-size: 14.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #57120c, 0 8px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s, filter 0.12s;
+}
+.btn-historic:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+.btn-historic:active {
+  transform: translateY(2px);
+}
+
+.tag-pill.historic {
+  background: rgba(196, 56, 42, 0.28);
+  border-color: #ffd166;
+  color: #ffe8a3;
+}
+
+.briefing-card {
+  width: min(94vw, 940px);
+  max-width: 940px;
+  max-height: 92vh;
+  overflow-y: auto;
+  text-align: left;
+  padding: 20px 26px;
+}
+
+.briefing-card h2 {
+  margin: 6px 0 2px;
+  text-align: center;
+}
+
+.briefing-sub {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffd97d;
+  margin-bottom: 14px;
+}
+
+.briefing-layout {
+  display: grid;
+  grid-template-columns: 328px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.briefing-map-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+#briefing-map-canvas {
+  width: 320px;
+  height: 320px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 217, 125, 0.45);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.briefing-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: rgba(247, 238, 214, 0.86);
+}
+
+.lg-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.lg-dot.soviet { background: #5be37d; }
+.lg-dot.arty { background: #ffd166; }
+.lg-dot.axis { background: #ff5247; }
+.lg-dot.fog { background: #ffd166; border: 1px solid #fff; }
+
+.briefing-situation {
+  margin: 0 0 10px;
+  font-size: 12.8px;
+  line-height: 1.48;
+  color: #f4ebd4;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid #ffd166;
+  padding: 8px 11px;
+  border-radius: 6px;
+}
+
+.briefing-section {
+  margin-bottom: 9px;
+}
+
+.briefing-section h4 {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #ffd97d;
+}
+
+.briefing-section.defeat h4 {
+  color: #ff8e7a;
+}
+
+.briefing-section ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.42;
+  color: rgba(247, 239, 218, 0.9);
+}
+
+.briefing-section li {
+  margin-bottom: 3px;
+}
+
+.briefing-two-col {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 780px) {
+  .briefing-layout,
+  .briefing-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hq-bar-wrap {
+  position: fixed;
+  top: 126px;
+  left: 16px;
+  width: 274px;
+  padding: 7px 11px;
+  z-index: 16;
+  border-color: rgba(232, 74, 58, 0.55);
+  pointer-events: auto;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.hq-bar-wrap.under-attack {
+  border-color: #ff453a;
+  background: rgba(68, 16, 14, 0.94);
+  box-shadow: 0 0 20px rgba(255, 58, 42, 0.65);
+  animation: hqPulse 0.85s ease-in-out infinite alternate;
+}
+
+@keyframes hqPulse {
+  from { box-shadow: 0 0 10px rgba(255, 58, 42, 0.45); }
+  to { box-shadow: 0 0 24px rgba(255, 76, 56, 0.95); }
+}
+
+.ally-stance-btn {
+  margin-top: 7px;
+  width: 100%;
+  background: rgba(42, 62, 34, 0.92);
+  color: #e6f5d5;
+  border: 1px solid rgba(154, 232, 134, 0.45);
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  text-align: center;
+}
+.ally-stance-btn:hover {
+  background: rgba(62, 92, 48, 0.96);
+  border-color: #ffd97d;
+}
+.ally-stance-btn strong {
+  color: #ffd97d;
+}
+
+.hq-alert-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  max-width: min(440px, 44vw);
+  text-align: center;
+  background: linear-gradient(180deg, rgba(196, 26, 20, 0.96), rgba(128, 14, 12, 0.96));
+  color: #fff6d6;
+  border: 2px solid #ffd166;
+  border-radius: 10px;
+  padding: 6px 14px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  box-shadow: 0 0 22px rgba(255, 52, 36, 0.75);
+  pointer-events: none;
+  animation: hqPulse 0.7s ease-in-out infinite alternate;
+}
+
+.hq-alert-banner.below-boss {
+  top: 68px;
+}
+
+.hq-title {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  color: #ffd97d;
+  margin-bottom: 4px;
+}
+
+.hq-hp-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(15, 20, 14, 0.8);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.hq-hp-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #d93829, #f5b942);
+  transition: width 0.2s ease;
+}
+
+.radio-dispatch {
+  position: fixed;
+  top: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(90vw, 560px);
+  z-index: 22;
+  background: rgba(22, 29, 19, 0.94);
+  border: 2px solid #ffd166;
+  border-radius: 12px;
+  padding: 9px 15px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+  pointer-events: none;
+  text-align: left;
+}
+
+.radio-sender {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #ffd166;
+  margin-bottom: 2px;
+}
+
+.radio-text {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff8e6;
+}
+
 .fhq-btn.ready:hover {
   transform: translateX(-2px);
   border-color: #ffe7a3;

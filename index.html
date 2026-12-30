@@ -37,12 +37,33 @@
         </div>
       </div>
 
-      <!-- Top Center: Boss Health Bar (hidden until boss awakens) -->
+      <!-- Top Center: Boss Health Bar + Historic Battle HQ Defense Bar -->
       <div class="hud-panel boss-bar-wrap hidden" id="boss-bar-wrap">
         <div class="boss-title" id="boss-name">General Badger · Panzer IV "Ausf. Grump"</div>
         <div class="boss-hp-track">
           <div class="boss-hp-fill" id="boss-hp-fill"></div>
         </div>
+      </div>
+
+      <div class="hud-panel hq-bar-wrap hidden" id="hq-bar-wrap">
+        <div class="hq-title" id="hq-bar-title">🚩 PROKHOROVKA HQ INTEGRITY · 100%</div>
+        <div class="hq-hp-track">
+          <div class="hq-hp-fill" id="hq-hp-fill"></div>
+        </div>
+        <button type="button" id="btn-ally-stance" class="ally-stance-btn" title="Press [F] to switch allied Soviet tank orders">
+          🚩 [F] ALLIES: <strong id="ally-stance-val">PUSH FRONT</strong>
+        </button>
+      </div>
+
+      <!-- Urgent Pulsing HQ Under Attack Banner (Historic Battles) -->
+      <div id="hq-alert-banner" class="hq-alert-banner hidden">
+        🚨 HQ UNDER ATTACK! PRESS [F] TO DEFEND HQ!
+      </div>
+
+      <!-- Historic Battle Non-Blocking Radio Dispatch Feed -->
+      <div id="radio-dispatch" class="radio-dispatch hidden">
+        <div class="radio-sender" id="radio-sender">📻 5th Guards Tank Army HQ</div>
+        <div class="radio-text" id="radio-text"></div>
       </div>
 
       <!-- Top Right: Lives, Score, Combo & Audio -->
@@ -79,7 +100,7 @@
           <!-- Tier 1 [1]: 2× Soviet BT-7 Light Tank Escorts (35 pts) -->
           <button type="button" class="fhq-btn locked" id="fhq-btn-1" data-slot="1" title="[1] Call 2× BT-7 Escort Tanks (35 pts · Max 4 active)">
             <span class="fhq-key">1</span>
-            <span class="fhq-cost">35</span>
+            <span class="fhq-cost" id="fhq-cost-1">35</span>
             <span class="fhq-bt7-count hidden" id="fhq-bt7-count">0/4</span>
             <svg class="fhq-svg" viewBox="0 0 48 36" fill="none" aria-hidden="true">
               <rect x="7" y="21" width="32" height="9" rx="4.5" fill="#2c3326" stroke="#b9d18b" stroke-width="1.8"/>
@@ -92,7 +113,7 @@
               <rect x="29" y="9" width="14" height="3" rx="1.2" fill="#e9f2cf"/>
               <polygon points="25,9 25.7,10.7 27.5,10.7 26.1,11.7 26.6,13.4 25,12.4 23.4,13.4 23.9,11.7 22.5,10.7 24.3,10.7" fill="#df362c"/>
             </svg>
-            <span class="fhq-label">2× BT-7</span>
+            <span class="fhq-label" id="fhq-label-1">2× BT-7</span>
             <span class="fhq-cd-veil hidden" id="fhq-cd-1"></span>
           </button>
 
@@ -277,8 +298,9 @@
           Best Patrol Score: <strong id="title-best-score">0</strong>
         </div>
 
-        <div class="modal-actions" style="margin-top: 8px;">
-          <button id="btn-start" class="btn-primary">START PATROL</button>
+        <div class="modal-actions" style="margin-top: 8px; flex-wrap: wrap;">
+          <button id="btn-start" class="btn-primary">🌲 START PATROL</button>
+          <button id="btn-historic-battles" class="btn-historic">🎖️ HISTORIC BATTLES</button>
           <a href="./tank-preview.html" class="btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center;">3D TANK GALLERY</a>
         </div>
       </div>
@@ -360,7 +382,57 @@
         </div>
         <div class="upgrade-grid" id="upgrade-grid"></div>
         <div class="modal-actions">
+          <button id="btn-garage-reset" class="btn-secondary hidden">↺ RESET STARS</button>
           <button id="btn-next-stage" class="btn-primary">ROLL OUT TO NEXT STAGE →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Historic Battle Reconnaissance Briefing Overlay -->
+    <div id="briefing-overlay" class="overlay hidden">
+      <div class="card briefing-card">
+        <div class="emblem-row">
+          <span class="tag-pill historic" id="briefing-badge">JULY 12, 1943 · OPERATION CITADEL</span>
+        </div>
+        <h2 id="briefing-title">Battle of Prokhorovka</h2>
+        <div class="briefing-sub" id="briefing-subtitle">5th Guards Tank Army vs. II SS Panzer Corps</div>
+
+        <div class="briefing-layout">
+          <div class="briefing-map-col">
+            <canvas id="briefing-map-canvas" width="320" height="320"></canvas>
+            <div class="briefing-map-legend">
+              <span><i class="lg-dot soviet"></i>Allied Push</span>
+              <span><i class="lg-dot arty"></i>Katyusha</span>
+              <span><i class="lg-dot axis"></i>Confirmed Axis</span>
+              <span><i class="lg-dot fog"></i>Recon (?)</span>
+            </div>
+          </div>
+          <div class="briefing-info-col">
+            <p class="briefing-situation" id="briefing-situation"></p>
+            <div class="briefing-section">
+              <h4>🚩 Expected Allied Operations</h4>
+              <ul id="briefing-allied-list"></ul>
+            </div>
+            <div class="briefing-section">
+              <h4>🔭 Reconnaissance Intel</h4>
+              <ul id="briefing-recon-list"></ul>
+            </div>
+            <div class="briefing-two-col">
+              <div class="briefing-section">
+                <h4>🎯 Objectives</h4>
+                <ul id="briefing-obj-list"></ul>
+              </div>
+              <div class="briefing-section defeat">
+                <h4>⚠️ Defeat Conditions</h4>
+                <ul id="briefing-defeat-list"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top: 12px;">
+          <button id="btn-briefing-back" class="btn-secondary">← TITLE SCREEN</button>
+          <button id="btn-briefing-garage" class="btn-primary">CONFIGURE KV-2 (12 ★) →</button>
         </div>
       </div>
     </div>

@@ -417,15 +417,17 @@ function computeSovietRecoilProfile(spec) {
  * commander head sway — used directly in `tank-preview.html` and ready for gameplay!
  */
 export class SovietUnitEntity {
-  constructor(type, x = 0, z = 0) {
+  constructor(type, x = 0, z = 0, options = {}) {
     const spec = SOVIET_UNIT_SPECS[type];
     if (!spec) throw new Error(`Unknown Soviet unit type: ${type}`);
 
     this.type = type;
     this.spec = spec;
-    this.name = spec.name;
-    this.shortLabel = spec.shortLabel;
+    this.name = options.nameOverride || spec.name;
+    this.shortLabel = options.shortLabelOverride || spec.shortLabel;
     this.category = spec.category;
+    this.camoOverride = options.camoOverride || null;
+    this.hideSpecialMarkings = !!options.hideSpecialMarkings;
     this.isCasemate = !!spec.isCasemate;
     this.isStatic = !!spec.isStatic;
     this.maxHp = spec.hp;

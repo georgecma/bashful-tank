@@ -355,7 +355,8 @@ export function createSovietArmorScheme(
   schemeName = 'standard_4bo',
   { roughness, metalness } = {}
 ) {
-  const def = SOVIET_SCHEME_DEFS[schemeName] || SOVIET_SCHEME_DEFS.standard_4bo;
+  const effectiveScheme = (e && e.camoOverride) || schemeName;
+  const def = SOVIET_SCHEME_DEFS[effectiveScheme] || SOVIET_SCHEME_DEFS.standard_4bo;
   const rMain = roughness ?? def.roughness ?? 0.72;
   const mMain = metalness ?? def.metalness ?? 0.16;
 

@@ -162,17 +162,20 @@ export class GameScene {
     const outerMat = new THREE.MeshBasicMaterial({
       color: 0xffd166,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.84,
       side: THREE.DoubleSide,
       depthWrite: false,
+      depthTest: false,
     });
     const outer = new THREE.Mesh(outerGeo, outerMat);
     outer.rotation.x = -Math.PI / 2;
+    outer.renderOrder = 40;
     group.add(outer);
 
     const innerGeo = new THREE.RingGeometry(0.15, 0.3, 16);
     const inner = new THREE.Mesh(innerGeo, outerMat);
     inner.rotation.x = -Math.PI / 2;
+    inner.renderOrder = 40;
     group.add(inner);
 
     // 4 tick marks
@@ -180,6 +183,7 @@ export class GameScene {
     for (let i = 0; i < 4; i++) {
       const tick = new THREE.Mesh(tickGeo, outerMat);
       tick.rotation.x = -Math.PI / 2;
+      tick.renderOrder = 40;
       const a = (i * Math.PI) / 2;
       tick.position.set(Math.sin(a) * 1.55, 0, Math.cos(a) * 1.55);
       tick.rotation.z = -a;
@@ -220,8 +224,8 @@ export class GameScene {
     return { group, fg, fgMat, lastRatio: 1 };
   }
 
-  updateReloadRing(x, z, ratio, isSuperHE) {
-    this.reloadRing.group.position.set(x, 0.07, z);
+  updateReloadRing(x, z, ratio, isSuperHE, groundY = 0) {
+    this.reloadRing.group.position.set(x, groundY + 0.09, z);
     const clamped = Math.max(0.01, Math.min(1, ratio));
     if (Math.abs(clamped - this.reloadRing.lastRatio) > 0.012) {
       this.reloadRing.fg.geometry.dispose();

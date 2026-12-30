@@ -26,6 +26,11 @@ export class ForestWorld {
     this.barriers = []; // Ram-smashable sandbag walls, timber barricades & Czech hedgehogs!
     this.rocks = [];    // Solid boulders & concrete Dragon's Teeth (require 152mm HE to shatter!)
     this.outposts = [];
+    this.hqPost = null;
+    this.sectors = [];
+    this.segmentObstacles = [];
+    this.railwayZone = null;
+    this.hillDomes = [];
     this.craters = [];
     this.tracks = [];
     this.snowSystem = null;
@@ -46,6 +51,11 @@ export class ForestWorld {
     this.barriers = [];
     this.rocks = [];
     this.outposts = [];
+    this.hqPost = null;
+    this.sectors = [];
+    this.segmentObstacles = [];
+    this.railwayZone = null;
+    this.hillDomes = [];
     this.craters = [];
     this.tracks = [];
     this.snowSystem = null;
@@ -53,8 +63,11 @@ export class ForestWorld {
   }
 
   buildStage(stageIndex) {
+    return this.buildCustomStage(STAGE_CONFIGS[stageIndex]);
+  }
+
+  buildCustomStage(cfg) {
     this.clear();
-    const cfg = STAGE_CONFIGS[stageIndex];
     this.stage = cfg;
 
     let seed = cfg.seed * 997;
@@ -94,6 +107,29 @@ export class ForestWorld {
     // Optional creek & wooden bridges (Stage 2)
     if (cfg.hasCreek) {
       this._buildCreekAndBridges(cfg);
+    }
+
+    // Historic Battle terrain features (Psel River, Railway Embankment, AT Ditches, Hill 252.2, Farm, HQ, Sectors)
+    if (cfg.riverBarrier) {
+      this._buildRiverBarrier(cfg);
+    }
+    if (cfg.hillContours) {
+      this._buildHillContours(cfg);
+    }
+    if (cfg.railwayEmbankment) {
+      this._buildRailwayEmbankment(cfg);
+    }
+    if (cfg.atDitches) {
+      this._buildAtDitches(cfg);
+    }
+    if (cfg.farmBuildings) {
+      this._buildFarmBuildings(cfg);
+    }
+    if (cfg.hqPost) {
+      this._buildHqPost(cfg);
+    }
+    if (cfg.sectors) {
+      this._buildSectorRings(cfg);
     }
 
     // Map border dense wall of impassable timber/boulders
@@ -156,6 +192,19 @@ export class ForestWorld {
         clearings.push({ x: bx, z: cfg.creekZ, r: 10.5 });
       }
     }
+    if (cfg.farmBuildings) {
+      for (const fb of cfg.farmBuildings) {
+        clearings.push({ x: fb.x, z: fb.z, r: 8.5 });
+      }
+    }
+    if (cfg.hqPost) {
+      clearings.push({ x: cfg.hqPost.x, z: cfg.hqPost.z, r: 13.5 });
+    }
+    if (cfg.sectors) {
+      for (const s of cfg.sectors) {
+        clearings.push({ x: s.x, z: s.z, r: s.radius * 0.72 });
+      }
+    }
 
     // Collect patrol route segments so trees/rocks never jam patrolling tanks!
     const patrolSegments = [];
@@ -171,6 +220,20 @@ export class ForestWorld {
 
     const isNearClearing = (x, z, extra = 0) => {
       if (cfg.hasCreek && Math.abs(z - cfg.creekZ) < 6.4 + extra) return true;
+      if (cfg.riverBarrier) {
+        const rz = cfg.riverBarrier.baseZ + Math.sin(x * cfg.riverBarrier.freq) * cfg.riverBarrier.amp;
+        if (z < rz + cfg.riverBarrier.width * 0.5 + 4.5 + extra) return true;
+      }
+      if (cfg.railwayEmbankment) {
+        const [x1, z1] = cfg.railwayEmbankment.start;
+        const [x2, z2] = cfg.railwayEmbankment.end;
+        if (distToSegment(x, z, x1, z1, x2, z2) < cfg.railwayEmbankment.width + 3.5 + extra) return true;
+      }
+      if (cfg.atDitches) {
+        for (const d of cfg.atDitches) {
+          if (distToSegment(x, z, d.start[0], d.start[1], d.end[0], d.end[1]) < 5.5 + extra) return true;
+        }
+      }
       if (cfg.isStarFort && Math.hypot(x, z) < 52 + extra) return true;
       for (const c of clearings) {
         const dx = x - c.x;
@@ -185,7 +248,7 @@ export class ForestWorld {
     };
 
     // Place ambient mossy boulders (outside roads, clearings & patrol routes)
-    const rockCount = cfg.isStarFort ? 18 : 22;
+    const rockCount = cfg.rockCount !== undefined ? cfg.rockCount : cfg.isStarFort ? 18 : 22;
     for (let i = 0; i < rockCount; i++) {
       const x = (rand() * 2 - 1) * (half - 7);
       const z = (rand() * 2 - 1) * (half - 7);
@@ -195,7 +258,7 @@ export class ForestWorld {
     }
 
     // Place destructible trees across the surrounding woodland
-    const treeCount = cfg.isStarFort ? 145 : 185;
+    const treeCount = cfg.treeCount !== undefined ? cfg.treeCount : cfg.isStarFort ? 145 : 185;
     for (let i = 0; i < treeCount; i++) {
       const x = (rand() * 2 - 1) * (half - 4);
       const z = (rand() * 2 - 1) * (half - 4);
@@ -205,7 +268,8 @@ export class ForestWorld {
     }
 
     // Place ambient wooden field fences along forest edges
-    for (let i = 0; i < 12; i++) {
+    const fenceCount = cfg.fenceCount !== undefined ? cfg.fenceCount : 12;
+    for (let i = 0; i < fenceCount; i++) {
       const fx = (rand() * 2 - 1) * (half - 12);
       const fz = (rand() * 2 - 1) * (half - 12);
       if (isNearClearing(fx, fz, 2.0)) continue;
@@ -376,9 +440,10 @@ export class ForestWorld {
   }
 
   _spawnDragonsTooth(x, z) {
+    const gY = this.getGroundHeight(x, z);
     const mat = makeStyledMaterial(0x969994, { roughness: 0.9, flatShading: true });
     const mesh = new THREE.Mesh(new THREE.ConeGeometry(1.18, 1.85, 4), mat);
-    mesh.position.set(x, 0.88, z);
+    mesh.position.set(x, gY + 0.88, z);
     mesh.rotation.y = Math.PI / 4;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -412,7 +477,7 @@ export class ForestWorld {
 
   _spawnSandbagWall(x, z, rotY) {
     const g = new THREE.Group();
-    g.position.set(x, 0, z);
+    g.position.set(x, this.getGroundHeight(x, z), z);
     g.rotation.y = rotY;
 
     const bagMat = makeStyledMaterial(0xa89268, { roughness: 0.94 });
@@ -465,7 +530,7 @@ export class ForestWorld {
 
   _spawnTimberBarricade(x, z, rotY) {
     const g = new THREE.Group();
-    g.position.set(x, 0, z);
+    g.position.set(x, this.getGroundHeight(x, z), z);
     g.rotation.y = rotY;
 
     const logMat = makeStyledMaterial(0x704c2a, { roughness: 0.92 });
@@ -510,7 +575,7 @@ export class ForestWorld {
 
   _spawnCzechHedgehog(x, z, rotY) {
     const g = new THREE.Group();
-    g.position.set(x, 0, z);
+    g.position.set(x, this.getGroundHeight(x, z), z);
     g.rotation.y = rotY;
 
     const steelMat = makeStyledMaterial(0x3a3f44, { roughness: 0.56, metalness: 0.62 });
@@ -876,6 +941,535 @@ export class ForestWorld {
     this.group.add(this.snowSystem);
   }
 
+  // =========================================================================
+  // HISTORIC BATTLE TERRAIN LANDMARKS (PROKHOROVKA & FUTURE BATTLES)
+  // =========================================================================
+
+  _buildRiverBarrier(cfg) {
+    const rb = cfg.riverBarrier;
+    const half = cfg.mapHalfSize + 18;
+    const segs = 44;
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x3f7b92,
+      roughness: 0.24,
+      metalness: 0.32,
+    });
+    const bankMat = makeStyledMaterial(0x6b5c3c, { roughness: 0.96 });
+    const reedMat = makeStyledMaterial(0x526b32, { roughness: 0.9, flatShading: true });
+
+    for (let i = 0; i < segs; i++) {
+      const x0 = -half + (i / segs) * (half * 2);
+      const x1 = -half + ((i + 1) / segs) * (half * 2);
+      const z0 = rb.baseZ + Math.sin(x0 * rb.freq) * rb.amp;
+      const z1 = rb.baseZ + Math.sin(x1 * rb.freq) * rb.amp;
+      const mx = (x0 + x1) * 0.5;
+      const mz = (z0 + z1) * 0.5;
+      const len = Math.hypot(x1 - x0, z1 - z0) + 0.6;
+      const ang = Math.atan2(z1 - z0, x1 - x0);
+
+      const bank = new THREE.Mesh(new THREE.PlaneGeometry(len, rb.width + 5.2), bankMat);
+      bank.rotation.x = -Math.PI / 2;
+      bank.rotation.z = -ang;
+      bank.position.set(mx, 0.025, mz);
+      bank.receiveShadow = true;
+      this.group.add(bank);
+
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(len, rb.width), waterMat);
+      water.rotation.x = -Math.PI / 2;
+      water.rotation.z = -ang;
+      water.position.set(mx, 0.045, mz);
+      this.group.add(water);
+
+      if (i % 2 === 0) {
+        const reed = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.35, 5), reedMat);
+        reed.position.set(mx, 0.62, mz + rb.width * 0.5 + 1.3);
+        this.group.add(reed);
+      }
+    }
+  }
+
+  _buildHillContours(cfg) {
+    const postMat = makeStyledMaterial(0x6e5034, { roughness: 0.9 });
+    const flagMat = makeStyledMaterial(0xd99b38, { roughness: 0.65 });
+    let outerContour = null;
+    let maxHeight = 0;
+    for (const h of cfg.hillContours) {
+      const mat = makeStyledMaterial(h.color, { roughness: 0.95 });
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.08, h.height, 28), mat);
+      disc.scale.set(h.rx, 1, h.rz);
+      disc.position.set(h.x, h.height * 0.5 - 0.14, h.z);
+      disc.receiveShadow = true;
+      this.group.add(disc);
+
+      if (!outerContour || h.rx * h.rz > outerContour.rx * outerContour.rz) {
+        outerContour = h;
+      }
+      if (h.height > maxHeight) maxHeight = h.height;
+
+      if (h.hasMarker) {
+        for (let k = 0; k < 3; k++) {
+          const a = (k * Math.PI * 2) / 3;
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 6), postMat);
+          leg.position.set(h.x + Math.cos(a) * 0.55, 1.45, h.z + Math.sin(a) * 0.55);
+          leg.rotation.z = Math.cos(a) * 0.24;
+          leg.rotation.x = -Math.sin(a) * 0.24;
+          leg.castShadow = true;
+          this.group.add(leg);
+        }
+        const topSign = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.55, 0.14), flagMat);
+        topSign.position.set(h.x, 2.95, h.z);
+        this.group.add(topSign);
+      }
+    }
+
+    if (outerContour && maxHeight > 0) {
+      this.hillDomes.push({
+        x: outerContour.x,
+        z: outerContour.z,
+        rx: outerContour.rx + 2.5,
+        rz: outerContour.rz + 2.0,
+        peakH: maxHeight,
+      });
+    }
+  }
+
+  _buildRailwayEmbankment(cfg) {
+    const rail = cfg.railwayEmbankment;
+    const [x1, z1] = rail.start;
+    const [x2, z2] = rail.end;
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const totalLen = Math.hypot(dx, dz);
+    const ux = dx / totalLen;
+    const uz = dz / totalLen;
+    const yaw = Math.atan2(dx, dz);
+
+    const bermMat = makeStyledMaterial(0x6b5c43, { roughness: 0.96 });
+    const ballastMat = makeStyledMaterial(0x7c766b, { roughness: 0.94 });
+    const tieMat = makeStyledMaterial(0x473321, { roughness: 0.92 });
+    const steelMat = makeStyledMaterial(0x565c62, { roughness: 0.42, metalness: 0.65 });
+    const postMat = makeStyledMaterial(0xdcd6c4, { roughness: 0.7 });
+
+    const crossings = [...(rail.crossings || [])].sort((a, b) => a.t - b.t);
+    this.railwayZone = {
+      x1,
+      z1,
+      ux,
+      uz,
+      nx: -uz,
+      nz: ux,
+      totalLen,
+      halfWidth: rail.width * 0.5 + 2.3,
+      crossings: crossings.map((c) => ({
+        centerD: c.t * totalLen,
+        halfGap: c.halfGap,
+      })),
+    };
+
+    const intervals = [];
+    let curD = 0;
+    for (const c of crossings) {
+      const cCenter = c.t * totalLen;
+      const gStart = Math.max(0, cCenter - c.halfGap);
+      const gEnd = Math.min(totalLen, cCenter + c.halfGap);
+      if (gStart > curD + 1.5) intervals.push([curD, gStart, true]);
+      intervals.push([gStart, gEnd, false]);
+      curD = gEnd;
+    }
+    if (curD < totalLen - 1.5) intervals.push([curD, totalLen, true]);
+
+    for (const [d0, d1, isBerm] of intervals) {
+      const segLen = d1 - d0;
+      const midD = (d0 + d1) * 0.5;
+      const mx = x1 + ux * midD;
+      const mz = z1 + uz * midD;
+
+      if (isBerm) {
+        // Traversable sloped gravel railway embankment (speed bump, NOT a solid wall!)
+        const shoulder = new THREE.Mesh(
+          new THREE.BoxGeometry(rail.width + 3.4, 0.28, segLen),
+          bermMat
+        );
+        shoulder.position.set(mx, 0.12, mz);
+        shoulder.rotation.y = yaw;
+        shoulder.receiveShadow = true;
+        this.group.add(shoulder);
+
+        const berm = new THREE.Mesh(
+          new THREE.BoxGeometry(rail.width + 1.2, 0.54, segLen),
+          bermMat
+        );
+        berm.position.set(mx, 0.27, mz);
+        berm.rotation.y = yaw;
+        berm.castShadow = true;
+        berm.receiveShadow = true;
+        this.group.add(berm);
+
+        const ballast = new THREE.Mesh(
+          new THREE.BoxGeometry(rail.width - 0.5, 0.12, segLen),
+          ballastMat
+        );
+        ballast.position.set(mx, 0.56, mz);
+        ballast.rotation.y = yaw;
+        ballast.receiveShadow = true;
+        this.group.add(ballast);
+      } else {
+        const planks = new THREE.Mesh(new THREE.BoxGeometry(rail.width + 0.6, 0.06, segLen), tieMat);
+        planks.position.set(mx, 0.04, mz);
+        planks.rotation.y = yaw;
+        planks.receiveShadow = true;
+        this.group.add(planks);
+
+        const nx = -uz;
+        const nz = ux;
+        for (const side of [-1, 1]) {
+          for (const endD of [d0 + 0.5, d1 - 0.5]) {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.5, 6), postMat);
+            post.position.set(x1 + ux * endD + nx * side * (rail.width * 0.7), 0.75, z1 + uz * endD + nz * side * (rail.width * 0.7));
+            post.castShadow = true;
+            this.group.add(post);
+          }
+        }
+      }
+
+      const railY = isBerm ? 0.64 : 0.09;
+      const tieStep = 1.65;
+      const tieCount = Math.max(1, Math.floor(segLen / tieStep));
+      for (let t = 0; t < tieCount; t++) {
+        const td = d0 + (t + 0.5) * (segLen / tieCount);
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.24), tieMat);
+        tie.position.set(x1 + ux * td, railY - 0.02, z1 + uz * td);
+        tie.rotation.y = yaw;
+        this.group.add(tie);
+      }
+      const nx = -uz;
+      const nz = ux;
+      for (const rSide of [-0.68, 0.68]) {
+        const steelRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, segLen), steelMat);
+        steelRail.position.set(mx + nx * rSide, railY + 0.03, mz + nz * rSide);
+        steelRail.rotation.y = yaw;
+        this.group.add(steelRail);
+      }
+    }
+  }
+
+  _buildAtDitches(cfg) {
+    const trenchMat = makeStyledMaterial(0x282118, { roughness: 0.98 });
+    const lipMat = makeStyledMaterial(0x6e5d40, { roughness: 0.95 });
+    for (const d of cfg.atDitches) {
+      const [x1, z1] = d.start;
+      const [x2, z2] = d.end;
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      const yaw = Math.atan2(dx, dz);
+      const mx = (x1 + x2) * 0.5;
+      const mz = (z1 + z2) * 0.5;
+
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, len + 0.6), lipMat);
+      lip.position.set(mx, 0.14, mz);
+      lip.rotation.y = yaw;
+      lip.receiveShadow = true;
+      this.group.add(lip);
+
+      const pit = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.36, len + 0.1), trenchMat);
+      pit.position.set(mx, 0.17, mz);
+      pit.rotation.y = yaw;
+      this.group.add(pit);
+
+      this.segmentObstacles.push({
+        x1,
+        z1,
+        x2,
+        z2,
+        halfWidth: 1.85,
+        kind: 'at_ditch',
+      });
+    }
+  }
+
+  _buildFarmBuildings(cfg) {
+    const plasterMat = makeStyledMaterial(0xd8cfb8, { roughness: 0.9 });
+    const brickMat = makeStyledMaterial(0x8c4e38, { roughness: 0.92 });
+    const roofDarkMat = makeStyledMaterial(0x4e3c2c, { roughness: 0.92 });
+    const thatchMat = makeStyledMaterial(0x9a8450, { roughness: 0.94 });
+    const windowMat = makeStyledMaterial(0x283238, { roughness: 0.6 });
+
+    for (const fb of cfg.farmBuildings) {
+      const g = new THREE.Group();
+      g.position.set(fb.x, 0, fb.z);
+      g.rotation.y = fb.rotY || 0;
+
+      const isBarn = fb.kind === 'barn';
+      const isShed = fb.kind === 'shed';
+      const bw = isBarn ? 6.8 : isShed ? 4.2 : 5.2;
+      const bd = isBarn ? 4.2 : isShed ? 2.8 : 3.6;
+      const bh = isBarn ? 2.9 : isShed ? 2.0 : 2.3;
+
+      const wallMat = isBarn ? brickMat.clone() : plasterMat.clone();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), wallMat);
+      body.position.y = bh * 0.5;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(Math.max(bw, bd) * 0.74, isBarn ? 1.9 : 1.45, 4),
+        isBarn ? roofDarkMat : thatchMat
+      );
+      roof.position.y = bh + (isBarn ? 0.9 : 0.68);
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(bw / Math.max(bw, bd), 1, bd / Math.max(bw, bd));
+      roof.castShadow = true;
+      g.add(roof);
+
+      for (const side of [-1, 1]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.75, bd + 0.08), windowMat);
+        win.position.set(side * bw * 0.25, bh * 0.56, 0);
+        g.add(win);
+      }
+
+      const crack = new THREE.Mesh(
+        new THREE.BoxGeometry(bw * 0.85, 0.22, bd + 0.14),
+        makeStyledMaterial(0x221d18, { roughness: 0.96 })
+      );
+      crack.position.set(0, bh * 0.45, 0);
+      crack.visible = false;
+      g.add(crack);
+
+      this.group.add(g);
+
+      const rad = Math.max(bw, bd) * 0.48;
+      this.rocks.push({
+        mesh: g,
+        mat: wallMat,
+        crack,
+        x: fb.x,
+        z: fb.z,
+        radius: rad,
+        origRadius: rad,
+        hp: isBarn ? 240 : 170,
+        maxHp: isBarn ? 240 : 170,
+        alive: true,
+        hitFlash: 0,
+        isFarmBuilding: true,
+      });
+    }
+  }
+
+  _buildHqPost(cfg) {
+    const hq = cfg.hqPost;
+    const g = new THREE.Group();
+    g.position.set(hq.x, 0, hq.z);
+
+    const logMat = makeStyledMaterial(0x6c4c2e, { roughness: 0.9 });
+    const roofMat = makeStyledMaterial(0x435432, { roughness: 0.88 });
+    const bagMat = makeStyledMaterial(0xa89268, { roughness: 0.94 });
+    const redFlagMat = makeStyledMaterial(0xd42620, { roughness: 0.62 });
+    const steelMat = makeStyledMaterial(0x40464a, { roughness: 0.5, metalness: 0.55 });
+
+    const bunker = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.3, 4.4), logMat);
+    bunker.position.y = 1.15;
+    bunker.castShadow = true;
+    bunker.receiveShadow = true;
+    g.add(bunker);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.55, 4.9), roofMat);
+    roof.position.y = 2.52;
+    roof.castShadow = true;
+    g.add(roof);
+
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const bag = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 1.0, 5, 8), bagMat);
+      bag.rotation.z = Math.PI / 2;
+      bag.rotation.y = -a;
+      bag.position.set(Math.cos(a) * 3.85, 0.34, Math.sin(a) * 3.3);
+      bag.castShadow = true;
+      g.add(bag);
+    }
+
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.2, 8), steelMat);
+    mast.position.set(1.8, 5.1, -1.2);
+    g.add(mast);
+
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.0, 0.08), redFlagMat);
+    flag.position.set(2.75, 7.1, -1.2);
+    g.add(flag);
+
+    this.group.add(g);
+
+    this.hqPost = {
+      mesh: g,
+      bunkerMesh: bunker,
+      flag,
+      x: hq.x,
+      z: hq.z,
+      radius: hq.radius || 4.2,
+      hp: hq.hp || 650,
+      maxHp: hq.hp || 650,
+      alive: true,
+      hitFlash: 0,
+      label: hq.label || 'PROKHOROVKA HQ',
+    };
+  }
+
+  _buildSectorRings(cfg) {
+    this.sectors = [];
+    for (const s of cfg.sectors) {
+      const ownerColor = s.initialOwner === 'soviet' ? 0xe04838 : 0x7e94ab;
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: ownerColor,
+        transparent: true,
+        opacity: 0.44,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(s.radius - 0.55, s.radius, 48),
+        ringMat
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(s.x, this.getGroundHeight(s.x, s.z) + 0.14, s.z);
+      ring.renderOrder = 15;
+      ringMat.depthTest = false;
+      this.group.add(ring);
+
+      this.sectors.push({
+        id: s.id,
+        name: s.name,
+        x: s.x,
+        z: s.z,
+        radius: s.radius,
+        owner: s.initialOwner || 'axis',
+        progress: s.initialOwner === 'soviet' ? 1 : 0,
+        ring,
+        ringMat,
+      });
+    }
+  }
+
+  setSectorVisual(id, owner, progress = 0) {
+    const sec = this.sectors.find((s) => s.id === id);
+    if (!sec) return;
+    sec.owner = owner;
+    sec.progress = progress;
+    if (owner === 'soviet') sec.ringMat.color.setHex(0xe84838);
+    else if (owner === 'contested') sec.ringMat.color.setHex(0xffc145);
+    else sec.ringMat.color.setHex(0x7c92a8);
+  }
+
+  damageHqPost(amount) {
+    if (!this.hqPost || !this.hqPost.alive) return false;
+    this.hqPost.hp = Math.max(0, this.hqPost.hp - amount);
+    this.hqPost.hitFlash = 0.28;
+    if (this.hqPost.hp <= 0) {
+      this.hqPost.alive = false;
+      this.group.remove(this.hqPost.mesh);
+      this.addCrater(this.hqPost.x, this.hqPost.z, 5.2);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Returns smooth terrain height at (x, z) for Hill 252.2 elevation & Railway Embankment berm.
+   */
+  getGroundHeight(x, z) {
+    return this.getTerrainSample(x, z, 0, 0, 0, 1).groundY;
+  }
+
+  /**
+   * Evaluates WWII terrain movement physics at (x, z):
+   *  - Dirt roads: +12% speed bonus (1.12x)
+   *  - Hill 252.2 slopes: directional speed (~0.62x uphill, ~1.10x downhill) + subtle hull pitch tilt
+   *  - Raised Railway Embankment (outside level crossings): climbable ~0.45x gravel speed bump + crest pitch!
+   */
+  getTerrainSample(x, z, moveDirX = 0, moveDirZ = 0, fwdX = 0, fwdZ = 1) {
+    let groundY = 0;
+    let gradX = 0;
+    let gradZ = 0;
+    let speedMult = 1.0;
+    let surface = 'steppe';
+
+    // 1. Dirt highway speed bonus (+12%)
+    const roadHalfW = (this.stage?.roadWidth || 3.8) * 0.72;
+    const onRoad = this.stage && this._distToRoads(x, z, this.stage) <= roadHalfW;
+    if (onRoad) {
+      speedMult = 1.12;
+      surface = 'road';
+    }
+
+    // 2. Hill 252.2 smooth cosine dome elevation & directional slope
+    for (const dome of this.hillDomes) {
+      const u = (x - dome.x) / dome.rx;
+      const v = (z - dome.z) / dome.rz;
+      const r2 = u * u + v * v;
+      if (r2 < 1.0) {
+        const r = Math.sqrt(r2);
+        const h = dome.peakH * 0.5 * (1 + Math.cos(Math.PI * r));
+        groundY += h;
+        if (r > 0.001) {
+          const dhdr = -0.5 * dome.peakH * Math.PI * Math.sin(Math.PI * r);
+          const dHx = dhdr * (u / (r * dome.rx));
+          const dHz = dhdr * (v / (r * dome.rz));
+          gradX += dHx;
+          gradZ += dHz;
+          const moveSlope = dHx * moveDirX + dHz * moveDirZ;
+          const normSlope = Math.max(-1, Math.min(1, moveSlope / 0.042));
+          if (normSlope > 0.04) {
+            speedMult *= 1 - normSlope * 0.38; // Down to ~0.62x climbing steep uphill!
+            surface = 'uphill';
+          } else if (normSlope < -0.04) {
+            speedMult *= 1 - normSlope * 0.1;  // Up to ~1.10x descending downhill!
+            surface = 'downhill';
+          }
+        }
+      }
+    }
+
+    // 3. Traversable Railway Embankment gravel speed bump (smooth at the 3 level crossings!)
+    if (this.railwayZone) {
+      const rz = this.railwayZone;
+      const along = (x - rz.x1) * rz.ux + (z - rz.z1) * rz.uz;
+      if (along >= 0 && along <= rz.totalLen) {
+        let inCrossing = false;
+        for (const c of rz.crossings) {
+          if (Math.abs(along - c.centerD) <= c.halfGap) {
+            inCrossing = true;
+            break;
+          }
+        }
+        if (!inCrossing) {
+          const perp = (x - rz.x1) * rz.nx + (z - rz.z1) * rz.nz;
+          const absPerp = Math.abs(perp);
+          if (absPerp < rz.halfWidth) {
+            const t = 1 - absPerp / rz.halfWidth; // 0 at edge -> 1 at track center
+            const bermH = 0.56 * 0.5 * (1 - Math.cos(Math.PI * t));
+            groundY += bermH;
+            const signPerp = perp >= 0 ? 1 : -1;
+            // Derivative of bermH wrt perp points toward centerline (opposite signPerp)
+            const dHdp = -signPerp * (0.56 * 0.5 * Math.PI * Math.sin(Math.PI * t)) / rz.halfWidth;
+            gradX += dHdp * rz.nx;
+            gradZ += dHdp * rz.nz;
+
+            // Steep gravel climb/crest slows tanks to ~0.45x off the level crossings!
+            const engage = Math.min(1, t / 0.35);
+            const bermMult = 1 - engage * 0.55; // 1.0 -> 0.45x
+            speedMult = Math.min(speedMult, bermMult);
+            surface = 'railway_berm';
+          }
+        }
+      }
+    }
+
+    // Forward pitch slope along hull facing (+Z local forward; negative rotation.x pitches nose UP!)
+    const fwdSlope = gradX * fwdX + gradZ * fwdZ;
+    const pitchX = Math.max(-0.22, Math.min(0.22, -fwdSlope * 1.65));
+
+    return { speedMult, groundY, pitchX, surface };
+  }
+
   _collidesRock(x, z, r) {
     for (const rock of this.rocks) {
       const dx = x - rock.x;
@@ -905,6 +1499,48 @@ export class ForestWorld {
         if (!onBridge) {
           pos.z = pos.z >= cz ? cz + halfWater : cz - halfWater;
         }
+      }
+    }
+
+    if (this.stage.riverBarrier) {
+      const rb = this.stage.riverBarrier;
+      const rz = rb.baseZ + Math.sin(pos.x * rb.freq) * rb.amp;
+      const minZ = rz + rb.width * 0.5 + radius + 0.8;
+      if (pos.z < minZ) {
+        pos.z = minZ;
+      }
+    }
+
+    for (const seg of this.segmentObstacles) {
+      const dx = seg.x2 - seg.x1;
+      const dz = seg.z2 - seg.z1;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 0.001) continue;
+      const t = Math.max(0, Math.min(1, ((pos.x - seg.x1) * dx + (pos.z - seg.z1) * dz) / len2));
+      const cx = seg.x1 + dx * t;
+      const cz = seg.z1 + dz * t;
+      const ox = pos.x - cx;
+      const oz = pos.z - cz;
+      const minD = seg.halfWidth + radius;
+      const d2 = ox * ox + oz * oz;
+      if (d2 < minD * minD && d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        const push = minD - d;
+        pos.x += (ox / d) * push;
+        pos.z += (oz / d) * push;
+      }
+    }
+
+    if (this.hqPost && this.hqPost.alive) {
+      const dx = pos.x - this.hqPost.x;
+      const dz = pos.z - this.hqPost.z;
+      const minD = this.hqPost.radius + radius;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minD * minD && d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        const push = minD - d;
+        pos.x += (dx / d) * push;
+        pos.z += (dz / d) * push;
       }
     }
 
@@ -1099,6 +1735,20 @@ export class ForestWorld {
       } else if (rock.mat.emissive.r > 0.001) {
         rock.mat.emissive.setRGB(0, 0, 0);
       }
+    }
+
+    if (this.hqPost && this.hqPost.alive) {
+      this.hqPost.flag.rotation.y = Math.sin(time * 4.8) * 0.28;
+      if (this.hqPost.hitFlash > 0) {
+        this.hqPost.hitFlash = Math.max(0, this.hqPost.hitFlash - dt);
+        this.hqPost.bunkerMesh.material.emissive.setRGB(this.hqPost.hitFlash * 2.4, this.hqPost.hitFlash * 0.7, 0);
+      } else if (this.hqPost.bunkerMesh.material.emissive.r > 0.001) {
+        this.hqPost.bunkerMesh.material.emissive.setRGB(0, 0, 0);
+      }
+    }
+
+    for (const sec of this.sectors) {
+      sec.ringMat.opacity = 0.36 + Math.sin(time * 3.2) * 0.09;
     }
 
     if (this.snowSystem) {
