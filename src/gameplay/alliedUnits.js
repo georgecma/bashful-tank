@@ -79,6 +79,17 @@ export const ALLIED_COMBAT_PROFILES = {
     tag: '★ SU-152',
     hpBarY: 3.15,
   },
+  isu152: {
+    armorClass: 'heavy',
+    damage: 74,
+    fireRate: 4.1,
+    range: 42,
+    shotSpeed: 31,
+    splash: 2.8,
+    sourceKind: 'ally152',
+    tag: '★ ISU-152',
+    hpBarY: 3.2,
+  },
   zis3: {
     armorClass: 'light',
     damage: 30,
@@ -203,6 +214,10 @@ export class HistoricAlliedUnit {
     this.shotSpeed = prof.shotSpeed;
     this.splash = prof.splash || 0.85;
     this.sourceKind = prof.sourceKind;
+    this.isHeavyBreacher = !this.isStatic && this.sourceKind === 'ally152';
+    this.ditchBreachCell = null;
+    this._ditchStuckTimer = 0;
+    this._ditchLastPos = this.pos.clone();
     this.fireCooldown = 0.6 + Math.random() * 1.0;
     this.lockedEnemy = null;
     this.retargetTimer = 0;
@@ -502,13 +517,62 @@ export class HistoricAlliedUnit {
         }
       }
 
+      // Heavy-caliber assault pioneers (SU-152 / ISU-152): if blocked or stuck by an AT ditch while trying
+      // to advance across it, halt and blast a breach straight through the ditch wall!
+      let blastingDitch = false;
+      if (this.isHeavyBreacher && !evadePt && desiredPos && world.findBlockingAtDitchCell) {
+        if (this.ditchBreachCell) {
+          if (this.ditchBreachCell.collapsed || !world.doesPathCrossAtDitch(this.pos, desiredPos)) {
+            this.ditchBreachCell = null;
+            this._ditchStuckTimer = 0;
+          }
+        }
+        if (!this.ditchBreachCell) {
+          const movedDist = Math.hypot(this.pos.x - this._ditchLastPos.x, this.pos.z - this._ditchLastPos.z);
+          this._ditchLastPos.copy(this.pos);
+          const nearDitch =
+            world.stage?.atDitchNav && Math.abs(this.pos.x - world.stage.atDitchNav.x) < 15.5;
+          if (nearDitch && movedDist < this.speed * dt * 0.35 && world.doesPathCrossAtDitch(this.pos, desiredPos)) {
+            this._ditchStuckTimer += dt;
+          } else {
+            this._ditchStuckTimer = Math.max(0, this._ditchStuckTimer - dt * 1.5);
+          }
+
+          const stuckBlocked = this._ditchStuckTimer > 0.9;
+          const cell = world.findBlockingAtDitchCell(this.pos, desiredPos, {
+            maxDist: stuckBlocked ? 15 : 18,
+            minDetourZ: 18,
+            forceIfNear: stuckBlocked,
+          });
+          if (cell) {
+            this.ditchBreachCell = cell;
+            this._ditchStuckTimer = 0;
+          }
+        }
+
+        if (this.ditchBreachCell) {
+          const cell = this.ditchBreachCell;
+          const distCell = Math.hypot(cell.cx - this.pos.x, cell.cz - this.pos.z);
+          if (distCell > 12.5) {
+            // Pull up into clean firing range right in front of the ditch wall
+            const approachSide = this.pos.x >= cell.cx ? 1 : -1;
+            desiredPos = new THREE.Vector3(cell.cx + approachSide * 9.5, 0, cell.cz);
+          } else {
+            // Halt and square our 152mm howitzer onto the ditch wall!
+            blastingDitch = true;
+            desiredPos = null;
+          }
+        }
+      }
+
       if (desiredPos) {
-        const nav = evadePt
-          ? { point: desiredPos, isRouting: false }
-          : routeAroundBattleObstacles(this.pos, desiredPos, world.stage);
+        const nav =
+          evadePt || this.ditchBreachCell
+            ? { point: desiredPos, isRouting: false }
+            : routeAroundBattleObstacles(this.pos, desiredPos, world.stage, world.ditchBreachesZ);
         const routed = nav.point;
         // CRITICAL: Never let combat standoff stall a tank short of an AT-ditch breach waypoint!
-        const effectiveStandOff = nav.isRouting ? 1.5 : standOff;
+        const effectiveStandOff = nav.isRouting || this.ditchBreachCell ? 1.5 : standOff;
         const toGoal = new THREE.Vector3().subVectors(routed, this.pos);
         toGoal.y = 0;
         const dist = toGoal.length();
@@ -517,7 +581,7 @@ export class HistoricAlliedUnit {
           toGoal.normalize();
           // Blend smooth collision avoidance vector (dampened slightly inside narrow breach throats)
           const avoid = this._computeAvoidanceVector(allies, playerPos, world);
-          if (nav.isRouting) avoid.multiplyScalar(0.45);
+          if (nav.isRouting || this.ditchBreachCell) avoid.multiplyScalar(0.45);
           const steerDir = toGoal.add(avoid);
           if (steerDir.lengthSq() > 0.001) {
             const desiredYaw = Math.atan2(steerDir.x, steerDir.z);
@@ -529,15 +593,25 @@ export class HistoricAlliedUnit {
         }
       }
 
-      // Casemates (SU-76M, SU-152) square hull toward locked enemy when stationary
-      if (this.isCasemate && this.lockedEnemy && !evadePt && moveSpeed < 0.6) {
-        const aimYaw = Math.atan2(
-          this.lockedEnemy.pos.x - this.pos.x,
-          this.lockedEnemy.pos.z - this.pos.z
-        );
-        const diff = normalizeAngle(aimYaw - this.yaw);
-        const maxTurn = dt * 2.2;
-        this.yaw += Math.max(-maxTurn, Math.min(maxTurn, diff));
+      // Casemates (SU-76M, SU-152, ISU-152) square hull toward ditch breach target or locked enemy when stationary
+      const urgentCloseEnemy =
+        this.lockedEnemy && this.lockedEnemy.alive && this.pos.distanceTo(this.lockedEnemy.pos) < 16;
+      const activeDitchTarget = blastingDitch && !urgentCloseEnemy ? this.ditchBreachCell : null;
+      if (this.isCasemate && !evadePt && moveSpeed < 0.6) {
+        if (activeDitchTarget) {
+          const aimYaw = Math.atan2(activeDitchTarget.cx - this.pos.x, activeDitchTarget.cz - this.pos.z);
+          const diff = normalizeAngle(aimYaw - this.yaw);
+          const maxTurn = dt * 2.4;
+          this.yaw += Math.max(-maxTurn, Math.min(maxTurn, diff));
+        } else if (this.lockedEnemy) {
+          const aimYaw = Math.atan2(
+            this.lockedEnemy.pos.x - this.pos.x,
+            this.lockedEnemy.pos.z - this.pos.z
+          );
+          const diff = normalizeAngle(aimYaw - this.yaw);
+          const maxTurn = dt * 2.2;
+          this.yaw += Math.max(-maxTurn, Math.min(maxTurn, diff));
+        }
       }
 
       const fwdX = Math.sin(this.yaw);
@@ -571,8 +645,54 @@ export class HistoricAlliedUnit {
       this.root.position.copy(this.pos);
     }
 
-    // 3. Turret / Gun Aiming & Firing!
-    if (this.lockedEnemy && this.lockedEnemy.alive) {
+    // 3. Turret / Gun Aiming & Firing! (Priority: point-blank enemy < 16u > ditch breaching > regular enemy)
+    const urgentEnemyForFire =
+      this.lockedEnemy && this.lockedEnemy.alive && this.pos.distanceTo(this.lockedEnemy.pos) < 16;
+    const ditchTarget =
+      this.isHeavyBreacher && this.ditchBreachCell && !this.ditchBreachCell.collapsed && !urgentEnemyForFire
+        ? this.ditchBreachCell
+        : null;
+    const ditchDist = ditchTarget ? Math.hypot(ditchTarget.cx - this.pos.x, ditchTarget.cz - this.pos.z) : Infinity;
+
+    if (ditchTarget && ditchDist <= 14.5) {
+      const desiredWorldYaw = Math.atan2(ditchTarget.cx - this.pos.x, ditchTarget.cz - this.pos.z);
+      if (!this.isCasemate) {
+        let relDesired = normalizeAngle(desiredWorldYaw - this.yaw);
+        if (this.maxTraverse) {
+          relDesired = Math.max(-this.maxTraverse, Math.min(this.maxTraverse, relDesired));
+        }
+        const aimDiff = normalizeAngle(relDesired - this.turretYaw);
+        const turnRate = dt * 3.0;
+        this.turretYaw += Math.max(-turnRate, Math.min(turnRate, aimDiff));
+        this.entity.turretYaw = this.turretYaw;
+        this.entity.turret.rotation.y = this.turretYaw;
+      }
+
+      const firingWorldYaw = this.yaw + (this.isCasemate ? 0 : this.turretYaw);
+      const finalErr = Math.abs(normalizeAngle(desiredWorldYaw - firingWorldYaw));
+      if (finalErr < 0.24 && this.fireCooldown <= 0) {
+        this.fireCooldown = this.fireRate * 0.78; // Purposeful demolition cadence!
+        this.entity.triggerFireRecoil();
+        const muzzlePos = this.getMuzzleWorldPos();
+        const dir = new THREE.Vector3(Math.sin(firingWorldYaw), 0, Math.cos(firingWorldYaw));
+        const shotDist = Math.hypot(ditchTarget.cx - muzzlePos.x, ditchTarget.cz - muzzlePos.z);
+
+        combat.fireAllyShell(muzzlePos, dir, {
+          damage: this.damage,
+          speed: this.shotSpeed,
+          splashRadius: Math.max(3.6, this.splash),
+          sourceKind: this.sourceKind,
+          originPos: this.pos.clone(),
+          isDir: true,
+          isScriptedAlly: !this.isPlayerEscort,
+          targetDist: shotDist,
+        });
+        combat.spawnMuzzleFlash(muzzlePos, dir, 1.0);
+        if (sfx && this.pos.distanceTo(playerPos) < 75) {
+          sfx.playEnemyShot('heavy');
+        }
+      }
+    } else if (this.lockedEnemy && this.lockedEnemy.alive) {
       const distToEnemy = this.pos.distanceTo(this.lockedEnemy.pos);
       const desiredWorldYaw = Math.atan2(
         this.lockedEnemy.pos.x - this.pos.x,

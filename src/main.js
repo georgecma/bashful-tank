@@ -144,6 +144,35 @@ class BashfulKV2Game {
         if (phaseParam >= 2 && phaseParam <= 3 && this.battleDirector) {
           this.battleDirector._beginPhase(phaseParam - 1, this.enemies);
         }
+        const ditchParam = urlParams.get('ditch');
+        if ((ditchParam === '1' || ditchParam === 'ai') && this.battleDirector) {
+          this.battleDirector._beginPhase(2, this.enemies);
+          this.gameScene.cancelCinematic?.();
+          this.hud.hideCinematicLetterbox?.();
+          if (ditchParam === 'ai') {
+            // Spawn an allied SU-152 right east of the intact northern AT ditch (x = -46, z = -54)
+            // with enemies cleared nearby so we can watch it autonomously blast & cross the ditch!
+            for (const e of this.enemies) {
+              if (!e.alive) continue;
+              if (Math.hypot(e.pos.x - -56, e.pos.z - -54) < 34) {
+                e.alive = false;
+                if (e.root && e.root.parent) e.root.parent.remove(e.root);
+              }
+            }
+            this.battleDirector.spawnAlly({ type: 'su152', x: -46, z: -54, yaw: -Math.PI * 0.5, targetSector: 'hill' });
+            this.playerPos.set(-34, 0, -52);
+            this.playerYaw = -Math.PI * 0.5;
+          } else {
+            // Position KV-2 directly east of the cut northern track AT ditch (x = -56, z = -54) facing west!
+            this.playerPos.set(-43, 0, -54);
+            this.playerYaw = -Math.PI * 0.5;
+          }
+          this.player.turretYaw = 0;
+          this.player.root.position.copy(this.playerPos);
+          this.player.root.rotation.y = this.playerYaw;
+          this.aimMode = 'mouse';
+          this.mouseGround.set(-56, 0, -54);
+        }
         if (urlParams.get('victory') === '1' && this.battleDirector) {
           this.battleDirector._beginPhase(2, this.enemies);
           for (const e of this.battleDirector.commandEnemies) {
@@ -217,6 +246,7 @@ class BashfulKV2Game {
   _unlockAudio() {
     this.sfx.unlock();
     this.music.unlock(this.sfx.ctx);
+    this.voice.unlock(this.sfx.ctx);
   }
 
   _toggleMusic() {
@@ -588,7 +618,7 @@ class BashfulKV2Game {
     this.mode = 'briefing';
     this.hud.showScreen('briefing');
     this.voice.preloadKeys();
-    this.voice.play('briefing');
+    this.voice.play('briefing', { force: true });
   }
 
   openPreBattleGarage() {
@@ -2051,6 +2081,7 @@ class BashfulKV2Game {
         },
         onPickup: (pk) => this._applyPickup(pk),
         onPlayerHit: () => this.player.triggerHappyReaction(),
+        onAtDitchCollapsed: (dx, dz) => this._onAtDitchCollapsed(dx, dz),
         onMultiKill: (count) => {
           const bonus = this._addScore(count * 150);
           this.hud.spawnCallout(`DERP MULTI-KILL ×${count}! +${bonus}`, -8);
@@ -2065,6 +2096,7 @@ class BashfulKV2Game {
       onDamageEnemy: (enemy, dmg, hitInfo) => this._damageEnemy(enemy, dmg, hitInfo),
       onDamageOutpost: (op, dmg) => this._damageOutpost(op, dmg),
       onSupportShake: (intensity, dur) => this.gameScene.addShake(intensity, dur),
+      onAtDitchCollapsed: (dx, dz) => this._onAtDitchCollapsed(dx, dz),
     });
 
     // 6c. Update Historic Battle Director (Prokhorovka Waves, Sectors, Enemy Artillery & Ju-87G Stuka!)
@@ -2075,6 +2107,7 @@ class BashfulKV2Game {
         enemies: this.enemies,
         callbacks: {
           onDamagePlayer: (hitInfo) => this._damagePlayer(hitInfo),
+          onAtDitchCollapsed: (dx, dz) => this._onAtDitchCollapsed(dx, dz),
         },
       });
       if (bRes.radioEvent) {
@@ -2213,6 +2246,15 @@ class BashfulKV2Game {
       this.support,
       this.battleDirector ? this.battleDirector.enemyStrikes : [],
       this.battleDirector ? this.battleDirector.hqUnderAttack : false
+    );
+  }
+
+  _onAtDitchCollapsed(dx, dz) {
+    this.gameScene.addShake(0.65, 0.35);
+    this.sfx.playExplosion(1.15);
+    this.hud.showBanner(
+      '💥 AT DITCH WALL COLLAPSED! Muddy rubble ramp opened (0.40× speed) — allies can now cross!',
+      3800
     );
   }
 

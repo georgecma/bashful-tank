@@ -56,7 +56,7 @@ export const PROKHOROVKA_BATTLE = {
     ],
     reconIntel: [
       'CONFIRMED: Heavy static defenses (PaK 40s, MG42s, Czech hedgehogs) fortify Oktyabrskiy Village; mobile panzers may sally out!',
-      'CONFIRMED: 48u open steppe separates the village from the Anti-Tank Ditch, Dragon\'s Teeth & Hill 252.2 fortress.',
+      'CONFIRMED: 48u open steppe separates the village from the Anti-Tank Ditch (1 fortified road breach—or collapse a new crossing with 152mm HE / heavy ordnance!) & Hill 252.2.',
       'UNCONFIRMED (?): Dense II SS heavy armor (Tigers, Panthers & Ferdinand TD) + western reserves behind Hill 252.2.',
       'UNCONFIRMED (?): Heavy Das Reich armored column poised south of the railway embankment—watch Prokhorovka HQ!',
     ],
@@ -118,8 +118,9 @@ export const PROKHOROVKA_BATTLE = {
     roads: [
       // Main Prokhorovka HQ -> Oktyabrskiy Village -> Open Steppe -> Southern Breach -> Hill 252.2 highway
       [[138, -18], [86, -14], [24, -4], [-56, -16], [-106, -36], [-142, -44]],
-      // Northern Psel Corridor road (18th Tank Corps -> North Village -> Northern Breach -> Hill 252.2)
-      [[128, -82], [68, -72], [28, -54], [-56, -54], [-106, -36]],
+      // Northern Psel Corridor road (cut by the AT Ditch at x = -56, z = -54 — prime spot to blast a flank breach with 152mm HE!)
+      [[128, -82], [68, -72], [28, -54], [-49, -54]],
+      [[-63, -54], [-106, -36]],
       // Eastern Prokhorovka Railway Crossing #3 (t = 0.78 -> x ≈ +80.6, z ≈ +42.5)
       [[122, -18], [94, 14], [81, 42], [72, 88], [62, 138]],
       // Central Railway Crossing #2 south of Village (t = 0.48 -> x ≈ -5.8, z ≈ +67.7)
@@ -149,27 +150,27 @@ export const PROKHOROVKA_BATTLE = {
       ],
     },
 
-    // Anti-Tank Ditch separating the 48u open steppe from Hill 252.2 (x = -56, 2 wide 16u breaches!)
+    // Anti-Tank Ditch separating the 48u open steppe from Hill 252.2 (x = -56):
+    // 1 fortified main road breach at z = -16; northern road at z = -54 is cut by the ditch
+    // (players can blast ANY ~10u section with 3x 152mm HE / 2x Super-HE / Katyusha to open a muddy 0.40x flank crossing!)
     atDitchNav: {
       x: -56,
-      breachesZ: [-54, -16],
+      breachesZ: [-16],
       zMin: -108,
       zMax: 52,
     },
     atDitches: [
-      { start: [-56, -108], end: [-56, -63] }, // North section (leaves 18u breach around z = -54)
-      { start: [-56, -45], end: [-56, -25] },  // Mid section (leaves 18u main road breach around z = -16)
-      { start: [-56, -7], end: [-56, 52] },    // South section toward railway
+      { start: [-56, -108], end: [-56, -25] }, // North continuous section (8 collapsible ~10.4u cells; cuts northern track at z = -54!)
+      { start: [-56, -7], end: [-56, 52] },    // South continuous section toward railway (6 collapsible ~9.8u cells)
     ],
 
-    // Concrete Dragon's Teeth choke points guarding the AT Ditch approaches & Hill 252.2 flanks!
+    // Concrete Dragon's Teeth choke points guarding the main AT Ditch road breach & Hill 252.2 flanks!
     // (Un-rammable — requires 152mm HE breaching or careful maneuvering through crossfire!)
     hasDragonsTeeth: true,
     dragonsTeethPoints: [
-      // Flanking Northern Breach throat (z = -54)
-      { x: -49, z: -64 }, { x: -49, z: -61 }, { x: -49, z: -44 }, { x: -49, z: -41 },
-      // Flanking Southern Main Road Breach throat (z = -16)
+      // Flanking Main Road Breach throat (z = -16) — heavy fortified killzone!
       { x: -49, z: -26 }, { x: -49, z: -23 }, { x: -49, z: -6 }, { x: -49, z: -3 },
+      { x: -52, z: -21 }, { x: -52, z: -11 },
       // Hill 252.2 Mid-Slope Fortified Flank Teeth (channeling armor into Flak 88 kill zones!)
       { x: -78, z: -14 }, { x: -78, z: -18 }, { x: -78, z: -22 },
       { x: -80, z: -34 }, { x: -80, z: -38 }, { x: -80, z: -42 },

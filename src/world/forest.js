@@ -29,6 +29,8 @@ export class ForestWorld {
     this.hqPost = null;
     this.sectors = [];
     this.segmentObstacles = [];
+    this.atDitchCells = [];
+    this.ditchBreachesZ = [];
     this.railwayZone = null;
     this.hillDomes = [];
     this.craters = [];
@@ -54,6 +56,8 @@ export class ForestWorld {
     this.hqPost = null;
     this.sectors = [];
     this.segmentObstacles = [];
+    this.atDitchCells = [];
+    this.ditchBreachesZ = [];
     this.railwayZone = null;
     this.hillDomes = [];
     this.craters = [];
@@ -79,17 +83,14 @@ export class ForestWorld {
     const half = cfg.mapHalfSize;
     const full = half * 2;
 
-    // Ground mesh
+    // Ground mesh (carved with true openings along Anti-Tank Ditches so trenches drop physically below y = 0!)
     const groundTex = createGroundTexture(cfg);
     const groundMat = new THREE.MeshStandardMaterial({
       map: groundTex,
       roughness: 0.94,
       metalness: 0.02,
     });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(full + 64, full + 64), groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.group.add(ground);
+    this._buildGroundMesh(cfg, full + 64, groundMat);
 
     // Optional Kummersdorf Star Fort concrete courtyard apron (Stage 5)
     if (cfg.hasProvingApron) {
@@ -1153,39 +1154,580 @@ export class ForestWorld {
     }
   }
 
+  /**
+   * Builds the terrain ground mesh. When the stage includes axis-aligned Anti-Tank Ditches,
+   * splits the ground plane cleanly around each ditch slot with seamless world-space UVs so
+   * the 3D trapezoidal trench physically drops below y = 0 with zero Z-fighting!
+   */
+  _buildGroundMesh(cfg, groundSpan, groundMat) {
+    const ext = groundSpan * 0.5;
+    const makePanel = (xMin, xMax, zMin, zMax) => {
+      const w = xMax - xMin;
+      const h = zMax - zMin;
+      if (w <= 0.01 || h <= 0.01) return;
+      const geo = new THREE.PlaneGeometry(w, h);
+      const pos = geo.attributes.position;
+      const uv = geo.attributes.uv;
+      const cx = (xMin + xMax) * 0.5;
+      const cz = (zMin + zMax) * 0.5;
+      for (let i = 0; i < pos.count; i++) {
+        // After rotation.x = -PI/2: local +X -> world +X, local +Y -> world -Z
+        const wx = cx + pos.getX(i);
+        const wz = cz - pos.getY(i);
+        uv.setXY(i, (wx + ext) / groundSpan, 1 - (wz + ext) / groundSpan);
+      }
+      uv.needsUpdate = true;
+      const mesh = new THREE.Mesh(geo, groundMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(cx, 0, cz);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    };
+
+    const ditches = cfg.atDitches;
+    const allVerticalSameX =
+      ditches &&
+      ditches.length > 0 &&
+      ditches.every((d) => Math.abs(d.start[0] - d.end[0]) < 0.05 && Math.abs(d.start[0] - ditches[0].start[0]) < 0.05);
+
+    if (!allVerticalSameX) {
+      makePanel(-ext, ext, -ext, ext);
+      return;
+    }
+
+    const ditchX = ditches[0].start[0];
+    const halfSlot = 2.55;
+    const slotMinX = ditchX - halfSlot;
+    const slotMaxX = ditchX + halfSlot;
+
+    // West and East full-height ground slabs flanking the ditch line
+    makePanel(-ext, slotMinX, -ext, ext);
+    makePanel(slotMaxX, ext, -ext, ext);
+
+    // Fill the solid ground bridges between / outside the ditch segments along [slotMinX, slotMaxX]
+    const intervals = ditches
+      .map((d) => [Math.min(d.start[1], d.end[1]), Math.max(d.start[1], d.end[1])])
+      .sort((a, b) => a[0] - b[0]);
+
+    let cursorZ = -ext;
+    for (const [z0, z1] of intervals) {
+      if (z0 > cursorZ + 0.05) {
+        makePanel(slotMinX, slotMaxX, cursorZ, z0);
+      }
+      cursorZ = Math.max(cursorZ, z1);
+    }
+    if (ext > cursorZ + 0.05) {
+      makePanel(slotMinX, slotMaxX, cursorZ, ext);
+    }
+  }
+
   _buildAtDitches(cfg) {
-    const trenchMat = makeStyledMaterial(0x282118, { roughness: 0.98 });
-    const lipMat = makeStyledMaterial(0x6e5d40, { roughness: 0.95 });
+    this.atDitchCells = [];
+    this.ditchBreachesZ = cfg.atDitchNav ? [...cfg.atDitchNav.breachesZ] : [];
+
+    // Shared WWII Kursk earth & field-engineering materials
+    const turfCutMat = makeStyledMaterial(0x635235, { roughness: 0.96 });
+    const clayWallMat = makeStyledMaterial(0x3f2e1d, { roughness: 0.97 });
+    const pitFloorMat = makeStyledMaterial(0x1f1710, { roughness: 0.98 });
+    const mudPuddleMat = makeStyledMaterial(0x282b22, { roughness: 0.44, metalness: 0.08 });
+    const bermMat = makeStyledMaterial(0x75613e, { roughness: 0.95 });
+    const bermDarkMat = makeStyledMaterial(0x5b4a2f, { roughness: 0.96 });
+    const cheekMat = makeStyledMaterial(0x463422, { roughness: 0.97 });
+    cheekMat.side = THREE.DoubleSide;
+    const timberMat = makeStyledMaterial(0x5a432b, { roughness: 0.92 });
+    const rubbleMat = makeStyledMaterial(0x5e4a30, { roughness: 0.96 });
+    const scorchMat = makeStyledMaterial(0x2d241b, { roughness: 0.98 });
+    const mudTrackMat = makeStyledMaterial(0x3a2c1c, { roughness: 0.88 });
+
+    // Helper: create a sloped quad face from 4 local-space points [a, b, c, d] (CCW outward)
+    const makeQuad = (a, b, c, d, mat, castShadow = false) => {
+      const geo = new THREE.BufferGeometry();
+      const verts = new Float32Array([
+        ...a, ...b, ...c,
+        ...a, ...c, ...d,
+      ]);
+      geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      m.receiveShadow = true;
+      m.castShadow = castShadow;
+      return m;
+    };
+
+    // Helper: build a trapezoidal prism (e.g., excavated spoil berm or sloped rubble causeway)
+    const makePrism = (botW, topW, h, len, mat, castShadow = true) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(-botW * 0.5, 0);
+      shape.lineTo(botW * 0.5, 0);
+      shape.lineTo(topW * 0.5, h);
+      shape.lineTo(-topW * 0.5, h);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false });
+      geo.translate(0, 0, -len * 0.5);
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = castShadow;
+      m.receiveShadow = true;
+      return m;
+    };
+
+    const outerHalf = 2.58; // Matches ground slot half-width (2.55) with 0.03 overlap
+    const midHalf = 2.02;
+    const floorHalf = 0.85;
+    const midY = -0.48;
+    const pitY = -1.75;
+
+    let cellIdCounter = 0;
+
     for (const d of cfg.atDitches) {
       const [x1, z1] = d.start;
       const [x2, z2] = d.end;
       const dx = x2 - x1;
       const dz = z2 - z1;
-      const len = Math.hypot(dx, dz);
+      const totalLen = Math.hypot(dx, dz);
       const yaw = Math.atan2(dx, dz);
-      const mx = (x1 + x2) * 0.5;
-      const mz = (z1 + z2) * 0.5;
+      const ux = dx / (totalLen || 1);
+      const uz = dz / (totalLen || 1);
 
-      const lip = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, len + 0.6), lipMat);
-      lip.position.set(mx, 0.14, mz);
-      lip.rotation.y = yaw;
-      lip.receiveShadow = true;
-      this.group.add(lip);
+      // Subdivide into ~9.8-10.5u modular collapsible cells (wide enough for KV-2 to cross cleanly!)
+      const cellCount = Math.max(1, Math.round(totalLen / 10.0));
+      const cellLen = totalLen / cellCount;
+      const halfL = cellLen * 0.5;
 
-      const pit = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.36, len + 0.1), trenchMat);
-      pit.position.set(mx, 0.17, mz);
-      pit.rotation.y = yaw;
-      this.group.add(pit);
+      for (let i = 0; i < cellCount; i++) {
+        const t0 = i / cellCount;
+        const t1 = (i + 1) / cellCount;
+        const tc = (t0 + t1) * 0.5;
+        const cx = x1 + dx * tc;
+        const cz = z1 + dz * tc;
 
-      this.segmentObstacles.push({
-        x1,
-        z1,
-        x2,
-        z2,
-        halfWidth: 1.85,
-        kind: 'at_ditch',
-      });
+        const root = new THREE.Group();
+        root.position.set(cx, 0, cz);
+        root.rotation.y = yaw;
+
+        // Deterministic per-cell pseudo-random variation
+        const seedBase = (cellIdCounter + 1) * 17.31;
+        const sRand = (k) => {
+          const s = Math.sin(seedBase + k * 43.17) * 43758.5453;
+          return s - Math.floor(s);
+        };
+
+        // ============================================================
+        // 1. INTACT DUG-IN TRAPEZOIDAL TRENCH LAYER
+        // ============================================================
+        const intactGroup = new THREE.Group();
+        const padL = halfL + 0.04; // Tiny overlap eliminates hairline cracks between cells
+
+        // Deep shadowed pit floor
+        const floorMesh = makeQuad(
+          [-floorHalf, pitY, -padL],
+          [-floorHalf, pitY, padL],
+          [floorHalf, pitY, padL],
+          [floorHalf, pitY, -padL],
+          pitFloorMat
+        );
+        intactGroup.add(floorMesh);
+
+        // Occasional wet mud puddle on the trench floor
+        if (sRand(1) > 0.35) {
+          const puddle = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.1 + sRand(2) * 0.4, cellLen * (0.38 + sRand(3) * 0.25)),
+            mudPuddleMat
+          );
+          puddle.rotation.x = -Math.PI / 2;
+          puddle.position.set((sRand(4) - 0.5) * 0.25, pitY + 0.025, (sRand(5) - 0.5) * cellLen * 0.2);
+          intactGroup.add(puddle);
+        }
+
+        // West (-X) sloped escarpment: upper turf cut + deep chernozem clay wall (normals face +X/+Y)
+        intactGroup.add(
+          makeQuad(
+            [-outerHalf, 0.02, -padL],
+            [-outerHalf, 0.02, padL],
+            [-midHalf, midY, padL],
+            [-midHalf, midY, -padL],
+            turfCutMat
+          )
+        );
+        intactGroup.add(
+          makeQuad(
+            [-midHalf, midY, -padL],
+            [-midHalf, midY, padL],
+            [-floorHalf, pitY, padL],
+            [-floorHalf, pitY, -padL],
+            clayWallMat
+          )
+        );
+
+        // East (+X) sloped escarpment: upper turf cut + deep chernozem clay wall (normals face -X/+Y)
+        intactGroup.add(
+          makeQuad(
+            [outerHalf, 0.02, padL],
+            [outerHalf, 0.02, -padL],
+            [midHalf, midY, -padL],
+            [midHalf, midY, padL],
+            turfCutMat
+          )
+        );
+        intactGroup.add(
+          makeQuad(
+            [midHalf, midY, padL],
+            [midHalf, midY, -padL],
+            [floorHalf, pitY, -padL],
+            [floorHalf, pitY, padL],
+            clayWallMat
+          )
+        );
+
+        // Sloped dirt end-caps on segment boundary cells (where trench meets road breach / map end)
+        if (i === 0) {
+          intactGroup.add(
+            makeQuad(
+              [outerHalf, 0.02, -halfL],
+              [-outerHalf, 0.02, -halfL],
+              [-floorHalf, pitY, -halfL + 0.9],
+              [floorHalf, pitY, -halfL + 0.9],
+              clayWallMat
+            )
+          );
+        }
+        if (i === cellCount - 1) {
+          intactGroup.add(
+            makeQuad(
+              [-outerHalf, 0.02, halfL],
+              [outerHalf, 0.02, halfL],
+              [floorHalf, pitY, halfL - 0.9],
+              [-floorHalf, pitY, halfL - 0.9],
+              clayWallMat
+            )
+          );
+        }
+
+        // Excavated Earthen Spoil Berms flanking both rims (continuous organic piled-earth mounds!)
+        const bermGroup = new THREE.Group();
+        for (const side of [-1, 1]) {
+          // Continuous low earthen base skirt running seamlessly along the full cell length
+          const baseBerm = makePrism(2.15, 0.95, 0.34, cellLen + 0.12, bermMat, true);
+          baseBerm.position.set(side * (outerHalf + 0.62), -0.02, 0);
+          bermGroup.add(baseBerm);
+
+          // Softly rounded overlapping dirt mounds & earth clods on top for natural excavated texture
+          const moundGeo = new THREE.DodecahedronGeometry(0.68, 1);
+          for (let m = 0; m < 4; m++) {
+            const mz = -halfL + ((m + 0.5) / 4) * cellLen + (sRand(12 + m + side) - 0.5) * 0.65;
+            const mound = new THREE.Mesh(moundGeo, m % 2 === 0 ? bermDarkMat : bermMat);
+            mound.position.set(
+              side * (outerHalf + 0.58 + (sRand(18 + m) - 0.5) * 0.28),
+              0.14 + sRand(22 + m + (side > 0 ? 4 : 0)) * 0.14,
+              mz
+            );
+            mound.scale.set(1.15 + sRand(25 + m) * 0.4, 0.36 + sRand(28 + m) * 0.24, 1.55 + sRand(30 + m) * 0.65);
+            mound.rotation.y = (sRand(33 + m) - 0.5) * 0.4;
+            mound.castShadow = true;
+            mound.receiveShadow = true;
+            bermGroup.add(mound);
+          }
+        }
+        intactGroup.add(bermGroup);
+
+        // Kursk Field-Engineering Timber Log Revetments bracing the steep inner walls!
+        const revetGroup = new THREE.Group();
+        const stakeCount = Math.max(3, Math.floor(cellLen / 2.4));
+        const stakeGeo = new THREE.CylinderGeometry(0.085, 0.105, 1.75, 6);
+        const railGeo = new THREE.CylinderGeometry(0.075, 0.085, cellLen * 0.92, 6);
+        for (const side of [-1, 1]) {
+          // Horizontal retaining log along mid-escarpment
+          const rail = new THREE.Mesh(railGeo, timberMat);
+          rail.rotation.x = Math.PI / 2;
+          rail.position.set(side * 1.62, -0.78, 0);
+          revetGroup.add(rail);
+
+          for (let s = 0; s < stakeCount; s++) {
+            const sz = -halfL + ((s + 0.5) / stakeCount) * cellLen;
+            const stake = new THREE.Mesh(stakeGeo, timberMat);
+            stake.position.set(side * 1.56, -0.82, sz);
+            stake.rotation.z = side * -0.58; // Matches steep escarpment angle
+            revetGroup.add(stake);
+          }
+        }
+        intactGroup.add(revetGroup);
+
+        // ============================================================
+        // 2. CRATERED / HALF-COLLAPSED OVERLAY LAYER (50% HP TELEGRAPH)
+        // ============================================================
+        const crateredGroup = new THREE.Group();
+        crateredGroup.visible = false;
+
+        // Slumped dirt scree wedges cascading halfway down both slopes
+        for (const side of [-1, 1]) {
+          const scree = makePrism(2.1, 0.9, 1.05, cellLen * 0.72, rubbleMat, true);
+          scree.position.set(side * 1.15, pitY + 0.05, (sRand(31 + side) - 0.5) * 1.2);
+          scree.rotation.z = side * 0.22;
+          crateredGroup.add(scree);
+        }
+        // Scorch blast patch & snapped splintered timbers jutting across the pit
+        const scorchMid = new THREE.Mesh(new THREE.CircleGeometry(2.4, 12), scorchMat);
+        scorchMid.rotation.x = -Math.PI / 2;
+        scorchMid.position.set(0, pitY + 0.96, 0);
+        crateredGroup.add(scorchMid);
+
+        for (let l = 0; l < 5; l++) {
+          const log = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.8 + sRand(40 + l) * 0.9, 6), timberMat);
+          log.position.set((sRand(45 + l) - 0.5) * 2.6, -0.65 + sRand(50 + l) * 0.5, (sRand(55 + l) - 0.5) * cellLen * 0.55);
+          log.rotation.set(0.4 + sRand(60 + l) * 1.4, sRand(65 + l) * Math.PI, 0.6 + sRand(70 + l) * 1.2);
+          crateredGroup.add(log);
+        }
+
+        // ============================================================
+        // 3. COLLAPSED / BREACHED MUDDY RUBBLE CAUSEWAY LAYER (CROSSABLE!)
+        // ============================================================
+        const collapsedGroup = new THREE.Group();
+        collapsedGroup.visible = false;
+
+        // Depressed earthen rubble ramp bridging [-2.75 .. +2.75] with smooth -0.34u central dip!
+        const rampPts = [
+          [-2.85, 0.03],
+          [-1.65, -0.14],
+          [-0.55, -0.32],
+          [0.55, -0.32],
+          [1.65, -0.14],
+          [2.85, 0.03],
+        ];
+        for (let r = 0; r < rampPts.length - 1; r++) {
+          const [rx0, ry0] = rampPts[r];
+          const [rx1, ry1] = rampPts[r + 1];
+          const isCenter = r === 2;
+          collapsedGroup.add(
+            makeQuad(
+              [rx0, ry0, -padL],
+              [rx0, ry0, padL],
+              [rx1, ry1, padL],
+              [rx1, ry1, -padL],
+              isCenter ? mudTrackMat : rubbleMat
+            )
+          );
+        }
+
+        // Sloped dirt side-cheeks sealing the north/south faces down to pitY (proper outward +Y/+Z normal + DoubleSide!)
+        for (const zSign of [-1, 1]) {
+          const zTop = zSign * (halfL - 0.04);
+          const zBot = zSign * (halfL + 0.78);
+          for (let r = 0; r < rampPts.length - 1; r++) {
+            const [rx0, ry0] = rampPts[r];
+            const [rx1, ry1] = rampPts[r + 1];
+            const bx0 = (rx0 / 2.85) * (floorHalf + 0.12);
+            const bx1 = (rx1 / 2.85) * (floorHalf + 0.12);
+            if (zSign > 0) {
+              // South face: normal points +Z, +Y (toward camera!)
+              collapsedGroup.add(
+                makeQuad(
+                  [rx0, ry0, zTop],
+                  [bx0, pitY - 0.05, zBot],
+                  [bx1, pitY - 0.05, zBot],
+                  [rx1, ry1, zTop],
+                  cheekMat
+                )
+              );
+            } else {
+              // North face: normal points -Z, +Y
+              collapsedGroup.add(
+                makeQuad(
+                  [rx1, ry1, zTop],
+                  [bx1, pitY - 0.05, zBot],
+                  [bx0, pitY - 0.05, zBot],
+                  [rx0, ry0, zTop],
+                  cheekMat
+                )
+              );
+            }
+          }
+        }
+
+        // Blasted dirt mounds, broken timber logs & muddy tank ruts across the collapsed breach
+        const breachScorch = new THREE.Mesh(new THREE.PlaneGeometry(4.6, cellLen * 0.72), scorchMat);
+        breachScorch.rotation.x = -Math.PI / 2;
+        breachScorch.position.set(0, -0.25, 0);
+        collapsedGroup.add(breachScorch);
+
+        // Two muddy crossing ruts showing the tank-passable breach lane clearly!
+        for (const zRut of [-1.45, 1.45]) {
+          const rut = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 0.72), mudTrackMat);
+          rut.rotation.x = -Math.PI / 2;
+          rut.position.set(0, -0.12, zRut);
+          collapsedGroup.add(rut);
+        }
+
+        // Scattered broken earth clods & smashed revetment logs along the edges of the collapsed ramp
+        const clodGeo = new THREE.DodecahedronGeometry(0.42, 0);
+        for (let k = 0; k < 8; k++) {
+          const side = k % 2 === 0 ? -1 : 1;
+          const clod = new THREE.Mesh(clodGeo, k % 3 === 0 ? bermDarkMat : rubbleMat);
+          clod.position.set(
+            side * (1.8 + sRand(80 + k) * 1.4),
+            0.08 + sRand(85 + k) * 0.14,
+            (sRand(90 + k) - 0.5) * cellLen * 0.85
+          );
+          clod.scale.set(1.1 + sRand(95 + k) * 0.7, 0.45 + sRand(99 + k) * 0.3, 1.0 + sRand(103 + k) * 0.6);
+          clod.castShadow = true;
+          collapsedGroup.add(clod);
+        }
+        for (let l = 0; l < 4; l++) {
+          const log = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 1.9, 6), timberMat);
+          log.position.set((sRand(110 + l) - 0.5) * 3.4, -0.14, (l < 2 ? -1 : 1) * (halfL * 0.62));
+          log.rotation.set(Math.PI * 0.5 + (sRand(115 + l) - 0.5) * 0.25, (sRand(120 + l) - 0.5) * 1.6, 0);
+          collapsedGroup.add(log);
+        }
+
+        root.add(intactGroup);
+        root.add(crateredGroup);
+        root.add(collapsedGroup);
+        this.group.add(root);
+
+        const cell = {
+          id: cellIdCounter++,
+          cx,
+          cz,
+          x1: x1 + dx * t0,
+          z1: z1 + dz * t0,
+          x2: x1 + dx * t1,
+          z2: z1 + dz * t1,
+          ux,
+          uz,
+          nx: -uz,
+          nz: ux,
+          halfLen: halfL,
+          halfWidth: 2.35, // Exact OBB half-width (no capsule overhang into adjacent collapsed cell!)
+          hp: 300,         // 3x standard 152mm HE (105 dmg) or 2x Super-HE (165 dmg)
+          maxHp: 300,
+          state: 'intact', // 'intact' | 'cratered' | 'collapsed'
+          collapsed: false,
+          hitFlash: 0,
+          root,
+          intactGroup,
+          bermGroup,
+          revetGroup,
+          crateredGroup,
+          collapsedGroup,
+        };
+        this.atDitchCells.push(cell);
+      }
     }
+  }
+
+  /**
+   * Applies large-caliber HE / heavy ordnance blast damage to nearby Anti-Tank Ditch cells.
+   * Returns `{ hitCount, collapsedCount, crateredCount, collapsedCells }`.
+   */
+  damageAtDitchesAt(x, z, splashRadius, damage, onEvent = null) {
+    const result = { hitCount: 0, collapsedCount: 0, crateredCount: 0, collapsedCells: [] };
+    if (!this.atDitchCells || this.atDitchCells.length === 0 || damage <= 0) return result;
+
+    for (const cell of this.atDitchCells) {
+      if (cell.collapsed) continue;
+      // Distance from blast point to cell OBB
+      const relX = x - cell.cx;
+      const relZ = z - cell.cz;
+      const along = relX * cell.ux + relZ * cell.uz;
+      const perp = relX * cell.nx + relZ * cell.nz;
+      const clampedAlong = Math.max(-cell.halfLen, Math.min(cell.halfLen, along));
+      const clampedPerp = Math.max(-cell.halfWidth, Math.min(cell.halfWidth, perp));
+      const dist = Math.hypot(along - clampedAlong, perp - clampedPerp);
+
+      const reach = Math.max(2.0, splashRadius * 0.85);
+      if (dist > reach) continue;
+
+      const falloff = dist < 1.35 ? 1.0 : Math.max(0.55, 1 - (dist / reach) * 0.45);
+      const dealt = Math.round(damage * falloff);
+      cell.hp = Math.max(0, cell.hp - dealt);
+      cell.hitFlash = 0.25;
+      result.hitCount++;
+
+      let stageChanged = null;
+      if (cell.hp <= 0 && !cell.collapsed) {
+        cell.collapsed = true;
+        cell.state = 'collapsed';
+        cell.intactGroup.visible = false;
+        cell.crateredGroup.visible = false;
+        cell.collapsedGroup.visible = true;
+        result.collapsedCount++;
+        result.collapsedCells.push(cell);
+        stageChanged = 'collapsed';
+
+        // Register dynamic breach Z so allied & enemy AI tanks immediately route across it!
+        if (!this.ditchBreachesZ.some((bz) => Math.abs(bz - cell.cz) < 3.5)) {
+          this.ditchBreachesZ.push(cell.cz);
+        }
+      } else if (cell.hp <= cell.maxHp * 0.55 && cell.state === 'intact') {
+        cell.state = 'cratered';
+        cell.crateredGroup.visible = true;
+        cell.bermGroup.scale.y = 0.58;
+        cell.revetGroup.visible = false;
+        result.crateredCount++;
+        stageChanged = 'cratered';
+      }
+
+      if (onEvent) {
+        onEvent(cell.cx, cell.cz, stageChanged, cell);
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * Returns true if moving directly from `pos` to `destPos` crosses the Anti-Tank Ditch line.
+   */
+  doesPathCrossAtDitch(pos, destPos) {
+    const nav = this.stage?.atDitchNav;
+    if (!nav || !pos || !destPos || !this.atDitchCells?.length) return false;
+    const ditchX = nav.x;
+    const crossingEtoW = pos.x > ditchX - 3.5 && destPos.x < ditchX - 4.5;
+    const crossingWtoE = pos.x < ditchX + 3.5 && destPos.x > ditchX + 4.5;
+    if (!crossingEtoW && !crossingWtoE) return false;
+    return (
+      (pos.z >= nav.zMin - 8 && pos.z <= nav.zMax + 8) ||
+      (destPos.z >= nav.zMin - 8 && destPos.z <= nav.zMax + 8)
+    );
+  }
+
+  /**
+   * For large-caliber (150mm+) AI units trying to cross or stuck against an intact AT ditch:
+   * finds the best intact ditch cell to blast open if either:
+   *  - `forceIfNear` is true (tank has been stuck/pinned against the ditch), OR
+   *  - the nearest existing breach requires a significant detour (`>= minDetourZ` in Z)
+   *    and an intact cell lies directly ahead within `maxDist`.
+   */
+  findBlockingAtDitchCell(pos, destPos, { maxDist = 16, minDetourZ = 18, forceIfNear = false } = {}) {
+    if (!this.atDitchCells || this.atDitchCells.length === 0 || !pos) return null;
+    const nav = this.stage?.atDitchNav;
+    if (!nav) return null;
+
+    const wantsCross = destPos ? this.doesPathCrossAtDitch(pos, destPos) : false;
+    if (!wantsCross && !forceIfNear) return null;
+
+    // Check distance to nearest open/collapsed breach along Z
+    const breaches = this.ditchBreachesZ && this.ditchBreachesZ.length > 0 ? this.ditchBreachesZ : nav.breachesZ || [];
+    let nearestBreachZDist = Infinity;
+    for (const bz of breaches) {
+      const dz = Math.abs(pos.z - bz);
+      if (dz < nearestBreachZDist) nearestBreachZDist = dz;
+    }
+
+    // If an open breach is already right beside us, just drive through it instead of wasting shells!
+    if (!forceIfNear && nearestBreachZDist < minDetourZ) return null;
+    if (forceIfNear && nearestBreachZDist < 7.0) return null;
+
+    let bestCell = null;
+    let bestDist = Infinity;
+    for (const cell of this.atDitchCells) {
+      if (cell.collapsed) continue;
+      const d = Math.hypot(cell.cx - pos.x, cell.cz - pos.z);
+      if (d <= maxDist && d < bestDist) {
+        bestDist = d;
+        bestCell = cell;
+      }
+    }
+    return bestCell;
   }
 
   _buildFarmBuildings(cfg) {
@@ -1463,6 +2005,36 @@ export class ForestWorld {
       }
     }
 
+    // 4. Collapsed Anti-Tank Ditch muddy rubble causeway (0.40x speed + realistic trough dip & climb pitch!)
+    if (this.atDitchCells && this.atDitchCells.length > 0) {
+      for (const cell of this.atDitchCells) {
+        if (!cell.collapsed) continue;
+        const relX = x - cell.cx;
+        const relZ = z - cell.cz;
+        const along = relX * cell.ux + relZ * cell.uz;
+        if (Math.abs(along) > cell.halfLen + 0.45) continue;
+        const perp = relX * cell.nx + relZ * cell.nz;
+        const absPerp = Math.abs(perp);
+        const troughHalfW = 3.25;
+        if (absPerp < troughHalfW) {
+          const t = 1 - absPerp / troughHalfW; // 0 at rim -> 1 at trough centerline
+          const dip = -0.34 * 0.5 * (1 - Math.cos(Math.PI * t));
+          groundY += dip;
+          const signPerp = perp >= 0 ? 1 : -1;
+          // Derivative of dip wrt perp points OUTWARD (upward toward rims)
+          const dHdp = signPerp * (0.34 * 0.5 * Math.PI * Math.sin(Math.PI * t)) / troughHalfW;
+          gradX += dHdp * cell.nx;
+          gradZ += dHdp * cell.nz;
+
+          const engage = Math.min(1, t / 0.32);
+          const ditchMult = 1 - engage * 0.6; // 1.0 -> 0.40x muddy rubble crawl!
+          speedMult = Math.min(speedMult, ditchMult);
+          surface = 'collapsed_ditch';
+          break;
+        }
+      }
+    }
+
     // Forward pitch slope along hull facing (+Z local forward; negative rotation.x pitches nose UP!)
     const fwdSlope = gradX * fwdX + gradZ * fwdZ;
     const pitchX = Math.max(-0.22, Math.min(0.22, -fwdSlope * 1.65));
@@ -1528,6 +2100,36 @@ export class ForestWorld {
         const push = minD - d;
         pos.x += (ox / d) * push;
         pos.z += (oz / d) * push;
+      }
+    }
+
+    // Exact OBB collision for intact/cratered Anti-Tank Ditch cells (zero end-cap overhang into collapsed gaps!)
+    for (const cell of this.atDitchCells) {
+      if (cell.collapsed) continue;
+      const relX = pos.x - cell.cx;
+      const relZ = pos.z - cell.cz;
+      const along = relX * cell.ux + relZ * cell.uz;
+      const perp = relX * cell.nx + relZ * cell.nz;
+      const cAlong = Math.max(-cell.halfLen, Math.min(cell.halfLen, along));
+      const cPerp = Math.max(-cell.halfWidth, Math.min(cell.halfWidth, perp));
+      const dAlong = along - cAlong;
+      const dPerp = perp - cPerp;
+      const d2 = dAlong * dAlong + dPerp * dPerp;
+      if (d2 < radius * radius) {
+        if (d2 > 0.0001) {
+          const d = Math.sqrt(d2);
+          const push = radius - d;
+          const pAlong = (dAlong / d) * push;
+          const pPerp = (dPerp / d) * push;
+          pos.x += pAlong * cell.ux + pPerp * cell.nx;
+          pos.z += pAlong * cell.uz + pPerp * cell.nz;
+        } else {
+          // Inside cell interior — push cleanly out the nearest side rim
+          const side = perp >= 0 ? 1 : -1;
+          const push = cell.halfWidth + radius - Math.abs(perp);
+          pos.x += side * push * cell.nx;
+          pos.z += side * push * cell.nz;
+        }
       }
     }
 
@@ -1637,6 +2239,18 @@ export class ForestWorld {
   }
 
   addCrater(x, z, radius = 2.6) {
+    // Skip spawning a flat crater disc floating in mid-air over an open intact AT ditch trench
+    for (const cell of this.atDitchCells || []) {
+      if (cell.collapsed) continue;
+      const relX = x - cell.cx;
+      const relZ = z - cell.cz;
+      const along = Math.abs(relX * cell.ux + relZ * cell.uz);
+      const perp = Math.abs(relX * cell.nx + relZ * cell.nz);
+      if (along <= cell.halfLen + 0.5 && perp <= cell.halfWidth + 0.4) {
+        return;
+      }
+    }
+    const gy = this.getGroundHeight(x, z);
     const mat = new THREE.MeshBasicMaterial({
       color: 0x1e1812,
       transparent: true,
@@ -1645,7 +2259,7 @@ export class ForestWorld {
     });
     const mesh = new THREE.Mesh(this.craterGeo, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.045, z);
+    mesh.position.set(x, gy + 0.045, z);
     mesh.scale.set(radius, radius * 0.92, 1);
     this.group.add(mesh);
     this.craters.push(mesh);
@@ -1672,10 +2286,13 @@ export class ForestWorld {
     });
 
     for (const side of [-1.42, 1.42]) {
+      const tx = pos.x + rightX * side;
+      const tz = pos.z + rightZ * side;
+      const gy = this.getGroundHeight(tx, tz);
       const stamp = new THREE.Mesh(this.trackGeo, mat);
       stamp.rotation.x = -Math.PI / 2;
       stamp.rotation.z = yaw;
-      stamp.position.set(pos.x + rightX * side, 0.038, pos.z + rightZ * side);
+      stamp.position.set(tx, gy + 0.038, tz);
       this.group.add(stamp);
       this.tracks.push(stamp);
     }

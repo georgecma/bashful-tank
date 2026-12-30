@@ -175,9 +175,16 @@ export class VoiceManager {
     this._playToken = 0;
   }
 
+  unlock(externalCtx = null) {
+    this._ensureAudio(externalCtx);
+  }
+
   _ensureAudio(externalCtx = null) {
     if (!this.ctx) {
       this.ctx = externalCtx || this.sfx?.ctx || new (window.AudioContext || window.webkitAudioContext)();
+    } else if (externalCtx && this.ctx !== externalCtx && !this._activeSource && this._bufferCache.size === 0) {
+      this.ctx = externalCtx;
+      this.masterGain = null;
     }
     if (!this.masterGain && this.ctx) {
       this.masterGain = this.ctx.createGain();
@@ -355,8 +362,8 @@ export class VoiceManager {
     if (this.muted || this.sfx?.muted) return false;
 
     const nowMs = performance.now();
-    const lastMs = this._lastPlayedAt.get(clipKey) || 0;
-    if (!force && clip.cooldownSec && nowMs - lastMs < clip.cooldownSec * 1000) {
+    const lastMs = this._lastPlayedAt.get(clipKey);
+    if (!force && clip.cooldownSec && lastMs !== undefined && nowMs - lastMs < clip.cooldownSec * 1000) {
       return false;
     }
 
@@ -372,6 +379,11 @@ export class VoiceManager {
 
     const ctx = this._ensureAudio();
     if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch (_) {}
+    }
 
     this._lastPlayedAt.set(clipKey, nowMs);
     const myToken = ++this._playToken;

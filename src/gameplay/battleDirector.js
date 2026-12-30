@@ -756,6 +756,12 @@ export class HistoricBattleDirector {
           this.combat.spawnExplosion(impact, 1.38, true);
           this.world.addCrater(ix, iz, 2.7);
           this.world.crushEnvironmentAt(ix, iz, 3.2, (tx, tz, c) => this.combat.spawnWoodDebris(tx, tz, c));
+          if (this.world.damageAtDitchesAt) {
+            this.world.damageAtDitchesAt(ix, iz, 4.4, 95, (dx, dz, stage) => {
+              this.combat.spawnDirtDebris(dx, dz, stage === 'collapsed');
+              if (stage === 'collapsed') callbacks.onAtDitchCollapsed?.(dx, dz);
+            });
+          }
           if (this.sfx) this.sfx.playExplosion(1.0);
 
           this._applyEnemyStrikeDamage(impact, 5.2, 44, '15cm sFH 18 Artillery', playerPos, playerRadius, callbacks);

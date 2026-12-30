@@ -1113,6 +1113,10 @@ export class EnemyEntity {
     this.fireCooldown = 1.1 + Math.random() * 1.1;
     this.specialCooldown = 7.2;
     this.ramCooldown = 0;
+    this.isHeavyBreacher = this.speed > 0 && (VEHICLE_WEIGHT_CALIBER[type]?.caliberMm || 0) >= 150;
+    this.ditchBreachCell = null;
+    this._ditchStuckTimer = 0;
+    this._ditchLastPos = this.pos.clone();
     this.lockedTarget = 'player'; // 'player' | AlliedBt7Entity reference (prevents turret target thrashing!)
     this.targetLockTimer = 0;
     this.strafeDir = Math.random() > 0.5 ? 1 : -1;
@@ -1526,11 +1530,111 @@ export class EnemyEntity {
     let dz = playerPos.z - this.pos.z;
     let dist = Math.hypot(dx, dz) || 0.001;
 
-    // Historic Battle sector-assault marching: cleanly routes through AT-ditch breaches & uses terrain speed/tilt!
+    // Historic Battle sector-assault marching & pursuit: cleanly routes through AT-ditch breaches & uses terrain speed/tilt!
+    // Large-caliber Axis heavies (150mm+: Hummel, Sturmtiger, JPE-100, E-100, Ratte) blast through blocking ditches!
+    const heavyGoal = this.sectorTarget || (this.alerted ? playerPos : null);
+    if (this.isHeavyBreacher && heavyGoal && dist > 18 && world.findBlockingAtDitchCell) {
+      if (this.ditchBreachCell) {
+        if (this.ditchBreachCell.collapsed || !world.doesPathCrossAtDitch(this.pos, heavyGoal)) {
+          this.ditchBreachCell = null;
+          this._ditchStuckTimer = 0;
+        }
+      }
+      if (!this.ditchBreachCell) {
+        const movedD = Math.hypot(this.pos.x - this._ditchLastPos.x, this.pos.z - this._ditchLastPos.z);
+        this._ditchLastPos.copy(this.pos);
+        const nearDitch =
+          world.stage?.atDitchNav && Math.abs(this.pos.x - world.stage.atDitchNav.x) < 15.5;
+        if (nearDitch && movedD < this.speed * dt * 0.35 && world.doesPathCrossAtDitch(this.pos, heavyGoal)) {
+          this._ditchStuckTimer += dt;
+        } else {
+          this._ditchStuckTimer = Math.max(0, this._ditchStuckTimer - dt * 1.5);
+        }
+        const stuckBlocked = this._ditchStuckTimer > 0.9;
+        const cell = world.findBlockingAtDitchCell(this.pos, heavyGoal, {
+          maxDist: stuckBlocked ? 15 : 18,
+          minDetourZ: 18,
+          forceIfNear: stuckBlocked,
+        });
+        if (cell) {
+          this.ditchBreachCell = cell;
+          this._ditchStuckTimer = 0;
+        }
+      }
+
+      if (this.ditchBreachCell) {
+        const cell = this.ditchBreachCell;
+        const dCell = Math.hypot(cell.cx - this.pos.x, cell.cz - this.pos.z);
+        const aimYaw = Math.atan2(cell.cx - this.pos.x, cell.cz - this.pos.z);
+        let hDiff = aimYaw - this.yaw;
+        while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+        while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+
+        if (dCell > 13.0) {
+          const approachSide = this.pos.x >= cell.cx ? 1 : -1;
+          const ax = cell.cx + approachSide * 10.0 - this.pos.x;
+          const az = cell.cz - this.pos.z;
+          const aYaw = Math.atan2(ax, az);
+          let aDiff = aYaw - this.yaw;
+          while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+          while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+          this.yaw += Math.max(-2.2 * dt, Math.min(2.2 * dt, aDiff));
+          const fwdX = Math.sin(this.yaw);
+          const fwdZ = Math.cos(this.yaw);
+          const finalSpd = this.speed * (Math.abs(aDiff) < 0.85 ? 0.95 : 0.42);
+          this.pos.x += fwdX * finalSpd * dt;
+          this.pos.z += fwdZ * finalSpd * dt;
+          world.resolveTankCollisions(this.pos, this.radius);
+          for (const w of this.wheels) w.rotation.x += finalSpd * dt * 1.6;
+        } else {
+          if (this.isCasemate) {
+            this.yaw += Math.max(-2.2 * dt, Math.min(2.2 * dt, hDiff));
+          } else {
+            let tDiff = hDiff - this.turretYaw;
+            while (tDiff > Math.PI) tDiff -= Math.PI * 2;
+            while (tDiff < -Math.PI) tDiff += Math.PI * 2;
+            this.turretYaw += Math.max(-2.4 * dt, Math.min(2.4 * dt, tDiff));
+            this.turret.rotation.y = this.turretYaw;
+          }
+          const firingYaw = this.yaw + (this.isCasemate ? 0 : this.turretYaw);
+          let err = aimYaw - firingYaw;
+          while (err > Math.PI) err -= Math.PI * 2;
+          while (err < -Math.PI) err += Math.PI * 2;
+
+          this.fireCooldown -= dt;
+          if (Math.abs(err) < 0.24 && this.fireCooldown <= 0) {
+            this.fireCooldown = Math.max(2.2, this.fireRate * 0.82);
+            this.root.updateMatrixWorld(true);
+            const origin = new THREE.Vector3();
+            this.muzzle.getWorldPosition(origin);
+            const targetPt = new THREE.Vector3(cell.cx, 0, cell.cz);
+            const isSturm = this.type === 'boss_sturmtiger';
+            const isMortar = this.type === 'hummel';
+            combat.fireEnemyShot(origin, targetPt, {
+              kind: isSturm ? 'rocket380' : isMortar ? 'mortar' : 'heavy',
+              caliber: isSturm || isMortar ? 'top' : this.caliber,
+              caliberLabel: this.caliberLabel,
+              damage: this.shotDamage,
+              speed: isSturm ? 17 : isMortar ? 19 : this.shotSpeed,
+              splash: Math.max(3.6, this.splash || 3.6),
+              arcToGround: !isSturm && !isMortar,
+            });
+            this.triggerFireRecoil();
+          }
+        }
+
+        const gY = world.getGroundHeight ? world.getGroundHeight(this.pos.x, this.pos.z) : 0;
+        this.pos.y = gY;
+        this.root.position.copy(this.pos);
+        this.root.rotation.y = this.yaw;
+        return;
+      }
+    }
+
     if (this.sectorTarget && dist > this.range * 0.96 && this.speed > 0) {
       const sdist = Math.hypot(this.sectorTarget.x - this.pos.x, this.sectorTarget.z - this.pos.z);
       if (sdist > 7.5) {
-        const nav = routeAroundBattleObstacles(this.pos, this.sectorTarget, world.stage);
+        const nav = routeAroundBattleObstacles(this.pos, this.sectorTarget, world.stage, world.ditchBreachesZ);
         const routed = nav.point;
         const rdx = routed.x - this.pos.x;
         const rdz = routed.z - this.pos.z;

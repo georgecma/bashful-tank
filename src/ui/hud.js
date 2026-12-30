@@ -664,7 +664,16 @@ export class GameHUD {
       ctx.lineTo(toMapX(rail.end[0]), toMapY(rail.end[1]));
       ctx.stroke();
     }
-    if (world.stage.atDitches) {
+    if (world.atDitchCells && world.atDitchCells.length > 0) {
+      for (const cell of world.atDitchCells) {
+        ctx.strokeStyle = cell.collapsed ? 'rgba(168, 132, 82, 0.85)' : '#18130d';
+        ctx.lineWidth = cell.collapsed ? 2.0 : 2.9;
+        ctx.beginPath();
+        ctx.moveTo(toMapX(cell.x1), toMapY(cell.z1));
+        ctx.lineTo(toMapX(cell.x2), toMapY(cell.z2));
+        ctx.stroke();
+      }
+    } else if (world.stage.atDitches) {
       ctx.strokeStyle = '#18130d';
       ctx.lineWidth = 2.6;
       for (const d of world.stage.atDitches) {

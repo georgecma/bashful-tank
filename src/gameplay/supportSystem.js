@@ -1302,6 +1302,15 @@ export class SupportSystem {
       }
     }
 
+    // Heavy Katyusha rockets & IL-2 bombs also collapse Anti-Tank Ditch walls into muddy crossings!
+    if (world.damageAtDitchesAt) {
+      const ditchDmg = isKatyusha ? 115 : 135;
+      world.damageAtDitchesAt(impactPos.x, impactPos.z, splashRadius, ditchDmg, (dx, dz, stage) => {
+        this.combat.spawnDirtDebris(dx, dz, stage === 'collapsed');
+        if (stage === 'collapsed') callbacks.onAtDitchCollapsed?.(dx, dz);
+      });
+    }
+
     // Damage Axis enemies (ZERO friendly fire on KV-2 or BT-7s!)
     for (const e of enemies) {
       if (!e.alive) continue;

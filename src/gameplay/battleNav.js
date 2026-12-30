@@ -9,14 +9,16 @@ import * as THREE from 'three';
  * Returns `{ point: THREE.Vector3, isRouting: boolean }` so callers always use
  * a tight waypoint arrival threshold when punching through a breach!
  */
-export function routeAroundBattleObstacles(pos, destPos, mapCfg) {
+export function routeAroundBattleObstacles(pos, destPos, mapCfg, dynamicBreachesZ = null) {
   if (!mapCfg || !destPos) return { point: destPos, isRouting: false };
 
-  // 1. Anti-Tank Ditch breach router (hard impassable barrier with designated breach Z coordinates)
+  // 1. Anti-Tank Ditch breach router (hard impassable barrier with designated + dynamically collapsed breach Z coords)
   //    Stays active all the way across [ditchX - 6.5, ditchX + 6.5] so tanks NEVER steer early
   //    into the solid ditch walls!
   if (mapCfg.atDitchNav) {
-    const { x: ditchX, breachesZ, zMin, zMax } = mapCfg.atDitchNav;
+    const { x: ditchX, breachesZ: baseBreachesZ, zMin, zMax } = mapCfg.atDitchNav;
+    const breachesZ =
+      dynamicBreachesZ && dynamicBreachesZ.length > 0 ? dynamicBreachesZ : baseBreachesZ;
     const crossingEtoW = pos.x > ditchX - 6.5 && destPos.x < ditchX - 6.5;
     const crossingWtoE = pos.x < ditchX + 6.5 && destPos.x > ditchX + 6.5;
     const zRelevant =
