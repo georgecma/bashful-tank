@@ -190,7 +190,8 @@ export class HistoricAlliedUnit {
     this.isCasemate = !!spec.isCasemate;
     this.maxTraverse = spec.maxTraverse || null;
     this.armorClass = prof.armorClass;
-    this.maxHp = Math.round((options.hpOverride || spec.hp) * 1.15);
+    const hpMult = this.isPlayerEscort ? 1.15 : 0.95;
+    this.maxHp = Math.round((options.hpOverride || spec.hp) * hpMult);
     this.hp = this.maxHp;
     this.speed = this.isStatic ? 0 : Math.max(3.2, spec.speed * 0.98);
     this.radius = spec.radius * 0.86;

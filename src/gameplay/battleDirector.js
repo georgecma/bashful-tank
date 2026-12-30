@@ -276,18 +276,34 @@ export class HistoricBattleDirector {
     }
 
     // Scripted opening allied Katyusha or Il-2 strike!
+    // Supports proximity-triggered launch (`triggerPlayerX`) so the player actually sees the
+    // Katyusha rockets rain down as they roll into Oktyabrskiy Village (with a fallback timer)!
     if (phase.openingStrike) {
-      this.scheduledEvents.push({
-        time: phase.openingStrike.delay || 2.0,
-        fired: false,
-        run: () => {
-          if (phase.openingStrike.kind === 'ally_katyusha') {
-            this.support.launchScriptedKatyusha(
-              new THREE.Vector3(phase.openingStrike.x, 0, phase.openingStrike.z)
-            );
-          }
-        },
-      });
+      const os = phase.openingStrike;
+      if (os.triggerPlayerX !== undefined) {
+        this.scheduledEvents.push({
+          time: os.fallbackDelay || 18.0,
+          triggerPlayerX: os.triggerPlayerX,
+          fired: false,
+          run: () => {
+            if (os.radio) this.pushRadio(os.radio.sender, os.radio.text, 4.8);
+            if (os.kind === 'ally_katyusha') {
+              this.support.launchScriptedKatyusha(new THREE.Vector3(os.x, 0, os.z));
+            }
+          },
+        });
+      } else {
+        this.scheduledEvents.push({
+          time: os.delay || 2.0,
+          fired: false,
+          run: () => {
+            if (os.radio) this.pushRadio(os.radio.sender, os.radio.text, 4.8);
+            if (os.kind === 'ally_katyusha') {
+              this.support.launchScriptedKatyusha(new THREE.Vector3(os.x, 0, os.z));
+            }
+          },
+        });
+      }
     }
     if (phase.alliedStrike) {
       this.scheduledEvents.push({
@@ -823,9 +839,10 @@ export class HistoricBattleDirector {
       }
     }
 
-    // 2. Drain scheduled phase events
+    // 2. Drain scheduled phase events (time-based OR player proximity-triggered!)
     for (const ev of this.scheduledEvents) {
-      if (!ev.fired && this.phaseTime >= ev.time) {
+      const proxTriggered = ev.triggerPlayerX !== undefined && playerPos.x <= ev.triggerPlayerX;
+      if (!ev.fired && (this.phaseTime >= ev.time || proxTriggered)) {
         ev.fired = true;
         ev.run({ playerPos, enemies });
       }

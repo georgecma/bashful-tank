@@ -281,6 +281,7 @@ export const PROKHOROVKA_BATTLE = {
 
   // =========================================================================
   // INITIAL DEPLOYED FORCES (At T = 0:00 — Broad 3-Lane Prokhorovka Front!)
+  // Leaner 5-tank opening push staged abreast of KV-2 so YOU lead the assault!
   // =========================================================================
   initialAllies: [
     // Fortified Prokhorovka HQ Defense Battery
@@ -288,45 +289,48 @@ export const PROKHOROVKA_BATTLE = {
     { type: 'zis3', x: 108, z: -8, yaw: -Math.PI / 2, order: 'static_defense', squad: 'Prokhorovka Defense' },
     { type: 'zis3', x: 106, z: 8, yaw: -2.2, order: 'static_defense', squad: 'Prokhorovka Defense' },
     { type: 'maxim_nest', x: 112, z: 16, yaw: -2.35, order: 'static_defense', squad: 'Prokhorovka Defense' },
-    // NORTHERN PSEL SPEARHEAD (18th Tank Corps right wing — sweeping along z = -88..-66!)
+    // NORTHERN PSEL SPEARHEAD (18th Tank Corps right wing)
     { type: 't34_76', x: 102, z: -76, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '18th Tank Corps (North)' },
-    { type: 't70m', x: 92, z: -86, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '18th Tank Corps (North)' },
-    { type: 'su76m', x: 108, z: -64, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '18th Tank Corps (North)' },
-    // CENTRAL HIGHWAY SPEARHEAD (29th Tank Corps center flanking your KV-2!)
-    { type: 't34_76', x: 86, z: -26, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '29th Tank Corps (Center)' },
-    { type: 't34_76', x: 86, z: -8, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '29th Tank Corps (Center)' },
-    // SOUTHERN RAIL-FLANK SPEARHEAD (29th Tank Corps left wing along the southern corridor!)
-    { type: 't34_76', x: 92, z: 14, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '29th Tank Corps (South)' },
-    { type: 'su76m', x: 100, z: 26, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '29th Tank Corps (South)' },
+    { type: 't70m', x: 96, z: -86, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '18th Tank Corps (North)' },
+    // CENTRAL HIGHWAY SPEARHEAD (29th Tank Corps center flanking your KV-2 at x = 98!)
+    { type: 't34_76', x: 96, z: -28, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '29th Tank Corps (Center)' },
+    // SOUTHERN RAIL-FLANK SPEARHEAD (29th Tank Corps left wing along the southern corridor)
+    { type: 't34_76', x: 98, z: 14, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '29th Tank Corps (South)' },
+    { type: 'su76m', x: 104, z: 24, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm', squad: '29th Tank Corps (South)' },
   ],
 
   initialEnemies: [
     // =========================================================================
-    // FORTIFIED OKTYABRSKIY VILLAGE GARRISON (Static Gunpits + Sally-Out Panzers!)
+    // FORTIFIED OKTYABRSKIY VILLAGE GARRISON (Dispersed Perimeter + Coordinated Sally-Out!)
+    // Mobile panzers disperse at T=0.5s into 3 mutually-supporting teams (x=42..50, outside HQ ZiS-3 range)
+    // and static gunpits ring the outer perimeter so the delayed Katyusha doesn't wipe them off-screen!
     // =========================================================================
-    // Outer Eastern Picket Screen (surges straight east/north-east!)
-    { type: 'sdkfz222', x: 56, z: -30, yaw: 1.5, alertRadius: 44, phaseTag: 'farm_garrison', sallyTarget: [64, -68] },
-    { type: 'pz3_j', x: 54, z: 12, yaw: 1.4, alertRadius: 44, phaseTag: 'farm_garrison', sallyTarget: [64, 24] },
-    // Heavy Static Village AT & MG Ambush Line (5x PaK 40 + 4x MG42 dug in behind sandbags & hedgehogs!)
-    { type: 'pak40', x: 48, z: -18, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison' },
-    { type: 'pak40', x: 48, z: 6, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison' },
-    { type: 'pak40', x: 28, z: -12, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison' },
-    { type: 'pak40', x: 28, z: 4, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison' },
-    { type: 'pak40', x: 10, z: -26, yaw: 1.15, alertRadius: 44, phaseTag: 'farm_garrison' },
-    { type: 'mg42_nest', x: 50, z: -26, yaw: Math.PI / 2, alertRadius: 40, phaseTag: 'farm_garrison' },
-    { type: 'mg42_nest', x: 50, z: 16, yaw: Math.PI / 2, alertRadius: 40, phaseTag: 'farm_garrison' },
-    { type: 'mg42_nest', x: 22, z: -22, yaw: Math.PI / 2, alertRadius: 40, phaseTag: 'farm_garrison' },
-    { type: 'mg42_nest', x: 22, z: 16, yaw: Math.PI / 2, alertRadius: 40, phaseTag: 'farm_garrison' },
-    // Mobile Village Panzer & Assault Gun Line (sallies north, east & south at T=1.4s ahead of rockets!)
-    { type: 'pz4_h', x: 28, z: -8, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison', sallyTarget: [60, -18] },
-    { type: 'pz4_h', x: 26, z: 10, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison', sallyTarget: [58, 18] },
-    { type: 'pz4_f1', x: 16, z: -18, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison', sallyTarget: [50, -56] },
-    { type: 'stug3_g', x: 10, z: -2, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [48, -6] },
-    { type: 'stug3_g', x: 14, z: 18, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [48, 28] },
-    { type: 'pz3_n', x: 32, z: 24, yaw: 1.1, alertRadius: 42, phaseTag: 'farm_garrison', sallyTarget: [60, -50] },
-    // Forward SS Tiger I Platoon Leader anchoring the western edge of Oktyabrskiy Village!
-    { type: 'tiger1_e', x: -2, z: -8, yaw: Math.PI / 2, alertRadius: 48, phaseTag: 'farm_garrison', camoOverride: 'kursk_tri' },
-    { type: 'opel_supply', x: 0, z: 10, yaw: 0.4, alertRadius: 32, guaranteedPickup: true, phaseTag: 'farm_garrison' },
+    // Heavy Static Village AT & MG Perimeter (5x PaK 40 + 4x MG42 dispersed around R=18..30!)
+    { type: 'pak40', x: 48, z: -20, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison' },
+    { type: 'pak40', x: 48, z: 8, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison' },
+    { type: 'pak40', x: 30, z: -28, yaw: 1.15, alertRadius: 44, phaseTag: 'farm_garrison' },
+    { type: 'pak40', x: 26, z: 22, yaw: 1.95, alertRadius: 44, phaseTag: 'farm_garrison' },
+    { type: 'pak40', x: 4, z: -18, yaw: Math.PI / 2, alertRadius: 44, phaseTag: 'farm_garrison' },
+    { type: 'mg42_nest', x: 50, z: -28, yaw: Math.PI / 2, alertRadius: 40, phaseTag: 'farm_garrison' },
+    { type: 'mg42_nest', x: 50, z: 18, yaw: Math.PI / 2, alertRadius: 40, phaseTag: 'farm_garrison' },
+    { type: 'mg42_nest', x: 14, z: -28, yaw: Math.PI / 2, alertRadius: 40, phaseTag: 'farm_garrison' },
+    { type: 'mg42_nest', x: 14, z: 20, yaw: Math.PI / 2, alertRadius: 40, phaseTag: 'farm_garrison' },
+    // Team North Sally-Out (Pz. IV H + Pz. IV F1 + Sd.Kfz. 222 meeting northern Soviet spearhead at x=44..48!)
+    { type: 'sdkfz222', x: 44, z: -30, yaw: 1.5, alertRadius: 44, phaseTag: 'farm_garrison', sallyTarget: [48, -54] },
+    { type: 'pz4_h', x: 24, z: -22, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [44, -46] },
+    { type: 'pz4_f1', x: 12, z: -20, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [40, -52] },
+    // Team Center Sally-Out (Pz. IV H + StuG III G + StuH 42 holding eastern village approaches!)
+    { type: 'pz4_h', x: 32, z: -8, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [48, -12] },
+    { type: 'stug3_g', x: 18, z: -2, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [44, -4] },
+    { type: 'stuh42', x: 10, z: 4, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [38, 6] },
+    // Team South Sally-Out (Pz. IV H + StuG III G + Pz. III J meeting southern Soviet flankers!)
+    { type: 'pz3_j', x: 42, z: 16, yaw: 1.4, alertRadius: 44, phaseTag: 'farm_garrison', sallyTarget: [48, 22] },
+    { type: 'pz4_h', x: 28, z: 12, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [44, 18] },
+    { type: 'stug3_g', x: 14, z: 16, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison', sallyTarget: [40, 26] },
+    // Western Village Heavy Anchor (SS Tiger I + Pz. III N reserve holding the village exit!)
+    { type: 'tiger1_e', x: -2, z: -8, yaw: Math.PI / 2, alertRadius: 50, phaseTag: 'farm_garrison', camoOverride: 'kursk_tri' },
+    { type: 'pz3_n', x: 2, z: 10, yaw: Math.PI / 2, alertRadius: 46, phaseTag: 'farm_garrison' },
+    { type: 'opel_supply', x: 4, z: 18, yaw: 0.4, alertRadius: 32, guaranteedPickup: true, phaseTag: 'farm_garrison' },
 
     // =========================================================================
     // LAYERED 3-BELT HILL 252.2 FORTRESS (Brutal to push solo before Phase 3!)
@@ -366,17 +370,28 @@ export const PROKHOROVKA_BATTLE = {
       objective: 'Break the SS Garrison & Capture Oktyabrskiy Village',
       openingRadio: {
         sender: '📻 5th Guards Tank Army HQ',
-        text: '08:30! Three Soviet spearheads advancing across the steppe—Katyusha salvo incoming on Oktyabrskiy Village!',
+        text: '08:30! Three Soviet spearheads advancing across the steppe—lead the push into Oktyabrskiy Village! Katyushas standing by for your approach!',
       },
-      // Mobile German panzers sally out at T=1.4s to meet the 3 Soviet columns ahead of the T=2.8s Katyusha hit!
+      // Mobile German panzers immediately disperse & sally out at T=0.5s into 3 combat teams BEFORE the Katyusha fires!
       sallyEvent: {
-        delay: 1.4,
+        delay: 0.5,
         radio: {
           sender: '⚠️ Forward Recon Spotter',
-          text: 'German panzers sallying out of Oktyabrskiy Village ahead of the rockets! Meeting engagement across the whole front!',
+          text: 'German panzers dispersing out of Oktyabrskiy Village into 3 combat groups—meeting engagement across the whole front!',
         },
       },
-      openingStrike: { kind: 'ally_katyusha', x: 24, z: -4, delay: 2.8 },
+      // Delayed until player KV-2 nears Oktyabrskiy Village (x <= 66) so you SEE the dramatic rocket barrage land!
+      openingStrike: {
+        kind: 'ally_katyusha',
+        x: 16,
+        z: -4,
+        triggerPlayerX: 66,
+        fallbackDelay: 18.0,
+        radio: {
+          sender: '🚀 Guards Mortar Battery',
+          text: 'Stalin\'s Organs firing! Katyusha salvo screaming down onto Oktyabrskiy Village square—charge in behind the smoke!',
+        },
+      },
       alliedWaves: [
         {
           delay: 26,
