@@ -419,19 +419,22 @@ export const PROKHOROVKA_BATTLE = {
       },
       enemyWaves: [
         {
-          delay: 3,
-          radio: { sender: '⚠️ West Flank Alert', text: 'Leibstandarte Tiger I, Pz. IV H & StuG III G punching east across the steppe toward Oktyabrskiy Village!' },
+          // Wave 1: Leibstandarte Western & NW Steppe Punch straight into Oktyabrskiy Village!
+          // Staged cleanly at the breach aprons & NW Psel road so they arrive fast in a tight fist!
+          delay: 4,
+          radio: { sender: '⚠️ West Flank Alert', text: 'Leibstandarte Tiger I, Pz. IV Hs & StuGs surging east across the steppe toward Oktyabrskiy Village!' },
           units: [
-            { type: 'tiger1_e', x: -132, z: -16, yaw: Math.PI / 2, sectorTarget: [24, -4], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_ambush' },
-            { type: 'pz4_h', x: -134, z: -28, yaw: Math.PI / 2, sectorTarget: [24, -4], alerted: true, unlimitedEngageRange: true },
-            { type: 'pz4_h', x: -130, z: -54, yaw: Math.PI / 2, sectorTarget: [24, -18], alerted: true, unlimitedEngageRange: true },
-            { type: 'stug3_g', x: -138, z: -50, yaw: Math.PI / 2, sectorTarget: [24, -14], alerted: true, unlimitedEngageRange: true },
-            { type: 'stuh42', x: -136, z: -10, yaw: Math.PI / 2, sectorTarget: [24, 8], alerted: true, unlimitedEngageRange: true },
-            { type: 'pz3_n', x: -128, z: -60, yaw: Math.PI / 2, sectorTarget: [30, -24], alerted: true, unlimitedEngageRange: true },
+            { type: 'tiger1_e', x: -64, z: -16, yaw: Math.PI / 2, sectorTarget: [24, -4], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_ambush' },
+            { type: 'pz4_h', x: -66, z: -22, yaw: Math.PI / 2, sectorTarget: [24, -8], alerted: true, unlimitedEngageRange: true },
+            { type: 'stug3_g', x: -64, z: -54, yaw: Math.PI / 2, sectorTarget: [24, -18], alerted: true, unlimitedEngageRange: true },
+            { type: 'stuh42', x: -68, z: -12, yaw: Math.PI / 2, sectorTarget: [24, 6], alerted: true, unlimitedEngageRange: true },
+            { type: 'pz4_h', x: -46, z: -92, yaw: Math.PI / 2, sectorTarget: [24, -22], alerted: true, unlimitedEngageRange: true },
+            { type: 'stug3_g', x: -52, z: -86, yaw: Math.PI / 2, sectorTarget: [24, -14], alerted: true, unlimitedEngageRange: true },
+            { type: 'pz3_n', x: -40, z: -96, yaw: Math.PI / 2, sectorTarget: [30, -26], alerted: true, unlimitedEngageRange: true },
           ],
         },
         {
-          // MUCH STRONGER SOUTHERN DAS REICH PUNCH AGAINST PROKHOROVKA HQ! (Forces player attention!)
+          // Wave 2: MAJOR SOUTHERN DAS REICH ASSAULT ON PROKHOROVKA HQ + Village South Flank!
           delay: 16,
           radio: { sender: '🚨 MAJOR DAS REICH ASSAULT ON HQ!', text: 'Heavy Das Reich column (Panther G, Pz. IVs, StuGs & StuH 42) storming the railway straight for Prokhorovka HQ—DIVERT AND DEFEND HQ!' },
           units: [
@@ -441,23 +444,41 @@ export const PROKHOROVKA_BATTLE = {
             { type: 'stug3_g', x: 58, z: 140, yaw: Math.PI, sectorTarget: [114, -22], alerted: true, unlimitedEngageRange: true },
             { type: 'stug3_g', x: 88, z: 138, yaw: Math.PI, sectorTarget: [114, -6], alerted: true, unlimitedEngageRange: true },
             { type: 'stuh42', x: 72, z: 142, yaw: Math.PI, sectorTarget: [114, -18], alerted: true, unlimitedEngageRange: true },
-            // Secondary southern village flankers
-            { type: 'stug3_g', x: -12, z: 136, yaw: Math.PI, sectorTarget: [24, 10], alerted: true, unlimitedEngageRange: true },
-            { type: 'pz3_n', x: -22, z: 138, yaw: Math.PI, sectorTarget: [24, 10], alerted: true, unlimitedEngageRange: true },
-            { type: 'opel_supply', x: -4, z: 134, yaw: Math.PI, sectorTarget: [24, 20], alerted: true, guaranteedPickup: true },
+            // Stronger southern village flankers punching up Central Railway Crossing #2
+            { type: 'pz4_h', x: -6, z: 136, yaw: Math.PI, sectorTarget: [24, 10], alerted: true, unlimitedEngageRange: true },
+            { type: 'stug3_g', x: -14, z: 138, yaw: Math.PI, sectorTarget: [24, 12], alerted: true, unlimitedEngageRange: true },
+            { type: 'stug3_g', x: 2, z: 138, yaw: Math.PI, sectorTarget: [28, 6], alerted: true, unlimitedEngageRange: true },
+            { type: 'pz3_n', x: -22, z: 140, yaw: Math.PI, sectorTarget: [20, 16], alerted: true, unlimitedEngageRange: true },
+            { type: 'opel_supply', x: -4, z: 132, yaw: Math.PI, sectorTarget: [24, 20], alerted: true, guaranteedPickup: true },
           ],
         },
         {
-          // Second heavy wave slamming BOTH Prokhorovka HQ (with Tiger I!) and Oktyabrskiy Village!
-          delay: 46,
-          radio: { sender: '🚨 SECOND SS WAVE — TIGER ON HQ FLANK!', text: 'Das Reich Tiger I & Pz. IV Hs reinforcing the assault on Prokhorovka HQ while Panthers push from the west!' },
+          // Wave 3: Fresh Leibstandarte Mid-Phase Village Hammer (Panther G + Pz. IV Hs + StuGs!)
+          delay: 34,
+          radio: { sender: '⚠️ Second Village Counter-Attack!', text: 'Fresh Leibstandarte Panther G, Pz. IV Hs & StuGs driving hard on Oktyabrskiy Village from the northwest!' },
+          units: [
+            { type: 'panther_g', x: -64, z: -54, yaw: Math.PI / 2, sectorTarget: [24, -14], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_tri' },
+            { type: 'pz4_h', x: -66, z: -16, yaw: Math.PI / 2, sectorTarget: [24, -2], alerted: true, unlimitedEngageRange: true },
+            { type: 'pz4_h', x: -44, z: -94, yaw: Math.PI / 2, sectorTarget: [26, -24], alerted: true, unlimitedEngageRange: true },
+            { type: 'stug3_g', x: -50, z: -88, yaw: Math.PI / 2, sectorTarget: [22, -16], alerted: true, unlimitedEngageRange: true },
+            { type: 'stug3_g', x: -68, z: -22, yaw: Math.PI / 2, sectorTarget: [24, 8], alerted: true, unlimitedEngageRange: true },
+            { type: 'stuh42', x: -64, z: -48, yaw: Math.PI / 2, sectorTarget: [20, -6], alerted: true, unlimitedEngageRange: true },
+          ],
+        },
+        {
+          // Wave 4: Climax Phase 2 Double-Punch (Tiger I + Panzers on HQ AND Tiger I + Panther G on Village!)
+          delay: 54,
+          radio: { sender: '🚨 FINAL PHASE 2 SS PUSH!', text: 'Das Reich Tiger I hammering Prokhorovka HQ while a fresh Leibstandarte Tiger & Panther group charges Oktyabrskiy Village!' },
           units: [
             { type: 'tiger1_e', x: 76, z: 138, yaw: Math.PI, sectorTarget: [114, -18], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_ambush' },
             { type: 'pz4_h', x: 66, z: 140, yaw: Math.PI, sectorTarget: [114, -18], alerted: true, unlimitedEngageRange: true },
             { type: 'pz4_h', x: 86, z: 138, yaw: Math.PI, sectorTarget: [114, -10], alerted: true, unlimitedEngageRange: true },
             { type: 'stug3_g', x: 58, z: 136, yaw: Math.PI, sectorTarget: [114, -24], alerted: true, unlimitedEngageRange: true },
-            { type: 'panther_g', x: -136, z: -54, yaw: Math.PI / 2, sectorTarget: [24, -12], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_tri' },
-            { type: 'pz4_h', x: -134, z: -16, yaw: Math.PI / 2, sectorTarget: [24, 0], alerted: true, unlimitedEngageRange: true },
+            // Heavy village climax push
+            { type: 'tiger1_e', x: -64, z: -16, yaw: Math.PI / 2, sectorTarget: [24, -4], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_tri' },
+            { type: 'panther_g', x: -64, z: -54, yaw: Math.PI / 2, sectorTarget: [24, -16], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_ambush' },
+            { type: 'pz4_h', x: -46, z: -92, yaw: Math.PI / 2, sectorTarget: [26, -22], alerted: true, unlimitedEngageRange: true },
+            { type: 'pz4_h', x: -8, z: 136, yaw: Math.PI, sectorTarget: [24, 10], alerted: true, unlimitedEngageRange: true },
           ],
         },
       ],
@@ -510,7 +531,8 @@ export const PROKHOROVKA_BATTLE = {
           ],
         },
       ],
-      // The Climax: Brutal II SS Heavy Kampfgruppe with 0.55x Roof Armor vs. Katyusha/Il-2 + Mid-Phase SS Reserve!
+      // The Climax: Lead Command Tiger I as true mini-boss (650 HP, 0.65x roof armor);
+      // all other Command vehicles (Ferdinand, Tigers, Panther) at near-normal stats & 1.0x roof armor!
       commandGroup: [
         {
           type: 'tiger1_e',
@@ -520,10 +542,10 @@ export const PROKHOROVKA_BATTLE = {
           sectorTarget: [-96, -34],
           nameOverride: 'SS-Hauptsturmführer · Command Tiger I',
           shortLabelOverride: 'Command Tiger I',
-          hpOverride: 1100,
+          hpOverride: 650,
           isBoss: true,
           isCommandUnit: true,
-          supportDamageMult: 0.55,
+          supportDamageMult: 0.65,
           unlimitedEngageRange: true,
           alerted: true,
           camoOverride: 'kursk_tri',
@@ -536,9 +558,8 @@ export const PROKHOROVKA_BATTLE = {
           sectorTarget: [-100, -46],
           nameOverride: 'Heavy TD · Ferdinand (Elefant)',
           shortLabelOverride: 'Ferdinand TD',
-          hpOverride: 850,
+          hpOverride: 300,
           isCommandUnit: true,
-          supportDamageMult: 0.55,
           unlimitedEngageRange: true,
           alerted: true,
           camoOverride: 'kursk_ambush',
@@ -551,9 +572,8 @@ export const PROKHOROVKA_BATTLE = {
           sectorTarget: [-92, -20],
           nameOverride: 'Tiger I Ausf. E (Kampfgruppe)',
           shortLabelOverride: 'Tiger I',
-          hpOverride: 620,
+          hpOverride: 275,
           isCommandUnit: true,
-          supportDamageMult: 0.55,
           unlimitedEngageRange: true,
           alerted: true,
           camoOverride: 'dunkelgelb_plain',
@@ -566,9 +586,8 @@ export const PROKHOROVKA_BATTLE = {
           sectorTarget: [-96, -54],
           nameOverride: 'Tiger I Ausf. E (North Ridge)',
           shortLabelOverride: 'Tiger I',
-          hpOverride: 620,
+          hpOverride: 275,
           isCommandUnit: true,
-          supportDamageMult: 0.55,
           unlimitedEngageRange: true,
           alerted: true,
           camoOverride: 'kursk_tri',
@@ -581,9 +600,8 @@ export const PROKHOROVKA_BATTLE = {
           sectorTarget: [-82, -16],
           nameOverride: 'Panther Ausf. G (Lead)',
           shortLabelOverride: 'Panther G',
-          hpOverride: 520,
+          hpOverride: 225,
           isCommandUnit: true,
-          supportDamageMult: 0.55,
           alerted: true,
           unlimitedEngageRange: true,
           camoOverride: 'kursk_ambush',
@@ -607,69 +625,26 @@ export const PROKHOROVKA_BATTLE = {
           unlimitedEngageRange: true,
         },
       ],
-      // Mid-Phase-3 II SS Heavy Reserve Counter-Push (triggers at 50% Command Group casualties OR Hill >= 40% cap!)
-      commandReserveWave: {
-        radio: {
-          sender: '🚨 II SS HEAVY RESERVE COUNTER-PUSH!',
-          text: 'Fresh Tiger I, Panther G & StuG III cresting the western ridge to retake Hill 252.2—hold the heights!',
-        },
-        units: [
-          {
-            type: 'tiger1_e',
-            x: -142,
-            z: -32,
-            yaw: Math.PI / 2,
-            sectorTarget: [-102, -32],
-            nameOverride: 'Tiger I Ausf. E (SS Reserve)',
-            shortLabelOverride: 'Tiger I (Reserve)',
-            hpOverride: 620,
-            isCommandUnit: true,
-            supportDamageMult: 0.55,
-            unlimitedEngageRange: true,
-            alerted: true,
-            camoOverride: 'kursk_ambush',
-          },
-          {
-            type: 'panther_g',
-            x: -144,
-            z: -48,
-            yaw: Math.PI / 2,
-            sectorTarget: [-104, -46],
-            nameOverride: 'Panther Ausf. G (SS Reserve)',
-            shortLabelOverride: 'Panther G (Reserve)',
-            hpOverride: 500,
-            isCommandUnit: true,
-            supportDamageMult: 0.55,
-            unlimitedEngageRange: true,
-            alerted: true,
-            camoOverride: 'kursk_tri',
-          },
-          {
-            type: 'stug3_g',
-            x: -140,
-            z: -16,
-            yaw: Math.PI / 2,
-            sectorTarget: [-94, -22],
-            hpOverride: 240,
-            unlimitedEngageRange: true,
-            alerted: true,
-          },
-        ],
-      },
-      // RELENTLESS FLOOD: Once Soviet forces breach west of the AT Ditch in Phase 3,
-      // desperate German off-map reinforcements pour in every 15s (3-4 units, cap 20 active Axis)!
+      // FINITE RESERVE WAVES (4 waves every 20s = 12 tanks total, then STOPS with a radio callout!):
+      // Replaces endless spawning so breaching the AT Ditch triggers an intense, winnable climax!
       desperateFlood: {
-        intervalSec: 15,
-        strikeIntervalSec: 22,
+        intervalSec: 20,
+        strikeIntervalSec: 28,
+        maxTotalUnits: 12,
+        maxTotalStrikes: 3,
         maxActiveAxis: 20,
         spawnX: -142,
         target: [-104, -36],
         pools: [
           ['pz4_h', 'stug3_g', 'panther_g'],
-          ['pz4_h', 'pz4_h', 'stuh42', 'stug3_g'],
+          ['pz4_h', 'stuh42', 'stug3_g'],
           ['tiger1_e', 'pz4_h', 'stug3_g'],
-          ['panther_g', 'stug3_g', 'pz4_h', 'pz3_n'],
+          ['tiger1_e', 'panther_g', 'pz4_h'],
         ],
+        exhaustedRadio: {
+          sender: '📻 Recon Intercept — Reserves Exhausted!',
+          text: 'That\'s the LAST of II SS\'s local armor reserves (12/12 committed)—no more German reinforcements! Finish the Command Group and take Hill 252.2!',
+        },
       },
       enemyStrikes: [
         { delay: 16, kind: 'german_stuka_pair', target: 'cluster', radio: '✈️✈️ STUKA SQUADRON! Twin Ju-87G tank-busters diving on our assault!' },

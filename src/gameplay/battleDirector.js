@@ -43,6 +43,9 @@ export class HistoricBattleDirector {
     this.desperateWaveTimer = 0;
     this.desperateStrikeTimer = 0;
     this.desperateWaveIdx = 0;
+    this.desperateSpawnedUnits = 0;
+    this.desperateStrikesFired = 0;
+    this.desperateExhaustedAnnounced = false;
     this.allyStance = 'push'; // 'push' | 'rally' | 'defend_hq'
     this.hqUnderAttack = false;
     this.hqUnderFireTimer = 0;
@@ -385,6 +388,9 @@ export class HistoricBattleDirector {
       this.desperateWaveTimer = 0;
       this.desperateStrikeTimer = 0;
       this.desperateWaveIdx = 0;
+      this.desperateSpawnedUnits = 0;
+      this.desperateStrikesFired = 0;
+      this.desperateExhaustedAnnounced = false;
       if (this.sfx && this.sfx.playBossWarning) this.sfx.playBossWarning();
       for (const u of phase.commandGroup) {
         this.spawnEnemy({ ...u, phaseTag: 'phase3_hill' }, enemiesArray);
@@ -890,10 +896,11 @@ export class HistoricBattleDirector {
     // Check Phase 2 -> Phase 3 (Hold duration complete OR all Phase 2 counter-attackers destroyed after waves spawned!)
     else if (this.phaseIndex === 1) {
       const phase2 = this.cfg.phases[1];
-      const allEnemyWavesSpawned = this.phaseTime >= 56;
+      const latestWaveDelay = (phase2.enemyWaves || []).reduce((m, w) => Math.max(m, w.delay || 0), 0);
+      const allEnemyWavesSpawned = this.phaseTime >= latestWaveDelay + 4;
       const aliveCounter = enemies.filter((e) => e.alive && e.objectiveTag === 'phase2_counter').length;
       if (
-        this.phaseTime >= (phase2.holdDuration || 105) ||
+        this.phaseTime >= (phase2.holdDuration || 110) ||
         (allEnemyWavesSpawned && aliveCounter === 0)
       ) {
         this.stats.phasesCompleted = 2;
@@ -921,8 +928,8 @@ export class HistoricBattleDirector {
         }
       }
 
-      // RELENTLESS FLOOD: Once Soviet forces breach west of the Anti-Tank Ditch in Phase 3,
-      // II SS throws constant desperate off-map armored reserves & strikes at Hill 252.2!
+      // FINITE PHASE 3 OFF-MAP GERMAN RESERVES: Once Soviet forces breach west of the AT Ditch,
+      // II SS commits up to `maxTotalUnits` (12 tanks across 4 waves every 20s), then STOPS with a radio callout!
       const flood = phase3?.desperateFlood;
       const ditchX = this.cfg.map?.atDitchNav?.x;
       if (flood && ditchX !== undefined) {
@@ -931,61 +938,77 @@ export class HistoricBattleDirector {
           if (playerPos.x < ditchX - 5 || alliesPast >= 2) {
             this.ditchBreached = true;
             this.desperateWaveTimer = 5.0;
-            this.desperateStrikeTimer = 11.0;
+            this.desperateStrikeTimer = 12.0;
             if (this.sfx && this.sfx.playBossWarning) this.sfx.playBossWarning();
             this.pushRadio(
-              '🚨 DESPERATE SS LAST STAND!',
-              'We crossed the Anti-Tank Ditch! II SS is pouring off-map panzer reserves & Stukas onto Hill 252.2—push hard and seize the summit!',
-              6.2
+              '🚨 II SS RESERVES COMMITTING!',
+              'We crossed the Anti-Tank Ditch! II SS is throwing its remaining local panzer reserves onto Hill 252.2—hold the ridge and break them!',
+              6.0
             );
           }
         } else {
-          this.desperateWaveTimer -= dt;
-          if (this.desperateWaveTimer <= 0) {
-            this.desperateWaveTimer = flood.intervalSec || 15;
-            const aliveAxis = enemies.filter((e) => e.alive).length;
-            const cap = flood.maxActiveAxis || 20;
-            if (aliveAxis < cap) {
-              const pool = flood.pools[this.desperateWaveIdx % flood.pools.length];
-              this.desperateWaveIdx++;
-              const spawnCount = Math.min(pool.length, cap - aliveAxis);
-              const [tx, tz] = flood.target || [-104, -36];
-              for (let k = 0; k < spawnCount; k++) {
-                const zOff = (k - (spawnCount - 1) * 0.5) * 14;
-                this.spawnEnemy(
-                  {
-                    type: pool[k],
-                    x: flood.spawnX || -142,
-                    z: tz + zOff,
-                    yaw: Math.PI / 2,
-                    sectorTarget: [tx + (k % 2) * 8, tz + zOff * 0.5],
-                    alerted: true,
-                    unlimitedEngageRange: true,
-                    phaseTag: 'phase3_flood',
-                  },
-                  enemies
-                );
-              }
-              if (this.desperateWaveIdx % 2 === 1) {
-                this.pushRadio(
-                  '⚠️ Western Ridge Reinforcements!',
-                  `Fresh II SS Kampfgruppe (${spawnCount} panzers) surging onto Hill 252.2 from the west!`,
-                  4.4
-                );
+          const maxTotal = flood.maxTotalUnits || 12;
+          const remainingBudget = Math.max(0, maxTotal - this.desperateSpawnedUnits);
+
+          if (remainingBudget > 0) {
+            this.desperateWaveTimer -= dt;
+            if (this.desperateWaveTimer <= 0) {
+              this.desperateWaveTimer = flood.intervalSec || 20;
+              const aliveAxis = enemies.filter((e) => e.alive).length;
+              const cap = flood.maxActiveAxis || 20;
+              if (aliveAxis < cap) {
+                const pool = flood.pools[this.desperateWaveIdx % flood.pools.length];
+                this.desperateWaveIdx++;
+                const spawnCount = Math.min(pool.length, remainingBudget, cap - aliveAxis);
+                const [tx, tz] = flood.target || [-104, -36];
+                for (let k = 0; k < spawnCount; k++) {
+                  const zOff = (k - (spawnCount - 1) * 0.5) * 14;
+                  this.spawnEnemy(
+                    {
+                      type: pool[k],
+                      x: flood.spawnX || -142,
+                      z: tz + zOff,
+                      yaw: Math.PI / 2,
+                      sectorTarget: [tx + (k % 2) * 8, tz + zOff * 0.5],
+                      alerted: true,
+                      unlimitedEngageRange: true,
+                      phaseTag: 'phase3_flood',
+                    },
+                    enemies
+                  );
+                }
+                this.desperateSpawnedUnits += spawnCount;
+
+                if (this.desperateSpawnedUnits >= maxTotal) {
+                  this.desperateExhaustedAnnounced = true;
+                  if (flood.exhaustedRadio) {
+                    this.pushRadio(flood.exhaustedRadio.sender, flood.exhaustedRadio.text, 6.2);
+                  }
+                } else {
+                  this.pushRadio(
+                    `⚠️ Western Ridge Reserve (Wave ${this.desperateWaveIdx}/${flood.pools.length})`,
+                    `II SS Kampfgruppe (${spawnCount} panzers) cresting the western ridge toward Hill 252.2!`,
+                    4.4
+                  );
+                }
               }
             }
           }
 
-          this.desperateStrikeTimer -= dt;
-          if (this.desperateStrikeTimer <= 0) {
-            this.desperateStrikeTimer = flood.strikeIntervalSec || 22;
-            const pt = this._pickEnemyStrikeTarget('cluster', playerPos);
-            if (this.desperateWaveIdx % 2 === 0) {
-              this.pushRadio('⚠️ Luftwaffe / Artillery Warning', '✈️ Desperate Ju-87G Stuka dive over Hill 252.2!', 4.2);
-              this._launchGermanStuka(pt);
-            } else {
-              this.pushRadio('⚠️ Luftwaffe / Artillery Warning', '💥 German 15cm defensive barrage slamming our spearhead!', 4.2);
-              this._launchGermanArtillery(pt);
+          const maxStrikes = flood.maxTotalStrikes || 3;
+          if (this.desperateStrikesFired < maxStrikes && remainingBudget > 0) {
+            this.desperateStrikeTimer -= dt;
+            if (this.desperateStrikeTimer <= 0) {
+              this.desperateStrikeTimer = flood.strikeIntervalSec || 28;
+              this.desperateStrikesFired++;
+              const pt = this._pickEnemyStrikeTarget('cluster', playerPos);
+              if (this.desperateStrikesFired % 2 === 1) {
+                this.pushRadio('⚠️ Luftwaffe / Artillery Warning', '✈️ Desperate Ju-87G Stuka dive over Hill 252.2!', 4.2);
+                this._launchGermanStuka(pt);
+              } else {
+                this.pushRadio('⚠️ Luftwaffe / Artillery Warning', '💥 German 15cm defensive barrage slamming our spearhead!', 4.2);
+                this._launchGermanArtillery(pt);
+              }
             }
           }
         }
