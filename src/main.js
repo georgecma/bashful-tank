@@ -495,8 +495,10 @@ class BashfulKV2Game {
   }
 
   _getShellDamage(isSuperHE) {
-    const base = 95 + this.upgrades.heCharge * 22;
-    return isSuperHE ? Math.round(base * 1.45) : base;
+    // ±15% random variance per shot so kills feel organic, not perfectly uniform.
+    // Rolled once here at fire time (the result is stored on the shell).
+    const base = (95 + this.upgrades.heCharge * 22) * (0.85 + Math.random() * 0.3);
+    return Math.round(isSuperHE ? base * 1.45 : base);
   }
 
   _getSplashRadius(isSuperHE) {

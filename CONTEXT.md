@@ -60,9 +60,12 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   render; `#edge-markers` div) draws bright red arrows at the screen edge pointing at the
   nearest off-screen enemies — or the remaining outposts once enemies are down — but only
   when ≤1 are already on screen. Asymmetric insets keep them clear of the top/bottom HUD.
-- **Enemy HP / shots-to-kill:** player base shell = 95 dmg. The five light types that used
-  to die in one hit (mg42_nest, sdkfz222, nebelwerfer, pz2_luchs, pak40) were bumped to
-  ~118–125 so they take 2 shots; mediums already take 2, heavies 3 (left as the originals).
+- **Enemy HP / shots-to-kill:** player shell = 95 base × random 0.85–1.15 (→ 81–109 per
+  shot, `_getShellDamage` rolls once at fire). HP is banded by weightClass so, at full
+  damage: **light = 1 shot** (≤75 HP: MG nests, scout cars, FlaK/PaK/Nebelwerfer
+  emplacements, trucks, Luchs), **medium tanks = 2** (~120–155 HP), **heavy = 3–4**
+  (~235–320 HP). Frontal armor on heavies pushes a few to the higher end (angling matters).
+  stageScale (×1+id·0.14) still makes later-stage copies tankier.
 - **No caching:** `server.cjs` sends `Cache-Control: no-store` so browser/edge always
   fetch the latest build (Cloudflare shows `cf-cache-status: BYPASS`).
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
