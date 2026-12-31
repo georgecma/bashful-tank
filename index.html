@@ -602,12 +602,31 @@
   <script>
     (function () {
       var KEY = 'bk2_boot_retry';
+      // Capture the first boot error so the failure banner can SHOW the real cause
+      // (and beacon it home) instead of leaving us to guess from screenshots.
+      var bootErr = null;
+      function noteErr(msg) { if (!bootErr && msg) bootErr = String(msg).slice(0, 300); }
+      window.addEventListener('error', function (ev) {
+        if (ev && ev.message) noteErr(ev.message + (ev.filename ? ' @ ' + ev.filename.split('/').pop() + ':' + ev.lineno : ''));
+        else if (ev && ev.target && ev.target.src) noteErr('resource failed: ' + String(ev.target.src).split('/').pop());
+      }, true);
+      window.addEventListener('unhandledrejection', function (ev) {
+        noteErr(ev && ev.reason ? (ev.reason.message || ev.reason) : 'unhandled rejection');
+      });
       window.addEventListener('DOMContentLoaded', function () {
         setTimeout(function () {
           if (window.__foxTankGame) {
             try { sessionStorage.removeItem(KEY); } catch (e) {}
             return;
           }
+          // Beacon the boot failure home (best effort; sendBeacon is fire-and-forget).
+          try {
+            navigator.sendBeacon('https://tank.yangyzs.com/api/play-log', JSON.stringify({
+              sid: 'boot-err-' + Date.now().toString(36),
+              events: [{ t: 0, e: 'boot_error', err: bootErr || 'no error captured; __foxTankGame never set',
+                         url: location.href, ua: navigator.userAgent }],
+            }));
+          } catch (e) {}
           var retried = false;
           try { retried = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
           if (!retried) {
@@ -619,7 +638,12 @@
             return;
           }
           var d = document.createElement('div');
-          d.textContent = '加载失败，请刷新页面 / Load failed — please refresh';
+          var head = document.createElement('div');
+          head.textContent = '加载失败，请刷新页面 / Load failed — please refresh';
+          var detail = document.createElement('div');
+          detail.textContent = bootErr ? '[' + bootErr + ']' : '[no JS error captured — likely a blocked/missing module]';
+          detail.style.cssText = 'margin-top:10px;font:500 13px monospace;color:#e8b4a0;word-break:break-all;max-width:70vw;';
+          d.appendChild(head); d.appendChild(detail);
           d.style.cssText =
             'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:99999;' +
             'padding:18px 28px;border-radius:12px;background:rgba(20,22,24,.94);color:#f4ead2;' +
