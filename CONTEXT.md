@@ -39,10 +39,11 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   outpost (spawns boss), `_damageEnemy(e, 1e6, {sourceKind:'none'})` kills with full dmg.
 
 ## Decisions & constraints
-- **6 stages** = an **L-shaped tutorial** (新兵山谷, index 0) + the original 5 combat fronts
-  (阳光松林空地 → 库默斯多夫星形要塞, indices 1–5). George scrapped the extra guided
-  "lane" levels — only the tutorial is a walled lane now; stages 2–6 are the originals
-  untouched. Engine reads `STAGE_CONFIGS.length`, so counts auto-adjust.
+- **7 stages** = an **L-shaped tutorial** (新兵山谷, index 0) + the original combat fronts +
+  the **Cologne urban stage** (科隆废墟, index 5; 星形要塞 is index 6). George scrapped the
+  extra guided "lane" levels — only the tutorial is a walled lane now. Engine reads
+  `STAGE_CONFIGS.length`, so counts auto-adjust. Historic Battles (Prokhorovka) live
+  separately in `src/battles/`.
 - **The tutorial** is MANUAL WASD/arrow drive, walled by boulder cliffs (built with the
   `wallLine` helper) into an L: drive south, bend east to a light outpost + the weak
   `boss_trainer`. `id:0` = easiest rank. `isTutorial` gives it the "瞄准开炮" prompt.
@@ -55,8 +56,9 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   `styles.css` hides the drive legend, Foxhole-HQ support bar, combo meter, aim-mode pill
   and buff pills (`display:none`) — but KEEPS the minimap (George wants it, so you don't
   get lost) — enlarges core text, and sets a big yellow crosshair `cursor` on
-  `#game-canvas`. Title screen = just the name + two control hints + one big "▶ 开始游戏"
-  button (3D gallery link removed). The Field Garage is "升级坦克": effect-named upgrades
+  `#game-canvas`. Title screen = name + control hints + "▶ 开始游戏" plus 🎖️ 历史战役,
+  the 3D 坦克陈列馆 gallery link, and the 🎯 选择关卡 mission picker (post-upstream-merge).
+  The Field Garage is "升级坦克": effect-named upgrades
   (🔄 装填更快 / 🛡️ 装甲更强 / 💨 跑得更快 / 💥 火力更强), a star-pip level, and one 升级
   button — no descriptions. Gauge labels are 装甲 / 主炮.
 - **Off-screen target arrows:** `main.js._updateEdgeMarkers()` (called each frame before
