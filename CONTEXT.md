@@ -28,6 +28,9 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   math, off-map support (BT-7/Il-2/Katyusha), Web-Audio/MIDI music.
 - `server.cjs` — our dependency-free static server on **:4133** (untracked local infra,
   not part of the upstream game). `tank-site-boot.vbs` launches it hidden at logon.
+- `src/telemetry.js` — `SessionRecorder`: records play-session **stats + a 2D replay
+  stream**, POSTs them to the server. `replay.html` — a dependency-free top-down viewer
+  that plays a session back for George. See **Play-session recording** below.
 
 ## Run / test
 - Local: `node server.cjs` then open http://localhost:4133/ (or upstream `play.bat`).
@@ -100,6 +103,41 @@ ingress → `http://localhost:4133`) → `server.cjs`. **Fully public, no gate.*
 is shared with family-call etc.; it has no config hot-reload, so adding a hostname needs
 a cloudflared process restart (`mission-control-boot.vbs` relaunch) — do it only when no
 call is active (`family-call/scripts/callstate.ps1`) and re-verify the other hostnames.
+
+## Play-session recording (telemetry + replay)
+Purpose: know whether grandpa (in China) actually plays, for how long, and watch a
+reconstruction afterward.
+- **Client** `src/telemetry.js` — `SessionRecorder`, built in the `BashfulKV2Game`
+  constructor as `this.telemetry`. Generates a session id (timestamp+random), records
+  **stats** (session_start, stage_start, kill, player_death, stage_clear,
+  victory/gameover, pickup) and a **replay stream** (player sample `s:[x,z,yaw,turretYaw,hp]`
+  at 5 Hz, plus discrete `fire` / `espawn` / `edeath`). Buffers and POSTs every ~10 s;
+  final flush on pagehide/tab-hidden via `sendBeacon`. **All failures are silent — telemetry
+  must never break or slow the game.** Hooks in `main.js` are one-liners (`this.telemetry.*`):
+  stage starts in `_loadStage` (gated on `mode==='playing'` so the **title-screen showcase
+  stage-0 build doesn't log a phantom stage_start**) and `startHistoricBattle`; `enemySpawned`
+  in `_spawnEnemy` (stamps `enemy.telId`); `enemyKilled` in the `_damageEnemy` kill path;
+  `playerDeath`/`gameEnd`/`stageClear`/`pickup`/`fire` at their sites; 5 Hz `sample` at the
+  end of `_updatePlaying`. The recorder **dedupes idle frames** (only emits a sample when the
+  player moved/turned/changed hp, plus a 2 s heartbeat) so a 30-min session stays well under
+  ~500 KB. Endpoint: same-origin `/api/telemetry` on tank.yangyzs.com or loopback, else
+  absolute `https://tank.yangyzs.com/api/telemetry` (so the georgecma.github.io mirror posts
+  home too).
+- **Server** `server.cjs` — `POST /api/telemetry` appends each batch as JSONL to
+  `data/telemetry/<sid>.jsonl` (sid sanitized to `[A-Za-z0-9_-]`, body capped 512 KB, dir
+  capped ~200 MB, all drops silent). Each batch is prefixed with a `_batch` line carrying the
+  request's `CF-Connecting-IP` / `CF-IPCountry` (that's how we tell grandpa=CN from George's
+  own hits — **blank on loopback**, populated only through the Cloudflare tunnel). CORS allows
+  `https://georgecma.github.io` on this route only (incl. OPTIONS preflight). `GET /api/sessions`
+  (index) and `GET /api/sessions/<id>` (raw JSONL) are **gated by `?k=<key>`** (timing-safe).
+- **Viewer** `replay.html` — static, dependency-free, English. `replay.html?k=<key>` lists
+  sessions and plays one back on a 2D top-down canvas: player path + hull/turret heading + HP,
+  fire flashes, enemy spawns/death bursts, a timeline scrubber, 1×/4×/16× speed, and a stats
+  header. Auto-fits world bounds; interpolates player state between 5 Hz samples.
+- **Key file** (never committed): `C:\Users\georg\.yangyzs\gate\ygate_tank.key` —
+  self-provisioned with a random key on first server start; override via `TANK_GATE_KEY`.
+  Share a read link as `https://tank.yangyzs.com/replay.html?k=<key>`.
+- `data/` is **gitignored** (runtime telemetry only, never committed).
 
 ## Gotchas
 - `cfg.boss` is required by `forest.buildStage` (reserves its clearing) — every stage
