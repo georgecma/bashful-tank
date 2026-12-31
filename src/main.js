@@ -249,6 +249,7 @@ class BashfulKV2Game {
         this._spawnStageBoss();
       }
       this.hud.showScreen('playing');
+      this._playObjectiveIntro(STAGE_CONFIGS[this.stageIndex]);
     } else {
       this._setupTitleShowcase();
     }
@@ -589,6 +590,7 @@ class BashfulKV2Game {
       this._loadStage(this.stageIndex, false);
       this.hud.showScreen('playing');
       if (autoBought > 0) this.hud.showBanner('坦克已自动升级！💪', 2800);
+      this._playObjectiveIntro(STAGE_CONFIGS[this.stageIndex]);
     });
     document.getElementById('btn-retry-stage').addEventListener('click', () => {
       this._unlockAudio();
@@ -784,6 +786,19 @@ class BashfulKV2Game {
     this.spawnInvulnTimer = Math.max(this.spawnInvulnTimer, 0.8);
   }
 
+  // Opening fly-to at the start of a patrol mission: pan the camera to the final objective
+  // (the boss staging clearing, else the last outpost) so the player sees where they're
+  // ultimately headed, then glide back and hand over control. Input stays frozen during the
+  // pan via isCinematicActive(). Mirrors how the historic battles open.
+  _playObjectiveIntro(cfg) {
+    if (!cfg) return;
+    const t = cfg.boss || (cfg.outposts && cfg.outposts[cfg.outposts.length - 1]);
+    if (!t) return;
+    const tx = t.targetX ?? t.x ?? 0;
+    const tz = t.targetZ ?? t.z ?? 0;
+    this._playCinematicShot({ x: tx, z: tz, duration: 2.4, zoom: 1.12, caption: '目标方向 →' });
+  }
+
   _returnToTitle() {
     this.gameScene.cancelCinematic();
     this.hud.hideCinematicLetterbox();
@@ -876,6 +891,7 @@ class BashfulKV2Game {
     this.hud.showScreen('playing');
     const cfg = STAGE_CONFIGS[idx];
     this.hud.showBanner(`${cfg.title} —— 出击！`, 3200);
+    this._playObjectiveIntro(cfg);
   }
 
   _getReloadDuration() {
