@@ -1,6 +1,21 @@
 import * as THREE from 'three';
 
 /**
+ * Swappable "serious" art-style prototypes, selected via the `?art=` URL param. Each layers
+ * on top of a stage's biome in `applyBiomeLighting`: desaturates + tints the palette, scales
+ * the hemi/sun/fill lights and fog, and sets tone-mapping exposure for the overall mood.
+ * `null`/absent = the original vibrant cartoon look. Tune here; FX colors come after a pick.
+ */
+export const ART_TREATMENTS = {
+  // Overcast, cool-neutral, hazier — the muted documentary-wartime look.
+  gritty:    { sat: 0.5,  tint: 0x6b7278, tintAmt: 0.18, lightMul: 0.92, sun: 0.78, hemi: 0.82, fill: 0.9,  fog: 1.7,  exposure: 0.9 },
+  // Warm dusty sepia, sun-bleached and dirty.
+  weathered: { sat: 0.55, tint: 0xb59a6e, tintAmt: 0.2,  lightMul: 0.96, sun: 0.9,  hemi: 0.88, fill: 0.95, fog: 1.5,  exposure: 0.95 },
+  // Cold blue-grey, harsh sun + deep shadows, near-desaturated and stark.
+  stark:     { sat: 0.32, tint: 0x5a6a7a, tintAmt: 0.22, lightMul: 0.9,  sun: 1.05, hemi: 0.72, fill: 0.5,  fog: 1.25, exposure: 0.82 },
+};
+
+/**
  * Generates a 4-band toon gradient texture for stylized cartoon-realism shading.
  */
 export function createToonGradient() {
@@ -251,15 +266,38 @@ export class GameScene {
     }
   }
 
+  // Selects a `?art=` treatment (gritty/weathered/stark) or null for the stock cartoon look.
+  // Returns true if a valid treatment was applied. Takes effect on the next applyBiomeLighting.
+  setArtTreatment(id) {
+    this.artTreatment = ART_TREATMENTS[id] || null;
+    return !!this.artTreatment;
+  }
+
+  // Desaturates + tints a biome color under the active art treatment (identity if none).
+  _gradeArtColor(hex) {
+    const c = new THREE.Color(hex);
+    const t = this.artTreatment;
+    if (!t) return c;
+    const hsl = {};
+    c.getHSL(hsl);
+    c.setHSL(hsl.h, hsl.s * t.sat, Math.min(1, hsl.l * t.lightMul));
+    if (t.tint) c.lerp(new THREE.Color(t.tint), t.tintAmt);
+    return c;
+  }
+
   applyBiomeLighting(biome) {
-    this.scene.background = new THREE.Color(biome.skyFog);
-    this.scene.fog = new THREE.FogExp2(biome.skyFog, biome.fogDensity);
-    this.hemiLight.color.setHex(biome.hemiSky);
-    this.hemiLight.groundColor.setHex(biome.hemiGround);
-    this.hemiLight.intensity = biome.hemiIntensity;
-    this.sunLight.color.setHex(biome.sunColor);
-    this.sunLight.intensity = biome.sunIntensity;
-    this.fillLight.color.setHex(biome.fillColor);
+    const t = this.artTreatment;
+    const sky = this._gradeArtColor(biome.skyFog);
+    this.scene.background = sky;
+    this.scene.fog = new THREE.FogExp2(sky.getHex(), biome.fogDensity * (t ? t.fog : 1));
+    this.hemiLight.color.copy(this._gradeArtColor(biome.hemiSky));
+    this.hemiLight.groundColor.copy(this._gradeArtColor(biome.hemiGround));
+    this.hemiLight.intensity = biome.hemiIntensity * (t ? t.hemi : 1);
+    this.sunLight.color.copy(this._gradeArtColor(biome.sunColor));
+    this.sunLight.intensity = biome.sunIntensity * (t ? t.sun : 1);
+    this.fillLight.color.copy(this._gradeArtColor(biome.fillColor));
+    this.fillLight.intensity = 0.45 * (t ? t.fill : 1);
+    this.renderer.toneMappingExposure = t ? t.exposure : 1.08;
   }
 
   addShake(intensity, duration = 0.25) {

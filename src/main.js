@@ -127,6 +127,12 @@ class BashfulKV2Game {
 
     this._bindEvents();
     const urlParams = new URLSearchParams(window.location.search);
+    // Art-style prototype selector (?art=gritty|weathered|stark). Applied before any stage
+    // loads so the title showcase and every stage render in the chosen serious treatment.
+    const artParam = urlParams.get('art');
+    if (artParam && this.gameScene.setArtTreatment(artParam)) {
+      this._showArtLabel(artParam);
+    }
     const screenParam = urlParams.get('screen');
     const stageParam = Number(urlParams.get('stage'));
     const battleParam = urlParams.get('battle');
@@ -610,6 +616,18 @@ class BashfulKV2Game {
       this.battleDirector = null;
     }
     this.hud.setTier1SupportLabel('2× BT-7', '[1] Call 2× BT-7 Escort Tanks (35 pts · Max 4 active)', 35);
+  }
+
+  // Tiny fixed corner tag naming the active art-style prototype, so treatments are easy to
+  // tell apart while comparing (?art=gritty|weathered|stark). Prototype-only UI.
+  _showArtLabel(id) {
+    const tag = document.createElement('div');
+    tag.textContent = `美术预览 / art: ${id}`;
+    tag.style.cssText =
+      'position:fixed;left:8px;bottom:8px;z-index:9999;padding:4px 9px;border-radius:7px;' +
+      'font:700 12px system-ui,sans-serif;letter-spacing:.4px;color:#f4ead2;' +
+      'background:rgba(20,22,24,.72);border:1px solid rgba(255,255,255,.25);pointer-events:none;';
+    document.body.appendChild(tag);
   }
 
   _setupTitleShowcase() {
