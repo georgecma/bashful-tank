@@ -88,7 +88,16 @@
       color: var(--green);
       border-color: rgba(114, 222, 132, 0.42);
     }
-    .card h2 { margin: 0; font-size: 1.16rem; color: #fff6dc; }
+    .voice-id-code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.75rem;
+      color: #ffd98a;
+      background: rgba(245, 200, 107, 0.12);
+      padding: 2px 6px;
+      border-radius: 5px;
+      margin-left: 6px;
+    }
+    .card h2 { margin: 0; font-size: 1.14rem; color: #fff6dc; }
     .card p { margin: 0; font-size: 0.85rem; color: var(--muted); line-height: 1.45; }
     .line-list { display: flex; flex-direction: column; gap: 8px; }
     .line-row {
@@ -115,7 +124,7 @@
     <header>
       <div class="title-block">
         <h1>🎙️ Bashful KV-2 — Prokhorovka 2-Voice Cast Studio</h1>
-        <p>Final production cast wired into Battle of Prokhorovka: Papa Bear (Alan · Warm Studio EQ, No Static) + Comrade Vixen (Cori · 1943 9-RM Tactical Radio).</p>
+        <p>Locked <strong>Gemini 3.8 Flash TTS</strong> Historic Battles Cast: Papa Bear v3 (24kHz Clean Studio) + Comrade Vixen v3 (1943 9-RM Tactical Radio).</p>
       </div>
       <div class="header-actions">
         <a class="btn" href="index.html">← Back to Game</a>
@@ -140,24 +149,26 @@
 
     const CAST = [
       {
-        tag: 'HQ Commander · Warm Studio EQ (en_GB-alan-medium · No Radio Static)',
+        tag: 'HQ Commander · Gemini 3.8 Flash TTS · Clean 24kHz Studio (No Static)',
         tagClass: '',
         title: '🐻 Papa Bear — 5th Guards Story & Phase Narrator',
-        desc: 'Distinguished old-guard brigade commander narrating the Pre-Battle Briefing, major Phase shifts, and the Hill 252.2 Victory Orbit with clean warm studio polish.',
+        voiceId: 'voice_5wyw44lzw6f4',
+        desc: 'Hearty, spirited 70-year-old grandfather Soviet tank general narrating the Pre-Battle Briefing, major Phase shifts, and the Hill 252.2 Victory Orbit.',
         lines: [
-          { key: 'briefing', cue: 'Pre-Battle Briefing Intro', text: 'Listen closely, little Fox. Dawn, July twelfth, nineteen forty-three, southwest of Prokhorovka. The Second S-S Panzer Corps holds Oktyabrskiy Village and Hill 252.2. Check your howitzer, command your divisions, and push them back!' },
-          { key: 'phase2', cue: 'Phase 2 · Village Captured', text: 'Well fought, little Fox! Oktyabrskiy Village is ours! Now dig in and hold your ground. The panzers are preparing a fierce counter-attack!' },
+          { key: 'briefing', cue: 'Pre-Battle Briefing Intro', text: 'Listen closely, little Fox. Dawn, July 12th, 1943, southwest of Prokhorovka. The Second SS Panzer Corps holds Oktyabrskiy Village and Hill 252.2. Check your 152-millimeter howitzer, rally your tank divisions, and push them back!' },
+          { key: 'phase2', cue: 'Phase 2 · Village Captured', text: 'Well fought, little Fox! Oktyabrskiy Village is ours! Now dig in and hold your ground—the panzers are preparing a fierce counter-attack!' },
           { key: 'phase3', cue: 'Phase 3 · Storm Hill 252.2', text: 'The German counter-stroke is broken! Fifth Guards heavy reserves are rolling forward! Cross the anti-tank ditch, smash their Command Tigers, and take Hill 252.2!' },
           { key: 'victory', cue: 'Beat 4 · Victory Orbit', text: 'Splendid work, little Fox! Hill 252.2 belongs to Fifth Guards! The steel spearhead is shattered, and Prokhorovka is saved!' },
         ],
       },
       {
-        tag: 'Tactical Radio · 1943 Soviet 9-RM Tank Intercom (en_GB-cori-medium)',
+        tag: 'Tactical Radio · Gemini 3.8 Flash TTS · 1943 9-RM Tank Intercom DSP',
         tagClass: 'tag-radio',
         title: '🦊 Comrade Vixen — Guards Signals Officer',
-        desc: 'Crisp, lively Soviet signals officer calling urgent battlefield alerts, incoming Luftwaffe/artillery warnings, and Mount & Blade F5/F6/F7 order acknowledgments over your tank radio.',
+        voiceId: 'voice_0wbwfl6tjekl',
+        desc: 'Firm, sharp, feminine Guards radio operator calling urgent battlefield alerts, incoming Luftwaffe/artillery warnings, and Mount & Blade F5/F6/F7 order acknowledgments over your tank radio.',
         lines: [
-          { key: 'katyusha', cue: 'Beat 1 · 08:30 Katyusha Barrage', text: 'Heads down, Commander! Friendly Katyushas screaming into Oktyabrskiy square! Roll forward right behind the smoke!' },
+          { key: 'katyusha', cue: 'Beat 1 · 08:30 Katyusha Barrage', text: 'Heads down, Commander! Friendly Katyushas screaming into Oktyabrskiy Square—roll forward right behind the smoke!' },
           { key: 'das_reich', cue: 'Beat 2 · Das Reich HQ Flank', text: 'Commander Fox, urgent! Das Reich panzers just crossed the southern railway toward Prokhorovka HQ! Divert a division back!' },
           { key: 'hq_attack', cue: 'Prokhorovka HQ Under Fire', text: 'Prokhorovka HQ is under direct fire! Send a tank division to defend headquarters now!' },
           { key: 'village_lost', cue: 'Phase 2 · Village Overrun', text: 'German panzers are pushing into Oktyabrskiy Village! Our hold timer is paused—drive them back out!' },
@@ -179,7 +190,7 @@
       card.innerHTML = `
         <div>
           <span class="tag ${actor.tagClass}">${actor.tag}</span>
-          <h2>${actor.title}</h2>
+          <h2>${actor.title}<span class="voice-id-code">${actor.voiceId}</span></h2>
         </div>
         <p>${actor.desc}</p>
         <div class="line-list"></div>
