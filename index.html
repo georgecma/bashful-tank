@@ -592,6 +592,43 @@
     </div>
   </div>
 
+  <!-- Boot watchdog for the GitHub Pages mirror: Pages caches every JS module
+       independently (max-age=600), so a load near a deploy can pair fresh and stale
+       modules and fail the whole ES-module graph at link time — the title screen
+       (static HTML) still renders but no button listeners ever bind. Module scripts
+       block DOMContentLoaded, so on a healthy boot main.js has already run and its
+       DOMContentLoaded handler assigns window.__foxTankGame during the same event;
+       3s later it is deterministically set unless boot failed. -->
+  <script>
+    (function () {
+      var KEY = 'bk2_boot_retry';
+      window.addEventListener('DOMContentLoaded', function () {
+        setTimeout(function () {
+          if (window.__foxTankGame) {
+            try { sessionStorage.removeItem(KEY); } catch (e) {}
+            return;
+          }
+          var retried = false;
+          try { retried = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
+          if (!retried) {
+            // One cache-busting reload (fresh document URL); flag prevents a loop.
+            try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+            var u = new URL(window.location.href);
+            u.searchParams.set('bust', Date.now().toString(36));
+            window.location.replace(u.toString());
+            return;
+          }
+          var d = document.createElement('div');
+          d.textContent = '加载失败，请刷新页面 / Load failed — please refresh';
+          d.style.cssText =
+            'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:99999;' +
+            'padding:18px 28px;border-radius:12px;background:rgba(20,22,24,.94);color:#f4ead2;' +
+            'font:700 20px system-ui,sans-serif;border:1px solid rgba(255,255,255,.3);text-align:center;';
+          document.body.appendChild(d);
+        }, 3000);
+      });
+    })();
+  </script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
