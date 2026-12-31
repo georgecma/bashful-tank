@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GameScene } from './engine/scene.js';
+import { GameScene, setActiveArtTreatment } from './engine/scene.js';
 import { KV2FoxTank } from './models/kv2Fox.js';
 import { ForestWorld, STAGE_CONFIGS } from './world/forest.js';
 import { CombatSystem } from './gameplay/combat.js';
@@ -22,6 +22,13 @@ const BEST_SCORE_KEY = 'bashful_kv2_best_score_v1';
 
 class BashfulKV2Game {
   constructor() {
+    // Select the `?art=` treatment at module level FIRST, before the scene, combat FX and world
+    // build any materials — the shell/tracer assets and the ground/road palette are graded at
+    // construction/build time, so the active treatment must already be set. (The scene's own
+    // setArtTreatment call below is idempotent and still drives the corner label.)
+    const _artParam = new URLSearchParams(window.location.search).get('art');
+    if (_artParam) setActiveArtTreatment(_artParam);
+
     // Play-session recorder (stats + 2D replay). Best-effort, never throws.
     this.telemetry = new SessionRecorder();
     this.canvas = document.getElementById('game-canvas');

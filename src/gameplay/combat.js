@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeStyledMaterial } from '../engine/scene.js';
+import { makeStyledMaterial, gradeArtColor } from '../engine/scene.js';
 
 /**
  * Handles ballistic shells (152mm player HE + enemy rounds + arcing Owl mortars),
@@ -30,12 +30,14 @@ export class CombatSystem {
       brass: makeStyledMaterial(0xe3b84b, { roughness: 0.3, metalness: 0.72 }),
       copper: makeStyledMaterial(0xc86d3b, { roughness: 0.38, metalness: 0.65 }),
       mortarBody: makeStyledMaterial(0x52574c, { roughness: 0.52, metalness: 0.45 }),
-      tracerGold: new THREE.MeshBasicMaterial({ color: 0xffe478, transparent: true, opacity: 0.92 }),
-      tracerSuper: new THREE.MeshBasicMaterial({ color: 0xff8c24, transparent: true, opacity: 0.95 }),
-      tracerRed: new THREE.MeshBasicMaterial({ color: 0xff453a, transparent: true, opacity: 0.92 }),
-      tracerAmber: new THREE.MeshBasicMaterial({ color: 0xffcc55, transparent: true, opacity: 0.9 }),
-      tracerAlly: new THREE.MeshBasicMaterial({ color: 0x7ef79c, transparent: true, opacity: 0.94 }),
-      tracerCore: new THREE.MeshBasicMaterial({ color: 0xfffce0 }),
+      // Tracers are self-lit MeshBasicMaterials (not via makeStyledMaterial); grade their color
+      // so tracer streaks carry the mood too (identity when no treatment is active).
+      tracerGold: new THREE.MeshBasicMaterial({ color: gradeArtColor(0xffe478), transparent: true, opacity: 0.92 }),
+      tracerSuper: new THREE.MeshBasicMaterial({ color: gradeArtColor(0xff8c24), transparent: true, opacity: 0.95 }),
+      tracerRed: new THREE.MeshBasicMaterial({ color: gradeArtColor(0xff453a), transparent: true, opacity: 0.92 }),
+      tracerAmber: new THREE.MeshBasicMaterial({ color: gradeArtColor(0xffcc55), transparent: true, opacity: 0.9 }),
+      tracerAlly: new THREE.MeshBasicMaterial({ color: gradeArtColor(0x7ef79c), transparent: true, opacity: 0.94 }),
+      tracerCore: new THREE.MeshBasicMaterial({ color: gradeArtColor(0xfffce0) }),
     };
   }
 
@@ -644,8 +646,11 @@ export class CombatSystem {
   }
 
   _spawnParticle({ pos, vel, color, scale, life, grow, gravity }) {
+    // Single chokepoint for every FX particle (explosion fire/smoke, muzzle flash, smoke trails,
+    // debris, sparks): grade the color through the active art treatment so FX match the mood —
+    // stark blasts read whiter/colder, gritty smokier/greyer. Identity when no treatment.
     const mat = new THREE.MeshBasicMaterial({
-      color,
+      color: gradeArtColor(color),
       transparent: true,
       opacity: 0.92,
     });

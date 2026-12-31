@@ -1,19 +1,73 @@
 import * as THREE from 'three';
 
 /**
- * Swappable "serious" art-style prototypes, selected via the `?art=` URL param. Each layers
- * on top of a stage's biome in `applyBiomeLighting`: desaturates + tints the palette, scales
- * the hemi/sun/fill lights and fog, and sets tone-mapping exposure for the overall mood.
- * `null`/absent = the original vibrant cartoon look. Tune here; FX colors come after a pick.
+ * Swappable "serious" art-style prototypes, selected via the `?art=` URL param. A treatment
+ * grades the ENTIRE world, not just the lighting: every stage palette color (ground, foliage,
+ * trunks, rocks, roads, sky/fog), every model/prop material (via `makeStyledMaterial`), the
+ * hemi/sun/fill lights, the fog density and tone-mapping exposure, and the most visible combat
+ * FX (explosions, muzzle flash, tracers). `null`/absent = the original vibrant cartoon look.
+ *
+ * Grading math (see `gradeArtColor`): hue is kept; saturation is multiplied by `sat`; lightness
+ * is `l*lightMul + lift` (clamped); then the result is lerped `tintAmt` toward `tint`. A low
+ * `sat` + high `tintAmt` collapses the palette toward a single mood color, which is what keeps
+ * the three treatments far apart even after H.264 compression. The three are pushed to opposite
+ * corners of a value+hue triangle: gritty = flat mid-grey olive, weathered = bright warm tan,
+ * stark = dark cold blue.
  */
 export const ART_TREATMENTS = {
-  // Overcast, cool-neutral, hazier — the muted documentary-wartime look.
-  gritty:    { sat: 0.5,  tint: 0x6b7278, tintAmt: 0.18, lightMul: 0.92, sun: 0.78, hemi: 0.82, fill: 0.9,  fog: 1.7,  exposure: 0.9 },
-  // Warm dusty sepia, sun-bleached and dirty.
-  weathered: { sat: 0.55, tint: 0xb59a6e, tintAmt: 0.2,  lightMul: 0.96, sun: 0.9,  hemi: 0.88, fill: 0.95, fog: 1.5,  exposure: 0.95 },
-  // Cold blue-grey, harsh sun + deep shadows, near-desaturated and stark.
-  stark:     { sat: 0.32, tint: 0x5a6a7a, tintAmt: 0.22, lightMul: 0.9,  sun: 1.05, hemi: 0.72, fill: 0.5,  fog: 1.25, exposure: 0.82 },
+  // WWII documentary: heavily desaturated olive-grey, flat overcast light (weak sun, strong
+  // ambient fill so shadows wash out), thick haze.
+  gritty:    { sat: 0.20, tint: 0x6d7064, tintAmt: 0.54, lift: 0.00,  lightMul: 0.92, sun: 0.52, hemi: 1.18, fill: 1.10, fog: 2.4,  exposure: 0.85 },
+  // North-Africa / late-summer Ostfront: strong sun-bleached sepia-tan dust. Greens collapse to
+  // dry tan/brown (low sat + heavy warm tint), bright warm key, light warm haze.
+  weathered: { sat: 0.28, tint: 0xcaa05c, tintAmt: 0.58, lift: 0.09,  lightMul: 1.02, sun: 1.05, hemi: 0.92, fill: 0.92, fog: 1.35, exposure: 1.04 },
+  // Winter-noir: near-monochrome cold steel-blue, hard key light + crushed shadows (weak ambient
+  // fill), thin cold air.
+  stark:     { sat: 0.15, tint: 0x54697f, tintAmt: 0.52, lift: -0.08, lightMul: 0.82, sun: 1.22, hemi: 0.44, fill: 0.26, fog: 0.95, exposure: 0.76 },
 };
+
+// Module-level active treatment — the single source of truth shared by the scene lighting, the
+// world builder (forest.js), the material factory below, and the combat FX (combat.js). Set once
+// from `?art=` before any of those build their materials. `null` = stock vibrant look.
+let _activeArt = null;
+
+/** Selects the active treatment by id (gritty/weathered/stark); returns the treatment or null. */
+export function setActiveArtTreatment(id) {
+  _activeArt = ART_TREATMENTS[id] || null;
+  return _activeArt;
+}
+
+/** The active treatment object, or null when no `?art=` look is selected. */
+export function getActiveArtTreatment() {
+  return _activeArt;
+}
+
+/**
+ * Grades any color (hex number, '#rrggbb' string, or THREE.Color) under the active treatment and
+ * returns a NEW THREE.Color. Identity (plain copy of the input) when no treatment is active, so
+ * the default render is byte-identical to stock.
+ */
+export function gradeArtColor(input) {
+  const c = new THREE.Color(input);
+  const t = _activeArt;
+  if (!t) return c;
+  const hsl = {};
+  c.getHSL(hsl);
+  const l = Math.max(0, Math.min(1, hsl.l * t.lightMul + (t.lift || 0)));
+  c.setHSL(hsl.h, hsl.s * t.sat, l);
+  if (t.tint) c.lerp(new THREE.Color(t.tint), t.tintAmt);
+  return c;
+}
+
+/** Grades a hex number and returns a hex number (for cfg fields / road colors that stay numeric). */
+export function gradeArtHex(input) {
+  return gradeArtColor(input).getHex();
+}
+
+/** Grades a '#rrggbb' CSS string and returns a '#rrggbb' string (for ground canvas fill colors). */
+export function gradeArtCss(input) {
+  return '#' + gradeArtColor(input).getHexString();
+}
 
 /**
  * Generates a 4-band toon gradient texture for stylized cartoon-realism shading.
@@ -33,11 +87,15 @@ export function createToonGradient() {
 }
 
 /**
- * Shared painted-metal / cartoon-realism material factory.
+ * Shared painted-metal / cartoon-realism material factory — the single factory for every model
+ * and prop (tanks, guns, trees, rocks, teeth, buildings, outposts, pickups, shells). The diffuse
+ * `color` is graded through the active art treatment so the whole 3D world re-tints to the mood;
+ * `emissive` is passed through untouched (the hit-flash system mutates emissive, and keys off it
+ * being 0, so grading only the diffuse keeps flashes working).
  */
 export function makeStyledMaterial(color, { roughness = 0.72, metalness = 0.14, flatShading = false, emissive = 0x000000, emissiveIntensity = 0 } = {}) {
   return new THREE.MeshStandardMaterial({
-    color,
+    color: gradeArtColor(color),
     roughness,
     metalness,
     flatShading,
@@ -267,22 +325,17 @@ export class GameScene {
   }
 
   // Selects a `?art=` treatment (gritty/weathered/stark) or null for the stock cartoon look.
-  // Returns true if a valid treatment was applied. Takes effect on the next applyBiomeLighting.
+  // Returns true if a valid treatment was applied. Delegates to the module-level active treatment
+  // so the world builder and material factory grade against the same pick. Takes effect on the
+  // next applyBiomeLighting.
   setArtTreatment(id) {
-    this.artTreatment = ART_TREATMENTS[id] || null;
+    this.artTreatment = setActiveArtTreatment(id);
     return !!this.artTreatment;
   }
 
   // Desaturates + tints a biome color under the active art treatment (identity if none).
   _gradeArtColor(hex) {
-    const c = new THREE.Color(hex);
-    const t = this.artTreatment;
-    if (!t) return c;
-    const hsl = {};
-    c.getHSL(hsl);
-    c.setHSL(hsl.h, hsl.s * t.sat, Math.min(1, hsl.l * t.lightMul));
-    if (t.tint) c.lerp(new THREE.Color(t.tint), t.tintAmt);
-    return c;
+    return gradeArtColor(hex);
   }
 
   applyBiomeLighting(biome) {

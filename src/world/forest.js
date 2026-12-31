@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGroundTexture, makeStyledMaterial } from '../engine/scene.js';
+import { createGroundTexture, makeStyledMaterial, gradeArtCss, gradeArtHex, gradeArtColor, getActiveArtTreatment } from '../engine/scene.js';
 import { STAGE_CONFIGS } from './stageData.js';
 
 export { STAGE_CONFIGS };
@@ -86,7 +86,11 @@ export class ForestWorld {
     const full = half * 2;
 
     // Ground mesh (carved with true openings along Anti-Tank Ditches so trenches drop physically below y = 0!)
-    const groundTex = createGroundTexture(cfg);
+    // The ground canvas is painted from raw '#rrggbb' strings (not via makeStyledMaterial), so grade
+    // those fields here when an art treatment is active — the ground is the dominant surface in a
+    // top-down view and must carry the mood. Other palette fields (foliage/trunk/rock hex numbers)
+    // flow through makeStyledMaterial and are graded there, so they are left untouched here.
+    const groundTex = createGroundTexture(this._gradeGroundColors(cfg));
     const groundMat = new THREE.MeshStandardMaterial({
       map: groundTex,
       roughness: 0.94,
@@ -302,6 +306,19 @@ export class ForestWorld {
     return cfg;
   }
 
+  // Returns cfg unchanged when no art treatment is active (so the stock ground is byte-identical),
+  // otherwise a shallow clone with the ground canvas color strings graded. Never mutates the
+  // original STAGE_CONFIGS object.
+  _gradeGroundColors(cfg) {
+    if (!getActiveArtTreatment()) return cfg;
+    return {
+      ...cfg,
+      groundBase: gradeArtCss(cfg.groundBase),
+      groundPatches: cfg.groundPatches.map(gradeArtCss),
+      groundSpecks: cfg.groundSpecks.map(gradeArtCss),
+    };
+  }
+
   _distToRoads(x, z, cfg) {
     if (!cfg.roads || !cfg.roads.length) return 999;
     let best = 999;
@@ -325,7 +342,9 @@ export class ForestWorld {
             ? 0x8f7147
             : 0x8a704c;
     const roadMat = new THREE.MeshStandardMaterial({
-      color: roadColor,
+      // Roads are a plain material built from a fixed hex (not via makeStyledMaterial), so grade
+      // the chosen color directly under the active treatment (identity when none).
+      color: gradeArtHex(roadColor),
       roughness: 0.96,
     });
     const halfW = cfg.roadWidth || 3.8;
@@ -873,7 +892,8 @@ export class ForestWorld {
       rock.crack.visible = true;
       rock.mesh.scale.set(1.02, 0.6, 0.9);
       rock.mesh.position.y = rock.origRadius * 0.38;
-      rock.mat.color.setHex(this.stage.rockColor).multiplyScalar(0.82);
+      // Keep the darkened crack tint consistent with the (possibly graded) rock material.
+      rock.mat.color.copy(gradeArtColor(this.stage.rockColor)).multiplyScalar(0.82);
     }
     if (onStoneDebris) onStoneDebris(rock.x, rock.z, this.stage.rockColor, false);
     return false;

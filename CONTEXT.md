@@ -80,6 +80,19 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   hits never glance. All in `resolveEnemyDirectionalHit` (`enemies.js`) — rewards flanking.
 - **No caching:** `server.cjs` sends `Cache-Control: no-store` so browser/edge always
   fetch the latest build (Cloudflare shows `cf-cache-status: BYPASS`).
+- **Art-style prototypes (`?art=gritty|weathered|stark`):** a "more serious" tonal pass,
+  evaluation-only (default/no-param = **exact stock**, verified pixel-equivalent). The look is
+  a single `ART_TREATMENTS` table in `scene.js`; a **module-level active treatment** there is the
+  one source of truth. It grades the WHOLE world, not just lights: `gradeArtColor` (hue kept, sat
+  ×`sat`, lightness `l*lightMul+lift`, then lerp `tintAmt`→`tint`) is applied inside
+  `makeStyledMaterial` (every model/prop/tree/rock/building/shell — diffuse only, emissive left
+  alone so hit-flash still works), inside `forest._gradeGroundColors` for the ground canvas +
+  graded road hex, in `applyBiomeLighting` for sky/fog/hemi/sun/fill/exposure, and in
+  `combat._spawnParticle` + the tracer materials for FX. `main.js` sets the treatment at module
+  level **before** the scene/combat/world construct their materials. The three are pushed far
+  apart on a value+hue triangle so they survive H.264: gritty = flat grey-olive overcast,
+  weathered = bright sun-bleached tan (greens collapse to dust), stark = dark cold steel-blue.
+  Corner tag names the active look (`_showArtLabel`). Comparison media in the d09d99bd… deliverable.
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
   `main.js._spawnEnemy` reads `world.stage.id` so inserting the tutorial (also `id:0`)
   left stages 2–6 at their exact original balance. Existing stages keep their original
