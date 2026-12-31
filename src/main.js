@@ -13,11 +13,15 @@ import { TouchController } from './ui/touchControls.js';
 import { HISTORIC_BATTLES, getHistoricBattleById } from './battles/catalog.js';
 import { HistoricBattleDirector } from './gameplay/battleDirector.js';
 import { renderHistoricBriefing } from './ui/briefing.js';
+import { SessionRecorder } from './telemetry.js';
 
 const BEST_SCORE_KEY = 'bashful_kv2_best_score_v1';
 
 class BashfulKV2Game {
   constructor() {
+    // Play-session recorder (stats + 2D replay). Best-effort, never throws.
+    this.telemetry = new SessionRecorder();
+    this._telSampleAcc = 0;
     this.canvas = document.getElementById('game-canvas');
     this.gameScene = new GameScene(this.canvas);
     this.edgeMarkersEl = document.getElementById('edge-markers');
@@ -706,6 +710,7 @@ class BashfulKV2Game {
     this.buffs = { superHe: 0, espressoTimer: 0, shield: false };
 
     const mapCfg = this.world.buildCustomStage(battleCfg.map);
+    this.telemetry.stageStart({ mode: 'historic', battleId: battleCfg.id, title: battleCfg.title });
     this.gameScene.applyBiomeLighting(mapCfg);
     this.player.setNightMode(!!mapCfg.isTwilight);
 
@@ -982,6 +987,9 @@ class BashfulKV2Game {
     this.touchSupportPointerId = null;
 
     const cfg = this.world.buildStage(index);
+    // Only a real play start counts; the title-screen showcase also builds stage 0
+    // (mode still 'title') and must not log a phantom stage_start.
+    if (this.mode === 'playing') this.telemetry.stageStart({ mode: 'patrol', idx: index, id: cfg.id, title: cfg.title });
     this.gameScene.applyBiomeLighting(cfg);
     this.player.setNightMode(cfg.isTwilight);
 
@@ -1112,6 +1120,7 @@ class BashfulKV2Game {
     enemy.prepIndex = options.prepIndex;
     this.gameScene.scene.add(enemy.root);
     this.enemies.push(enemy);
+    this.telemetry.enemySpawned(enemy);
     return enemy;
   }
 
@@ -1167,6 +1176,7 @@ class BashfulKV2Game {
 
     this.player.triggerFireRecoil();
     this.gameScene.addShake(isSuperHE ? 0.8 : 0.5, 0.24);
+    this.telemetry.fire();
   }
 
   _addScore(basePts) {
@@ -1260,6 +1270,7 @@ class BashfulKV2Game {
       this.gameScene.addShake(bigBoom ? 1.2 : 0.45, bigBoom ? 0.55 : 0.2);
 
       this.totalKills++;
+      this.telemetry.enemyKilled(enemy);
       const pts = this._addScore(enemy.score);
       this._bumpCombo();
       this.player.triggerHappyReaction();
@@ -1551,6 +1562,7 @@ class BashfulKV2Game {
     }
 
     if (this.hp <= 0) {
+      this.telemetry.playerDeath();
       this.lives = Math.max(0, this.lives - 1);
       // Snapshot which prepositioned defenders are already dead so the new-tank respawn can
       // leave them dead (keep the player's progress) and only bring back the survivors.
@@ -1579,6 +1591,7 @@ class BashfulKV2Game {
       }
 
       this.mode = 'gameover';
+      this.telemetry.gameEnd(false);
       this.sfx.updateEngine(0, false);
       this.music.fadeOutAndStop(0.8);
       this.touch.resetInputs();
@@ -1604,6 +1617,7 @@ class BashfulKV2Game {
   }
 
   _applyPickup(pk) {
+    this.telemetry.pickup(pk.type);
     this.player.triggerHappyReaction();
     this.sfx.playFoxYip('happy');
     this.hud.spawnCallout(pk.label);
@@ -1621,10 +1635,12 @@ class BashfulKV2Game {
   }
 
   _openGarageOrVictory() {
+    this.telemetry.stageClear(this.stageIndex);
     this.sfx.updateEngine(0, false);
     this.touch.resetInputs();
     if (this.stageIndex >= STAGE_CONFIGS.length - 1) {
       this.mode = 'victory';
+      this.telemetry.gameEnd(true);
       this.hud.renderEndScreen({
         victory: true,
         score: this.score,
@@ -2304,6 +2320,7 @@ class BashfulKV2Game {
         this.hud.showRadioDispatch(bRes.radioEvent.sender, bRes.radioEvent.text, bRes.radioEvent.duration);
       }
       if (bRes.status === 'victory') {
+        this.telemetry.gameEnd(true);
         this.sfx.updateEngine(0, false);
         this.touch.resetInputs();
         this.sfx.playVictory();
@@ -2357,6 +2374,7 @@ class BashfulKV2Game {
         return;
       }
       if (bRes.status === 'defeat_hq') {
+        this.telemetry.gameEnd(false);
         this.mode = 'gameover';
         this.sfx.updateEngine(0, false);
         this.music.fadeOutAndStop(0.8);
@@ -2437,6 +2455,9 @@ class BashfulKV2Game {
       this.battleDirector ? this.battleDirector.enemyStrikes : [],
       this.battleDirector ? this.battleDirector.hqUnderAttack : false
     );
+
+    // 10. Replay telemetry — 5 Hz player sample (recorder dedupes idle frames).
+    this.telemetry.sample(dt, this.playerPos.x, this.playerPos.z, this.playerYaw, this.player.turretYaw, this.hp);
   }
 
   _onAtDitchCollapsed(dx, dz) {
