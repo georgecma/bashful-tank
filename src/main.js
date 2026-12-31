@@ -21,7 +21,6 @@ class BashfulKV2Game {
   constructor() {
     // Play-session recorder (stats + 2D replay). Best-effort, never throws.
     this.telemetry = new SessionRecorder();
-    this._telSampleAcc = 0;
     this.canvas = document.getElementById('game-canvas');
     this.gameScene = new GameScene(this.canvas);
     this.edgeMarkersEl = document.getElementById('edge-markers');
