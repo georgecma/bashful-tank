@@ -142,6 +142,15 @@ reconstruction afterward.
 - `data/` is **gitignored** (runtime telemetry only, never committed).
 
 ## Gotchas
+- **GitHub Pages mixed-version loads can brick the title buttons**: Pages caches
+  index.html and every ES module independently (`max-age=600`), so a load near a deploy
+  can pair fresh/stale modules → the module graph fails at link time → title renders but
+  no listeners bind ("开始游戏 does nothing"). An inline **boot watchdog** in index.html
+  (before the module script) detects a missing `window.__foxTankGame` 3 s after
+  DOMContentLoaded, auto-reloads once with a `?bust=` query (sessionStorage
+  `bk2_boot_retry` prevents loops), then shows a bilingual refresh banner. The
+  self-hosted site is immune (`no-store`). Don't rename `__foxTankGame` without
+  updating the watchdog.
 - `cfg.boss` is required by `forest.buildStage` (reserves its clearing) — every stage
   config must have a `boss`. `boss.hp` in the stage config is **unused**; real boss HP is
   the `ENEMY_SPECS[type].hp`.
