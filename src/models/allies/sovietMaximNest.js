@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeStyledMaterial } from '../../engine/scene.js';
+import { createSovietArmorScheme } from './shared.js';
 import { buildPlushSovietHedgehog } from './sovietCritters.js';
 
 // ============================================================================
@@ -11,11 +12,12 @@ import { buildPlushSovietHedgehog } from './sovietCritters.js';
 //                       matching maxTraverse (±130°) blind-spot silhouette!
 // ============================================================================
 
-function createMaximMaterials(e) {
+function createMaximMaterials(e, scheme = 'prewar_3b') {
+  const armor = createSovietArmorScheme(e, scheme, { roughness: 0.64, metalness: 0.24 });
   return {
-    olive: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.64, metalness: 0.24 })),
-    oliveLight: e._track(makeStyledMaterial(0x5f7145, { roughness: 0.58, metalness: 0.22 })),
-    oliveDark: e._track(makeStyledMaterial(0x39462a, { roughness: 0.72, metalness: 0.26 })),
+    olive: armor.oliveMain,
+    oliveLight: armor.oliveLight,
+    oliveDark: armor.oliveDark,
     gunMetal: e._track(makeStyledMaterial(0x25292d, { roughness: 0.42, metalness: 0.68 })),
     steel: makeStyledMaterial(0x4c5358, { roughness: 0.44, metalness: 0.64 }),
     steelBright: makeStyledMaterial(0x6c7378, { roughness: 0.36, metalness: 0.74 }),
@@ -420,7 +422,8 @@ function addMaximAmmoBelt(parent, points, roundCount, mats, { loaded = true } = 
 // MAIN BUILDER: PM M1910/30 MAXIM MG NEST
 // ============================================================================
 export function buildMaximNest(e) {
-  const mats = createMaximMaterials(e);
+  // 1941 Pre-War Deep 3B Forest Green Maxim shield & water jacket
+  const mats = createMaximMaterials(e, 'prewar_3b');
   const bagPalette = [mats.bagWarm, mats.bagDark, mats.bagLight];
 
   // ==========================================================================

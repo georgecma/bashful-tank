@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeStyledMaterial } from '../../engine/scene.js';
 import { createSideExtrudeGeo } from '../axis/shared.js';
+import { createSovietArmorScheme } from './shared.js';
 import { buildPlushSovietHedgehog } from './sovietCritters.js';
 
 // ============================================================================
@@ -9,11 +10,12 @@ import { buildPlushSovietHedgehog } from './sovietCritters.js';
 // Forward = +Z | Left (Gunner's Station) = +X
 // ============================================================================
 
-function createSovietEmplacementMaterials(e) {
+function createSovietEmplacementMaterials(e, scheme = 'standard_4bo') {
+  const armor = createSovietArmorScheme(e, scheme, { roughness: 0.68, metalness: 0.24 });
   return {
-    olive: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.68, metalness: 0.24 })),
-    oliveDark: e._track(makeStyledMaterial(0x3a472b, { roughness: 0.74, metalness: 0.26 })),
-    oliveLight: e._track(makeStyledMaterial(0x5b6c42, { roughness: 0.64, metalness: 0.22 })),
+    olive: armor.oliveMain,
+    oliveDark: armor.oliveDark,
+    oliveLight: armor.oliveLight,
     steel: makeStyledMaterial(0x4a5054, { roughness: 0.44, metalness: 0.66 }),
     gunMetal: makeStyledMaterial(0x343a3e, { roughness: 0.4, metalness: 0.72 }),
     chrome: makeStyledMaterial(0x9ca4aa, { roughness: 0.24, metalness: 0.84 }),
@@ -449,7 +451,8 @@ function addGunnerTorso(parent, x, y, z, mats, scale = 1.32) {
 //   - Flat rearward-tilted shield + twin rear boxes + slender round tubular split trails
 // ============================================================================
 export function buildZis3Nest(e) {
-  const mats = createSovietEmplacementMaterials(e);
+  // Jan 1944 Kazatin-Zhmerynka chalk/lime winter whitewash (32nd Guards Art. Regt. photo)
+  const mats = createSovietEmplacementMaterials(e, 'winter_wash');
 
   // --- STATIONARY COMPACT HORSESHOE SANDBAG PARAPET ON e.root (R = 1.72, open rear!) ---
   addHorseshoeSandbagPit(e.root, 1.72, mats, {
@@ -1053,7 +1056,8 @@ function addBs3LogDugoutPit(root, mats) {
 //   - 4 dual truck tires, heavy contoured sloped shield, heavy welded rectangular box-section trails
 // ============================================================================
 export function buildBs3Nest(e) {
-  const mats = createSovietEmplacementMaterials(e);
+  // Official Red Army artillery 3-color 4BO/6K/7K camouflage (per 1941 UZTM 85mm gun photo)
+  const mats = createSovietEmplacementMaterials(e, 'summer_tri');
 
   // --- STATIONARY LOG-REVETTED HEXAGONAL TIMBER DUGOUT ON e.root (Option A) ---
   addBs3LogDugoutPit(e.root, mats);
@@ -1419,7 +1423,8 @@ export function buildBs3Nest(e) {
 // recuperator, exposed toothed elevation sector gear arc, Hedgehog scale=0.88!
 // ============================================================================
 export function buildB4Howitzer(e) {
-  const mats = createSovietEmplacementMaterials(e);
+  // Solid dark pre-war 3B / 4BO protective green (1941 Khaldei & April 1945 Berlin photos)
+  const mats = createSovietEmplacementMaterials(e, 'prewar_3b');
 
   // --- LOW UNOBSTRUCTED DARK-EARTH & TIMBER FIRING PAD ON e.root (NO SANDBAG PARAPET!) ---
   const groundPad = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.55, 0.06, 32), mats.earth);

@@ -113,6 +113,9 @@ export class GameScene {
     // Camera offset vector: high above and slightly south for classic 2.5D top-down
     this.camOffset = new THREE.Vector3(0, 34, 24);
     this.camLookPos = new THREE.Vector3(0, 0, 0);
+    this.camZoom = 1.0;
+    this.camOrbitAngle = 0;
+    this.cinematic = null;
     this.shakeTime = 0;
     this.shakeIntensity = 0;
 
@@ -162,17 +165,20 @@ export class GameScene {
     const outerMat = new THREE.MeshBasicMaterial({
       color: 0xffd166,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.84,
       side: THREE.DoubleSide,
       depthWrite: false,
+      depthTest: false,
     });
     const outer = new THREE.Mesh(outerGeo, outerMat);
     outer.rotation.x = -Math.PI / 2;
+    outer.renderOrder = 40;
     group.add(outer);
 
     const innerGeo = new THREE.RingGeometry(0.15, 0.3, 16);
     const inner = new THREE.Mesh(innerGeo, outerMat);
     inner.rotation.x = -Math.PI / 2;
+    inner.renderOrder = 40;
     group.add(inner);
 
     // 4 tick marks
@@ -180,6 +186,7 @@ export class GameScene {
     for (let i = 0; i < 4; i++) {
       const tick = new THREE.Mesh(tickGeo, outerMat);
       tick.rotation.x = -Math.PI / 2;
+      tick.renderOrder = 40;
       const a = (i * Math.PI) / 2;
       tick.position.set(Math.sin(a) * 1.55, 0, Math.cos(a) * 1.55);
       tick.rotation.z = -a;
@@ -220,8 +227,8 @@ export class GameScene {
     return { group, fg, fgMat, lastRatio: 1 };
   }
 
-  updateReloadRing(x, z, ratio, isSuperHE) {
-    this.reloadRing.group.position.set(x, 0.07, z);
+  updateReloadRing(x, z, ratio, isSuperHE, groundY = 0) {
+    this.reloadRing.group.position.set(x, groundY + 0.09, z);
     const clamped = Math.max(0.01, Math.min(1, ratio));
     if (Math.abs(clamped - this.reloadRing.lastRatio) > 0.012) {
       this.reloadRing.fg.geometry.dispose();
@@ -274,12 +281,153 @@ export class GameScene {
     return null;
   }
 
+  /**
+   * Starts a smooth cinematic camera glide to (x, z), holds (optionally orbiting around
+   * the target with `orbitSpeed` rad/s!), then glides seamlessly back to lock onto KV-2
+   * (or fires `onEnd` directly at the end of hold when `keepOnEnd: true`, e.g. Victory Orbit!).
+   */
+  playCinematicShot({
+    x,
+    z,
+    duration = 4.2,
+    zoom = 1.22,
+    panInSec = 0.72,
+    panOutSec = 0.75,
+    orbitSpeed = 0,
+    keepOnEnd = false,
+    onEnd = null,
+  }) {
+    const holdSec = Math.max(1.2, duration - panInSec - (keepOnEnd ? 0 : panOutSec));
+    this.cinematic = {
+      targetX: x,
+      targetZ: z,
+      startX: this.camLookPos.x,
+      startZ: this.camLookPos.z,
+      startZoom: this.camZoom || 1.0,
+      startOrbit: this.camOrbitAngle || 0,
+      zoom,
+      panInSec,
+      holdSec,
+      panOutSec,
+      orbitSpeed,
+      keepOnEnd,
+      elapsed: 0,
+      phase: 'in', // 'in' | 'hold' | 'out'
+      outStartX: x,
+      outStartZ: z,
+      outStartZoom: zoom,
+      outStartOrbit: 0,
+      outElapsed: 0,
+      onEnd,
+    };
+  }
+
+  /**
+   * Smoothly cuts an active cinematic shot straight into its quick return-to-KV-2 glide
+   * (or finishes immediately if `keepOnEnd` Victory Orbit).
+   */
+  skipCinematic() {
+    if (!this.cinematic) return false;
+    if (this.cinematic.keepOnEnd) {
+      const cb = this.cinematic.onEnd;
+      this.cinematic = null;
+      this.camZoom = 1.0;
+      this.camOrbitAngle = 0;
+      if (cb) cb();
+      return true;
+    }
+    if (this.cinematic.phase !== 'out') {
+      this.cinematic.phase = 'out';
+      this.cinematic.outStartX = this.camLookPos.x;
+      this.cinematic.outStartZ = this.camLookPos.z;
+      this.cinematic.outStartZoom = this.camZoom;
+      this.cinematic.outStartOrbit = this.camOrbitAngle || 0;
+      this.cinematic.panOutSec = 0.36;
+      this.cinematic.outElapsed = 0;
+      return true;
+    }
+    return false;
+  }
+
+  cancelCinematic() {
+    this.camZoom = 1.0;
+    this.camOrbitAngle = 0;
+    if (this.cinematic) {
+      const cb = this.cinematic.onEnd;
+      this.cinematic = null;
+      if (cb) cb();
+    }
+  }
+
+  isCinematicActive() {
+    return !!this.cinematic;
+  }
+
   updateCamera(targetPos, aimDirX, aimDirZ, dt) {
     const desiredLookX = targetPos.x + aimDirX * 3.2;
     const desiredLookZ = targetPos.z + aimDirZ * 3.2;
-    const smooth = 1 - Math.exp(-5.8 * dt);
-    this.camLookPos.x += (desiredLookX - this.camLookPos.x) * smooth;
-    this.camLookPos.z += (desiredLookZ - this.camLookPos.z) * smooth;
+    const ease = (u) => {
+      const t = Math.max(0, Math.min(1, u));
+      return t * t * (3 - 2 * t);
+    };
+
+    if (this.cinematic) {
+      const c = this.cinematic;
+      c.elapsed += dt;
+      if (c.phase === 'in') {
+        const k = ease(c.elapsed / Math.max(0.05, c.panInSec));
+        this.camLookPos.x = c.startX + (c.targetX - c.startX) * k;
+        this.camLookPos.z = c.startZ + (c.targetZ - c.startZ) * k;
+        this.camZoom = c.startZoom + (c.zoom - c.startZoom) * k;
+        if (c.orbitSpeed) {
+          this.camOrbitAngle += c.orbitSpeed * dt * k;
+        }
+        if (c.elapsed >= c.panInSec) {
+          c.phase = 'hold';
+        }
+      } else if (c.phase === 'hold') {
+        this.camLookPos.x = c.targetX;
+        this.camLookPos.z = c.targetZ;
+        this.camZoom = c.zoom;
+        if (c.orbitSpeed) {
+          this.camOrbitAngle += c.orbitSpeed * dt;
+        }
+        if (c.elapsed >= c.panInSec + c.holdSec) {
+          if (c.keepOnEnd) {
+            const cb = c.onEnd;
+            this.cinematic = null;
+            if (cb) cb();
+          } else {
+            c.phase = 'out';
+            c.outStartX = this.camLookPos.x;
+            c.outStartZ = this.camLookPos.z;
+            c.outStartZoom = this.camZoom;
+            c.outStartOrbit = this.camOrbitAngle || 0;
+            c.outElapsed = 0;
+          }
+        }
+      } else {
+        c.outElapsed += dt;
+        const k = ease(c.outElapsed / Math.max(0.05, c.panOutSec));
+        this.camLookPos.x = c.outStartX + (desiredLookX - c.outStartX) * k;
+        this.camLookPos.z = c.outStartZ + (desiredLookZ - c.outStartZ) * k;
+        this.camZoom = c.outStartZoom + (1.0 - c.outStartZoom) * k;
+        this.camOrbitAngle = c.outStartOrbit * (1 - k);
+        if (c.outElapsed >= c.panOutSec) {
+          const cb = c.onEnd;
+          this.cinematic = null;
+          this.camZoom = 1.0;
+          this.camOrbitAngle = 0;
+          if (cb) cb();
+        }
+      }
+    } else {
+      const smooth = 1 - Math.exp(-5.8 * dt);
+      this.camLookPos.x += (desiredLookX - this.camLookPos.x) * smooth;
+      this.camLookPos.z += (desiredLookZ - this.camLookPos.z) * smooth;
+      this.camZoom += (1.0 - this.camZoom) * Math.min(1, dt * 6);
+      this.camOrbitAngle *= Math.max(0, 1 - dt * 6);
+    }
 
     let sx = 0;
     let sy = 0;
@@ -299,15 +447,22 @@ export class GameScene {
       this.camera.aspect < 1.0
         ? Math.min(1.52, 1.04 / Math.max(0.58, this.camera.aspect))
         : 1.0;
+    const finalZoom = portraitZoom * (this.camZoom || 1.0);
+
+    // Apply optional azimuthal camera orbit around active focus (0 rad = standard south offset)
+    const cosA = Math.cos(this.camOrbitAngle || 0);
+    const sinA = Math.sin(this.camOrbitAngle || 0);
+    const offX = (this.camOffset.x * cosA + this.camOffset.z * sinA) * finalZoom;
+    const offZ = (-this.camOffset.x * sinA + this.camOffset.z * cosA) * finalZoom;
 
     this.camera.position.set(
-      this.camLookPos.x + this.camOffset.x * portraitZoom + sx,
-      this.camOffset.y * portraitZoom + sy,
-      this.camLookPos.z + this.camOffset.z * portraitZoom + sz
+      this.camLookPos.x + offX + sx,
+      this.camOffset.y * finalZoom + sy,
+      this.camLookPos.z + offZ + sz
     );
     this.camera.lookAt(this.camLookPos.x, 0.8, this.camLookPos.z);
 
-    // Keep shadow frustum centered around the KV-2
+    // Keep shadow frustum centered around active camera focus (KV-2 or cinematic target)
     this.sunLight.position.set(
       this.camLookPos.x + 28,
       46,

@@ -10,7 +10,7 @@ import {
   addSpareTrackRow,
   addWhipAntenna,
 } from '../axis/shared.js';
-import { addSovietRedStar } from './shared.js';
+import { addSovietRedStar, createSovietArmorScheme } from './shared.js';
 import { buildPlushSovietLynx } from './sovietCritters.js';
 
 // ============================================================================
@@ -19,11 +19,14 @@ import { buildPlushSovietLynx } from './sovietCritters.js';
 //                      hull deck = 1.48 u, total H = 3.26 u)
 // ============================================================================
 
-function makeSovietPalette(e) {
+function makeSovietPalette(e, scheme = 'standard_4bo') {
+  const armor = createSovietArmorScheme(e, scheme, { roughness: 0.72, metalness: 0.18 });
   return {
-    olive: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.72, metalness: 0.18 })),
-    darkOlive: e._track(makeStyledMaterial(0x3a472b, { roughness: 0.78, metalness: 0.22 })),
-    castOlive: e._track(makeStyledMaterial(0x445331, { roughness: 0.74, metalness: 0.2 })),
+    olive: armor.oliveMain,
+    darkOlive: armor.oliveDark,
+    castOlive: armor.oliveLight,
+    fenderColor: armor.fenderColor,
+    wheelColor: armor.wheelColor,
     steel: makeStyledMaterial(0x363b39, { roughness: 0.52, metalness: 0.48 }),
     darkRecess: makeStyledMaterial(0x1d211b, { roughness: 0.94, metalness: 0.05 }),
     boreMat: makeStyledMaterial(0x0d0d0d, { roughness: 0.96, metalness: 0.04 }),
@@ -820,7 +823,8 @@ function addSteppeLynxHatchCommander(
 // ============================================================================
 export function buildSu85Model(e) {
   e.isCasemate = true;
-  const p = makeSovietPalette(e);
+  // Winter 1943-44 Ukraine/Dnieper chalk & slaked-lime winter whitewash over 4BO
+  const p = makeSovietPalette(e, 'winter_wash');
 
   // Keep e.turret fixed & empty at origin for casemate rigging
   e.turret.position.set(0, 0, 0);
@@ -836,8 +840,8 @@ export function buildSu85Model(e) {
     wheelR: 0.33,
     returnRollers: 0,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x3a472b,
+    fenderColor: p.fenderColor,
+    wheelColor: p.wheelColor,
   });
 
   // 2) Lower T-34 hull tub cleanly bridging between inner track walls (x = ±0.78, z = -2.18..+2.18)
@@ -1137,7 +1141,8 @@ export function buildSu85Model(e) {
 // ============================================================================
 export function buildSu152Model(e) {
   e.isCasemate = true;
-  const p = makeSovietPalette(e);
+  // Aug 1943 Kursk sector dusty combat 4BO olive green (Bundesarchiv archival photo verified)
+  const p = makeSovietPalette(e, 'field_4bo_dusty');
 
   e.turret.position.set(0, 0, 0);
   e.root.add(e.turret);
@@ -1153,8 +1158,8 @@ export function buildSu152Model(e) {
     wheelR: 0.3,
     returnRollers: 3,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x3f4c30,
+    fenderColor: p.fenderColor,
+    wheelColor: p.wheelColor,
   });
 
   // 2) KV-1S Hull with UNMISTAKABLE STEPPED FRONT SHELF (z = +1.68..+2.32) &
@@ -1554,7 +1559,8 @@ export function buildSu152Model(e) {
 // ============================================================================
 export function buildIsu152Model(e) {
   e.isCasemate = true;
-  const p = makeSovietPalette(e);
+  // April 1945 Battle of Berlin deep 4BO green + white air-recognition roof bar
+  const p = makeSovietPalette(e, 'berlin_guards');
 
   e.turret.position.set(0, 0, 0);
   e.root.add(e.turret);
@@ -1570,8 +1576,8 @@ export function buildIsu152Model(e) {
     wheelR: 0.3,
     returnRollers: 3,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x3f4c30,
+    fenderColor: p.fenderColor,
+    wheelColor: p.wheelColor,
   });
 
   // 2) Watertight lower IS-2 hull tub (y = 0.36..0.88, synced 1:1 with buildIs2Model — ZERO side gap!)
@@ -1748,6 +1754,11 @@ export function buildIsu152Model(e) {
   // Single-facet flush Soviet Red Stars on BOTH aft casemate side walls (1->2 left, 5->0 right — NEVER crossing cheek bend!)
   addSlopedSovietStar(e.root, casBot[1], casBot[2], casTop[1], casTop[2], casBaseY, casH, 1, 0.5, 0.08, 0.02);
   addSlopedSovietStar(e.root, casBot[5], casBot[0], casTop[5], casTop[0], casBaseY, casH, -1, 0.5, 0.08, 0.02);
+  // Berlin April 1945 white aerial-recognition bar across rear casemate roof
+  const berlinRoofMat = e._track(makeStyledMaterial(0xeae6da, { roughness: 0.86, metalness: 0.04 }));
+  const isuRoofBar = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.018, 0.19), berlinRoofMat);
+  isuRoofBar.position.set(0, roofY + 0.012, -0.42);
+  e.root.add(isuRoofBar);
 
   // 5) Front glacis crease beam, heavy IS-2 tow hooks, spare track links on lower nose glacis,
   //    compact coplanar driver's vision block, Vehicle-LEFT (+X) headlamp & horn (Net-Maquettes & Blueprint!)

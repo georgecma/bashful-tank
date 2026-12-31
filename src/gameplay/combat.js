@@ -325,31 +325,59 @@ export class CombatSystem {
   /**
    * Fires an allied Soviet BT-7 45mm 20-K AP round at an Axis enemy!
    */
-  fireAllyShell(origin, targetPos, { damage = 28, speed = 31 } = {}) {
-    const dir = new THREE.Vector3(targetPos.x - origin.x, 0, targetPos.z - origin.z);
+  fireAllyShell(
+    origin,
+    targetOrDir,
+    {
+      damage = 28,
+      speed = 31,
+      splashRadius = 1.4,
+      sourceKind = 'ally45',
+      originPos = null,
+      isDir = false,
+      isScriptedAlly = false,
+      targetDist = null,
+    } = {}
+  ) {
+    const dir = isDir
+      ? targetOrDir.clone().setY(0)
+      : new THREE.Vector3(targetOrDir.x - origin.x, 0, targetOrDir.z - origin.z);
     if (dir.lengthSq() < 0.001) return;
     dir.normalize();
 
-    const mesh = this._createShellMesh('ally45');
-    const vel = new THREE.Vector3(dir.x * speed, 0, dir.z * speed);
+    const meshKind = sourceKind === 'ally152' ? 'he152' : 'ally45';
+    const mesh = this._createShellMesh(meshKind);
+    let gravity = 0;
+    let vy = 0;
+    let life = 1.55;
+    if (targetDist !== null) {
+      gravity = 14.5;
+      const clampedDist = Math.max(4.5, Math.min(44, targetDist));
+      const flightTime = clampedDist / speed;
+      vy = (0.2 - origin.y + 0.5 * gravity * flightTime * flightTime) / flightTime;
+      life = flightTime + 0.14;
+    }
+    const vel = new THREE.Vector3(dir.x * speed, vy, dir.z * speed);
     mesh.position.copy(origin);
     mesh.lookAt(origin.x + vel.x, origin.y + vel.y, origin.z + vel.z);
     this.group.add(mesh);
 
     this.projectiles.push({
       owner: 'ally',
-      kind: 'ally45',
-      originPos: origin.clone(),
+      kind: meshKind,
+      sourceKind,
+      isScriptedAlly: !!isScriptedAlly,
+      originPos: originPos ? originPos.clone() : origin.clone(),
       mesh,
       pos: origin.clone(),
       vel,
-      gravity: 0,
+      gravity,
       damage,
-      splashRadius: 1.4,
-      life: 1.45,
+      splashRadius,
+      life,
       smokeTimer: 0,
     });
-    this.spawnMuzzleFlash(origin, dir, 0.56);
+    this.spawnMuzzleFlash(origin, dir, sourceKind === 'ally152' ? 0.88 : 0.56);
     this.sfx.playAllyShot?.();
   }
 
@@ -359,7 +387,7 @@ export class CombatSystem {
   fireEnemyShot(
     origin,
     targetPos,
-    { kind = 'light', caliber = 'small', caliberLabel = '20mm', damage = 12, speed = 24, splash = 0 }
+    { kind = 'light', caliber = 'small', caliberLabel = '20mm', damage = 12, speed = 24, splash = 0, arcToGround = false }
   ) {
     const dir = new THREE.Vector3(targetPos.x - origin.x, 0, targetPos.z - origin.z);
     const dist = Math.max(0.1, dir.length());
@@ -420,7 +448,15 @@ export class CombatSystem {
 
     const mesh = this._createShellMesh(kind);
     const flightT = Math.max(0.35, dist / speed);
-    const directVy = origin.y > 1.8 ? Math.max(-1.6, (1.5 - origin.y) / flightT) : 0;
+    let gravity = 0;
+    let directVy = origin.y > 1.8 ? Math.max(-1.6, (1.5 - origin.y) / flightT) : 0;
+    let life = 2.4;
+    if (arcToGround) {
+      gravity = 14.5;
+      const clampedT = Math.max(0.25, Math.min(1.6, dist / speed));
+      directVy = (0.2 - origin.y + 0.5 * gravity * clampedT * clampedT) / clampedT;
+      life = clampedT + 0.14;
+    }
     const vel = new THREE.Vector3(dir.x * speed, directVy, dir.z * speed);
     mesh.position.copy(origin);
     mesh.lookAt(origin.x + vel.x, origin.y + vel.y, origin.z + vel.z);
@@ -435,10 +471,10 @@ export class CombatSystem {
       mesh,
       pos: origin.clone(),
       vel,
-      gravity: 0,
+      gravity,
       damage,
       splashRadius: splash,
-      life: 2.4,
+      life,
       smokeTimer: 0,
     });
     this.spawnMuzzleFlash(origin, dir, kind === 'heavy' ? 1.05 : kind === 'at' ? 0.72 : 0.42);
@@ -507,6 +543,32 @@ export class CombatSystem {
         life: 0.6 + Math.random() * 0.35,
         grow: 0.2,
         gravity: 12,
+      });
+    }
+  }
+
+  spawnDirtDebris(x, z, collapsed = false) {
+    const count = collapsed ? 28 : 14;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = (collapsed ? 3.5 : 2.2) + Math.random() * (collapsed ? 7.5 : 4.5);
+      const isDust = i >= count * 0.6;
+      this._spawnParticle({
+        pos: new THREE.Vector3(
+          x + (Math.random() - 0.5) * 3.2,
+          0.35 + Math.random() * 0.8,
+          z + (Math.random() - 0.5) * 3.6
+        ),
+        vel: new THREE.Vector3(
+          Math.cos(a) * spd,
+          (isDust ? 1.8 : 3.2) + Math.random() * (collapsed ? 6.2 : 3.8),
+          Math.sin(a) * spd
+        ),
+        color: isDust ? 0x8e7c5a : i % 4 === 0 ? 0x5a432b : i % 2 === 0 ? 0x4b3823 : 0x6b5638,
+        scale: isDust ? (collapsed ? 1.35 : 0.95) : 0.38 + Math.random() * 0.32,
+        life: isDust ? 0.95 + Math.random() * 0.45 : 0.65 + Math.random() * 0.35,
+        grow: isDust ? 2.2 : 0.15,
+        gravity: isDust ? -0.9 : 11.5,
       });
     }
   }
@@ -664,7 +726,7 @@ export class CombatSystem {
       x,
       z,
       age: 0,
-      life: 28,
+      life: 60,
       persistent,
     });
   }
@@ -763,13 +825,20 @@ export class CombatSystem {
         }
       }
 
-      // Enemy shell hitting player or allied BT-7s
+      // Enemy shell hitting player, allied units, or friendly Historic Battle HQ bunker
       if (!detonated && p.owner === 'enemy' && p.kind !== 'mortar' && p.kind !== 'rocket380' && p.kind !== 'nebel_rocket') {
         const dx = p.pos.x - playerPos.x;
         const dz = p.pos.z - playerPos.z;
         if (dx * dx + dz * dz < (playerRadius + 0.35) * (playerRadius + 0.35)) {
           detonated = true;
-        } else if (allies && allies.length > 0) {
+        } else if (world.hqPost && world.hqPost.alive) {
+          const hdx = p.pos.x - world.hqPost.x;
+          const hdz = p.pos.z - world.hqPost.z;
+          if (hdx * hdx + hdz * hdz < (world.hqPost.radius + 0.45) * (world.hqPost.radius + 0.45)) {
+            detonated = true;
+          }
+        }
+        if (!detonated && allies && allies.length > 0) {
           for (const ally of allies) {
             if (!ally.alive) continue;
             const adx = p.pos.x - ally.pos.x;
@@ -820,7 +889,7 @@ export class CombatSystem {
       pt.mesh.material.opacity = Math.max(0, 1 - prog);
     }
 
-    // 3. Update Pickups
+    // 3. Update Pickups (elevated cleanly over Hill 252.2 & Railway Berm; 60s lifetime!)
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.age += dt;
@@ -837,8 +906,9 @@ export class CombatSystem {
         const pull = dt * 7.5;
         pk.x += (dx / dist) * pull;
         pk.z += (dz / dist) * pull;
-        pk.mesh.position.set(pk.x, 0.85, pk.z);
       }
+      const gY = world && world.getGroundHeight ? world.getGroundHeight(pk.x, pk.z) : 0;
+      pk.mesh.position.set(pk.x, gY + 0.85, pk.z);
 
       if (dist < playerRadius + 1.35) {
         callbacks.onPickup(pk);
@@ -865,7 +935,8 @@ export class CombatSystem {
         const d = Math.hypot(e.pos.x - impact.x, e.pos.z - impact.z);
         if (d <= e.radius + p.splashRadius) {
           const res = callbacks.onDamageEnemy(e, p.damage, {
-            sourceKind: 'ally45',
+            sourceKind: p.sourceKind || 'ally45',
+            isScriptedAlly: !!p.isScriptedAlly,
             impactPos: impact,
             originPos: p.originPos || impact,
           });
@@ -883,6 +954,13 @@ export class CombatSystem {
       }
       if (!bounced) {
         this.spawnExplosion(impact, 0.52, false);
+        // Large-caliber allied 152mm SPGs (SU-152 / ISU-152) can also collapse AT ditch sections!
+        if (p.sourceKind === 'ally152' && world.damageAtDitchesAt) {
+          world.damageAtDitchesAt(impact.x, impact.z, Math.max(3.6, p.splashRadius), 105, (dx, dz, stage) => {
+            this.spawnDirtDebris(dx, dz, stage === 'collapsed');
+            if (stage === 'collapsed') callbacks.onAtDitchCollapsed?.(dx, dz);
+          });
+        }
         for (const op of world.outposts) {
           if (!op.alive) continue;
           const d = Math.hypot(op.x - impact.x, op.z - impact.z);
@@ -948,6 +1026,17 @@ export class CombatSystem {
         }
       }
 
+      // Large-caliber 152mm HE blasts cave in Anti-Tank Ditch walls (3 standard hits or 2 Super-HE -> crossable!)
+      if (world.damageAtDitchesAt) {
+        const ditchDmg = isSuper ? 165 : 105;
+        world.damageAtDitchesAt(impact.x, impact.z, p.splashRadius, ditchDmg, (dx, dz, stage) => {
+          this.spawnDirtDebris(dx, dz, stage === 'collapsed');
+          if (stage === 'collapsed') {
+            callbacks.onAtDitchCollapsed?.(dx, dz);
+          }
+        });
+      }
+
       // Splash damage to outposts
       for (const op of world.outposts) {
         if (!op.alive) continue;
@@ -989,6 +1078,21 @@ export class CombatSystem {
         );
       }
 
+      // Heavy 150mm+ enemy shells (Sturmtiger 380mm, Hummel/StuH 42 15cm, Nebelwerfer 15cm) can collapse AT ditches!
+      const isHeavyDitchOrdnance =
+        isRocket ||
+        p.kind === 'nebel_rocket' ||
+        p.kind === 'mortar' ||
+        /(150|152|15cm|203|380)/i.test(p.caliberLabel || '');
+      if (isHeavyDitchOrdnance && world.damageAtDitchesAt) {
+        const eDitchDmg = isRocket ? 300 : 105;
+        const eReach = Math.max(3.4, p.splashRadius || 3.4);
+        world.damageAtDitchesAt(impact.x, impact.z, eReach, eDitchDmg, (dx, dz, stage) => {
+          this.spawnDirtDebris(dx, dz, stage === 'collapsed');
+          if (stage === 'collapsed') callbacks.onAtDitchCollapsed?.(dx, dz);
+        });
+      }
+
       const d = Math.hypot(playerPos.x - impact.x, playerPos.z - impact.z);
       const hitRad = p.splashRadius > 0 ? p.splashRadius + playerRadius * 0.55 : playerRadius + 0.55;
       let bounced = false;
@@ -1003,6 +1107,15 @@ export class CombatSystem {
           isMortar: isArcing,
         });
         bounced = !!(res && res.bounced);
+      }
+
+      // Also check Historic Battle friendly HQ Bunker damage!
+      if (world.hqPost && world.hqPost.alive && callbacks.onDamageHq) {
+        const hd = Math.hypot(world.hqPost.x - impact.x, world.hqPost.z - impact.z);
+        const hqHitRad = p.splashRadius > 0 ? p.splashRadius + world.hqPost.radius * 0.65 : world.hqPost.radius + 0.65;
+        if (hd <= hqHitRad) {
+          callbacks.onDamageHq(p.damage);
+        }
       }
 
       // Also apply enemy damage to allied wingmen (routed by armorClass for future medium/heavy allies!)

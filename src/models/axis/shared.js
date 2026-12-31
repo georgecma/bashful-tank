@@ -7,6 +7,75 @@ import { tagCommanderRoot } from '../hitFlinch.js';
 
 const CAMO_TEX_CACHE = new Map();
 
+let _activeAxisCamoOverride = null;
+
+/**
+ * Historical seasonal German theater camo presets for Historic Battles.
+ * Overrides default 3D gallery liveries at spawn time without touching tank-preview.html!
+ */
+export const AXIS_THEATER_CAMOS = {
+  // July 1943 Kursk / Prokhorovka: Fresh Dunkelgelb (RAL 7028)
+  dunkelgelb_plain: {
+    baseHex: 0x9b8b60,
+    darkHex: 0x746745,
+    camo: 'none',
+    fenderColor: 0x786c4a,
+    wheelColor: 0x857852,
+    skirtColor: 0x928358,
+  },
+  // July 1943 Kursk / Prokhorovka: Dunkelgelb + Olivgrün + Rotbraun 3-color spray
+  kursk_tri: {
+    baseHex: 0x96875e,
+    darkHex: 0x6f6343,
+    camo: 'late_tri',
+    fenderColor: 0x706546,
+    wheelColor: 0x7c704e,
+    skirtColor: 0x8c7d55,
+  },
+  // July 1943 Kursk Steppe: Warm sunlit ochre/olive/brown disruptive ambush
+  kursk_ambush: {
+    baseHex: 0x8c7954,
+    darkHex: 0x66573b,
+    camo: 'autumn_ambush',
+    fenderColor: 0x6b5d40,
+    wheelColor: 0x746546,
+    skirtColor: 0x82704c,
+  },
+  // Early-war holdover Dunkelgrau (RAL 7021) — historically seen on older Pz. III / Sd.Kfz. 222 at Kursk
+  kursk_grey: {
+    baseHex: 0x596066,
+    darkHex: 0x42484e,
+    camo: 'grey_weathered',
+    fenderColor: 0x474d52,
+    wheelColor: 0x50565c,
+    skirtColor: 0x535a60,
+  },
+  // Winter Eastern Front whitewash over Dunkelgrau / Dunkelgelb (for future winter historic battles!)
+  winter_white: {
+    baseHex: 0x757e80,
+    darkHex: 0x5a6366,
+    camo: 'winter_wash',
+    fenderColor: 0x8c9698,
+    wheelColor: 0x646e70,
+    skirtColor: 0x9ba5a8,
+  },
+};
+
+export function withAxisCamoOverride(overrideSpec, fn) {
+  if (!overrideSpec) return fn();
+  const preset =
+    typeof overrideSpec === 'string'
+      ? AXIS_THEATER_CAMOS[overrideSpec] || null
+      : overrideSpec;
+  const prev = _activeAxisCamoOverride;
+  _activeAxisCamoOverride = preset;
+  try {
+    return fn();
+  } finally {
+    _activeAxisCamoOverride = prev;
+  }
+}
+
 /**
  * Generates a subtle cartoon-realistic WWII German painted camo CanvasTexture
  * (e.g. Dunkelgelb base with soft olive-green & red-brown patches) or weathered steel.
@@ -15,6 +84,12 @@ export function createAxisPaintMaterial(
   baseHex,
   { camo = 'none', roughness = 0.7, metalness = 0.22 } = {}
 ) {
+  if (_activeAxisCamoOverride) {
+    const c = new THREE.Color(baseHex);
+    const luma = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+    baseHex = luma < 0.24 ? _activeAxisCamoOverride.darkHex : _activeAxisCamoOverride.baseHex;
+    camo = _activeAxisCamoOverride.camo;
+  }
   if (camo === 'none') {
     return makeStyledMaterial(baseHex, { roughness, metalness });
   }
@@ -215,13 +290,22 @@ export function addDetailedTrackRun(
     skirtBalkenkreuz = false,
   }
 ) {
+  const effFenderColor = _activeAxisCamoOverride?.fenderColor ?? fenderColor;
+  const effWheelColor = _activeAxisCamoOverride?.wheelColor ?? wheelColor;
+  const effSkirtColor = _activeAxisCamoOverride?.skirtColor ?? skirtColor;
+
   const trackMat = makeStyledMaterial(0x212224, { roughness: 0.92, metalness: 0.28 });
   const cleatMat = makeStyledMaterial(0x343536, { roughness: 0.88, metalness: 0.36 });
   const steelMat = makeStyledMaterial(0x383c3e, { roughness: 0.56, metalness: 0.48 });
-  const rimMat = makeStyledMaterial(wheelColor, { roughness: 0.64, metalness: 0.34 });
-  const fenderMat = entity._track(makeStyledMaterial(fenderColor, { roughness: 0.72, metalness: 0.2 }));
+  const rimMat = makeStyledMaterial(effWheelColor, { roughness: 0.64, metalness: 0.34 });
+  const fenderMat = entity._track(makeStyledMaterial(effFenderColor, { roughness: 0.72, metalness: 0.2 }));
   const finalSkirtMat =
-    skirtMat || entity._track(makeStyledMaterial(skirtColor, { roughness: 0.72, metalness: 0.2 }));
+    skirtMat ||
+    entity._track(
+      _activeAxisCamoOverride
+        ? createAxisPaintMaterial(effSkirtColor, { roughness: 0.72, metalness: 0.2 })
+        : makeStyledMaterial(effSkirtColor, { roughness: 0.72, metalness: 0.2 })
+    );
 
   const halfL = length * 0.5;
   const trackProfile = [

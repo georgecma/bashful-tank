@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bashful KV-2 — Prokhorovka 2-Voice Cast Studio</title>
+  <style>
+    :root {
+      --bg-top: #18231a;
+      --bg-bot: #0f1611;
+      --card: rgba(28, 41, 31, 0.92);
+      --card-border: rgba(173, 198, 148, 0.24);
+      --gold: #f5c86b;
+      --gold-dim: #c69a45;
+      --green: #72de84;
+      --text: #f0f4eb;
+      --muted: #9eb19d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 8%, rgba(84, 128, 76, 0.22), transparent 42%),
+        radial-gradient(circle at 86% 14%, rgba(217, 76, 61, 0.14), transparent 36%),
+        linear-gradient(180deg, var(--bg-top), var(--bg-bot));
+      padding: 20px 24px 48px;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .title-block h1 { margin: 0; font-size: 1.5rem; color: var(--gold); }
+    .title-block p { margin: 4px 0 0; font-size: 0.88rem; color: var(--muted); }
+    .header-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.15); border-color: rgba(245, 200, 107, 0.55); }
+    .btn-green { background: linear-gradient(180deg, #528545, #39622f); border-color: #82ba72; color: #fff; }
+    .btn-danger { background: rgba(190, 52, 42, 0.28); border-color: rgba(232, 95, 76, 0.65); color: #ffd7d1; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(245, 200, 107, 0.16);
+      color: var(--gold);
+      border: 1px solid rgba(245, 200, 107, 0.4);
+      margin-bottom: 6px;
+    }
+    .tag-radio {
+      background: rgba(114, 222, 132, 0.15);
+      color: var(--green);
+      border-color: rgba(114, 222, 132, 0.42);
+    }
+    .voice-id-code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.75rem;
+      color: #ffd98a;
+      background: rgba(245, 200, 107, 0.12);
+      padding: 2px 6px;
+      border-radius: 5px;
+      margin-left: 6px;
+    }
+    .card h2 { margin: 0; font-size: 1.14rem; color: #fff6dc; }
+    .card p { margin: 0; font-size: 0.85rem; color: var(--muted); line-height: 1.45; }
+    .line-list { display: flex; flex-direction: column; gap: 8px; }
+    .line-row {
+      background: rgba(14, 20, 15, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .line-row.playing {
+      border-color: rgba(114, 222, 132, 0.65);
+      background: rgba(45, 78, 49, 0.38);
+    }
+    .line-cue { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; color: var(--gold-dim); }
+    .line-quote { font-size: 0.83rem; color: #ecefe5; line-height: 1.38; margin-top: 2px; }
+    .play-mini { flex-shrink: 0; padding: 6px 11px; font-size: 0.78rem; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title-block">
+        <h1>🎙️ Bashful KV-2 — Prokhorovka 2-Voice Cast Studio</h1>
+        <p>Locked <strong>Gemini 3.8 Flash TTS</strong> Historic Battles Cast: Papa Bear v3 (24kHz Clean Studio) + Comrade Vixen v3 (1943 9-RM Tactical Radio).</p>
+      </div>
+      <div class="header-actions">
+        <a class="btn" href="index.html">← Back to Game</a>
+        <a class="btn" href="music-preview.html">🎵 Music Studio</a>
+        <button type="button" class="btn btn-danger" id="btn-stop">⏹ Stop Voice</button>
+      </div>
+    </header>
+
+    <div class="grid" id="cast-grid"></div>
+  </div>
+
+  <script type="module">
+    import { VoiceManager } from './src/audio/voiceManager.js';
+
+    const voice = new VoiceManager();
+    let activeRow = null;
+    const markPlaying = (row) => {
+      if (activeRow) activeRow.classList.remove('playing');
+      activeRow = row;
+      if (row) row.classList.add('playing');
+    };
+
+    const CAST = [
+      {
+        tag: 'HQ Commander · Gemini 3.8 Flash TTS · Clean 24kHz Studio (No Static)',
+        tagClass: '',
+        title: '🐻 Papa Bear — 5th Guards Story & Phase Narrator',
+        voiceId: 'voice_5wyw44lzw6f4',
+        desc: 'Hearty, spirited 70-year-old grandfather Soviet tank general narrating the Pre-Battle Briefing, major Phase shifts, and the Hill 252.2 Victory Orbit.',
+        lines: [
+          { key: 'briefing', cue: 'Pre-Battle Briefing Intro', text: 'Listen closely, little Fox. Dawn, July 12th, 1943, southwest of Prokhorovka. The Second SS Panzer Corps holds Oktyabrskiy Village and Hill 252.2. Check your 152-millimeter howitzer, rally your tank divisions, and push them back!' },
+          { key: 'phase2', cue: 'Phase 2 · Village Captured', text: 'Well fought, little Fox! Oktyabrskiy Village is ours! Now dig in and hold your ground—the panzers are preparing a fierce counter-attack!' },
+          { key: 'phase3', cue: 'Phase 3 · Storm Hill 252.2', text: 'The German counter-stroke is broken! Fifth Guards heavy reserves are rolling forward! Cross the anti-tank ditch, smash their Command Tigers, and take Hill 252.2!' },
+          { key: 'victory', cue: 'Beat 4 · Victory Orbit', text: 'Splendid work, little Fox! Hill 252.2 belongs to Fifth Guards! The steel spearhead is shattered, and Prokhorovka is saved!' },
+        ],
+      },
+      {
+        tag: 'Tactical Radio · Gemini 3.8 Flash TTS · 1943 9-RM Tank Intercom DSP',
+        tagClass: 'tag-radio',
+        title: '🦊 Comrade Vixen — Guards Signals Officer',
+        voiceId: 'voice_0wbwfl6tjekl',
+        desc: 'Firm, sharp, feminine Guards radio operator calling urgent battlefield alerts, incoming Luftwaffe/artillery warnings, and Mount & Blade F5/F6/F7 order acknowledgments over your tank radio.',
+        lines: [
+          { key: 'katyusha', cue: 'Beat 1 · 08:30 Katyusha Barrage', text: 'Heads down, Commander! Friendly Katyushas screaming into Oktyabrskiy Square—roll forward right behind the smoke!' },
+          { key: 'das_reich', cue: 'Beat 2 · Das Reich HQ Flank', text: 'Commander Fox, urgent! Das Reich panzers just crossed the southern railway toward Prokhorovka HQ! Divert a division back!' },
+          { key: 'hq_attack', cue: 'Prokhorovka HQ Under Fire', text: 'Prokhorovka HQ is under direct fire! Send a tank division to defend headquarters now!' },
+          { key: 'village_lost', cue: 'Phase 2 · Village Overrun', text: 'German panzers are pushing into Oktyabrskiy Village! Our hold timer is paused—drive them back out!' },
+          { key: 'artillery', cue: 'Incoming 15cm German Artillery', text: 'Incoming German artillery on our tank formation! Keep moving and clear the red zone!' },
+          { key: 'stuka', cue: 'Incoming Ju-87G Stuka Dive', text: 'Luftwaffe alert! Tank-buster Stuka diving over the battlefield—scatter!' },
+          { key: 'ditch_breach', cue: 'Phase 3 · AT Ditch Breached', text: 'We crossed the anti-tank ditch! Watch the western ridge—German reserves are counter-attacking Hill 252.2!' },
+          { key: 'reserves_done', cue: 'Phase 3 · 12/12 Reserves Exhausted', text: 'Recon confirms that’s the last of their local armor reserves! Finish the Command Group and hold the summit!' },
+          { key: 'order_push', cue: '[F5] Push Front Ack', text: 'Copy that, Commander! Armor pushing the front line!' },
+          { key: 'order_rally', cue: '[F6] Rally to KV-2 Ack', text: 'Understood! Forming an armored wedge on your KV-2!' },
+          { key: 'order_hq', cue: '[F7] Defend HQ Ack', text: 'Roger! Falling back to shield Prokhorovka HQ!' },
+        ],
+      },
+    ];
+
+    const grid = document.getElementById('cast-grid');
+    for (const actor of CAST) {
+      const card = document.createElement('section');
+      card.className = 'card';
+      card.innerHTML = `
+        <div>
+          <span class="tag ${actor.tagClass}">${actor.tag}</span>
+          <h2>${actor.title}<span class="voice-id-code">${actor.voiceId}</span></h2>
+        </div>
+        <p>${actor.desc}</p>
+        <div class="line-list"></div>
+      `;
+      const list = card.querySelector('.line-list');
+      for (const l of actor.lines) {
+        const row = document.createElement('div');
+        row.className = 'line-row';
+        row.innerHTML = `
+          <div>
+            <div class="line-cue">${l.cue}</div>
+            <div class="line-quote">“${l.text}”</div>
+          </div>
+          <button type="button" class="btn btn-green play-mini">▶ Play</button>
+        `;
+        row.querySelector('.play-mini').addEventListener('click', () => {
+          markPlaying(row);
+          voice.play(l.key, { force: true });
+        });
+        list.appendChild(row);
+      }
+      grid.appendChild(card);
+    }
+
+    document.getElementById('btn-stop').addEventListener('click', () => {
+      voice.stop();
+      markPlaying(null);
+    });
+  </script>
+</body>
+</html>

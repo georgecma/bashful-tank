@@ -6,7 +6,7 @@ import {
   addTowHooks,
   addWhipAntenna,
 } from '../axis/shared.js';
-import { addSovietRedStar } from './shared.js';
+import { addSovietRedStar, createSovietArmorScheme } from './shared.js';
 import { buildPlushSovietSable } from './sovietCritters.js';
 
 // ============================================================================
@@ -15,11 +15,10 @@ import { buildPlushSovietSable } from './sovietCritters.js';
 // Facing +Z, Vehicle-LEFT = +X, Vehicle-RIGHT = -X.
 // ============================================================================
 
-function makeSovietLightPalette(e) {
+function makeSovietLightPalette(e, scheme = 'standard_4bo') {
+  const armor = createSovietArmorScheme(e, scheme, { roughness: 0.72, metalness: 0.16 });
   return {
-    oliveMain: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.72, metalness: 0.16 })),
-    oliveDark: e._track(makeStyledMaterial(0x3a472b, { roughness: 0.78, metalness: 0.2 })),
-    oliveLight: e._track(makeStyledMaterial(0x5a6b42, { roughness: 0.68, metalness: 0.15 })),
+    ...armor,
     steelMat: makeStyledMaterial(0x363b39, { roughness: 0.54, metalness: 0.46 }),
     gunMetal: makeStyledMaterial(0x282c2e, { roughness: 0.46, metalness: 0.58 }),
     rubberMat: makeStyledMaterial(0x1f2122, { roughness: 0.9, metalness: 0.08 }),
@@ -463,7 +462,8 @@ function addT70mRunningGear(e, mats) {
 }
 
 export function buildT70mModel(e) {
-  const mats = makeSovietLightPalette(e);
+  // Aug-Sept 1943 Kharkov dusty field 4BO green
+  const mats = makeSovietLightPalette(e, 'field_4bo_dusty');
   const { oliveMain, oliveDark, oliveLight, steelMat, gunMetal, darkMat, slitMat, boreMat, rustMat, woodMat, lensMat, tailLightMat } = mats;
 
   // 1) T-70M RUNNING GEAR (5 road wheels, 3 return rollers, front toothed drive sprocket, wide 300mm tracks)
@@ -1104,7 +1104,8 @@ function buildBa64bOffroadWheel(wheelR, tireW, { rubberMat, rimBlackMat, steelMa
 }
 
 export function buildBa64bModel(e) {
-  const mats = makeSovietLightPalette(e);
+  // Feb 1943 Stalingrad factory chalk/lime winter whitewash over 4BO (archival photo verified)
+  const mats = makeSovietLightPalette(e, 'winter_wash');
   const { oliveMain, oliveDark, oliveLight, steelMat, gunMetal, rubberMat, rimBlackMat, darkMat, slitMat, boreMat, woodMat, lensMat, tailLightMat } = mats;
 
   // 1) GAZ-67B 4x4 UNDER-HULL CHASSIS, LIVE AXLES, DIFFERENTIALS, LEAF SPRINGS & 4 KNOBBY WHEELS

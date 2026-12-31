@@ -37,11 +37,120 @@
         </div>
       </div>
 
-      <!-- Top Center: Boss Health Bar (hidden until boss awakens) -->
+      <!-- Top Center: Boss Health Bar + Historic Battle HQ Defense Bar -->
       <div class="hud-panel boss-bar-wrap hidden" id="boss-bar-wrap">
         <div class="boss-title" id="boss-name">獾将军 · 四号坦克「暴躁」型</div>
         <div class="boss-hp-track">
           <div class="boss-hp-fill" id="boss-hp-fill"></div>
+        </div>
+      </div>
+
+      <div class="hud-panel hq-bar-wrap hidden" id="hq-bar-wrap">
+        <div class="hq-title" id="hq-bar-title">🚩 PROKHOROVKA HQ INTEGRITY · 100%</div>
+        <div class="hq-hp-track">
+          <div class="hq-hp-fill" id="hq-hp-fill"></div>
+        </div>
+
+        <!-- Mount & Blade Style Allied Division Command Deck (F1-F4 Select -> F5-F7 Order) -->
+        <div class="cmd-deck" id="ally-cmd-deck">
+          <div class="cmd-deck-header">
+            <span>ALLIED COMMAND</span>
+            <span class="cmd-deck-hint">F1–F4 Select · F5–F7 Order</span>
+          </div>
+          <div class="cmd-group-row">
+            <button type="button" class="cmd-grp-btn" data-ally-group="light" title="[F1] Select Light Armor (T-70M, SU-76M)">
+              <span class="cmd-key">F1</span>
+              <svg class="cmd-tank-svg" viewBox="0 0 46 20" fill="none" aria-hidden="true">
+                <!-- Light Tank Silhouette (compact T-70M profile) -->
+                <rect x="10" y="13.5" width="22" height="4.5" rx="2.2" fill="currentColor" opacity="0.88"/>
+                <path d="M12 13.5 L14 9.5 L28 9.5 L31 13.5 Z" fill="currentColor"/>
+                <path d="M16.5 9.5 L18 5.2 L25 5.2 L26.5 9.5 Z" fill="currentColor"/>
+                <rect x="25.5" y="6.6" width="11" height="1.5" rx="0.7" fill="currentColor"/>
+              </svg>
+              <span class="cmd-name">LIGHT</span>
+              <span class="cmd-meta"><span class="cmd-cnt" id="cmd-cnt-light">0</span> <span class="cmd-ord" id="cmd-ord-light">⚔</span></span>
+            </button>
+            <button type="button" class="cmd-grp-btn" data-ally-group="medium" title="[F2] Select Medium Armor (T-34-76)">
+              <span class="cmd-key">F2</span>
+              <svg class="cmd-tank-svg" viewBox="0 0 46 20" fill="none" aria-hidden="true">
+                <!-- Medium Tank Silhouette (sloped T-34-76 profile) -->
+                <rect x="6" y="13.5" width="28" height="4.5" rx="2.2" fill="currentColor" opacity="0.88"/>
+                <path d="M7.5 13.5 L11 8.8 L28 8.8 L34.5 13.5 Z" fill="currentColor"/>
+                <path d="M15 8.8 L17.5 4.3 L26.5 4.3 L28.5 8.8 Z" fill="currentColor"/>
+                <rect x="27.5" y="5.7" width="13.5" height="1.8" rx="0.8" fill="currentColor"/>
+              </svg>
+              <span class="cmd-name">MED</span>
+              <span class="cmd-meta"><span class="cmd-cnt" id="cmd-cnt-medium">0</span> <span class="cmd-ord" id="cmd-ord-medium">⚔</span></span>
+            </button>
+            <button type="button" class="cmd-grp-btn" data-ally-group="heavy" title="[F3] Select Heavy Armor (KV-1, SU-152)">
+              <span class="cmd-key">F3</span>
+              <svg class="cmd-tank-svg" viewBox="0 0 46 20" fill="none" aria-hidden="true">
+                <!-- Heavy Tank Silhouette (long broad KV-1 heavy profile) -->
+                <rect x="3" y="13.2" width="33" height="5" rx="2.3" fill="currentColor" opacity="0.9"/>
+                <path d="M4.5 13.2 L6.5 8.4 L32.5 8.4 L35.5 13.2 Z" fill="currentColor"/>
+                <path d="M12.5 8.4 L14 3.0 L27 3.0 L29 8.4 Z" fill="currentColor"/>
+                <rect x="28" y="4.7" width="15" height="2.4" rx="0.9" fill="currentColor"/>
+              </svg>
+              <span class="cmd-name">HEAVY</span>
+              <span class="cmd-meta"><span class="cmd-cnt" id="cmd-cnt-heavy">0</span> <span class="cmd-ord" id="cmd-ord-heavy">⚔</span></span>
+            </button>
+            <button type="button" class="cmd-grp-btn is-selected" data-ally-group="all" title="[F4] Select All Mobile Soviet Armor">
+              <span class="cmd-key">F4</span>
+              <svg class="cmd-tank-svg" viewBox="0 0 46 20" fill="none" aria-hidden="true">
+                <!-- All Divisions Silhouette (3-tank armored spearhead echelon) -->
+                <g opacity="0.72">
+                  <rect x="4" y="5.5" width="12" height="3.2" rx="1.4" fill="currentColor"/>
+                  <rect x="7" y="3.2" width="5.5" height="2.5" rx="0.8" fill="currentColor"/>
+                  <rect x="12" y="4.0" width="5.5" height="1.1" rx="0.5" fill="currentColor"/>
+                </g>
+                <g opacity="0.85">
+                  <rect x="24" y="5.5" width="12" height="3.2" rx="1.4" fill="currentColor"/>
+                  <rect x="27" y="3.2" width="5.5" height="2.5" rx="0.8" fill="currentColor"/>
+                  <rect x="32" y="4.0" width="5.5" height="1.1" rx="0.5" fill="currentColor"/>
+                </g>
+                <g>
+                  <rect x="12" y="13.5" width="19" height="4.4" rx="2" fill="currentColor"/>
+                  <path d="M14 13.5 L16.2 9.6 L27.5 9.6 L30 13.5 Z" fill="currentColor"/>
+                  <rect x="27.5" y="10.7" width="9.5" height="1.6" rx="0.7" fill="currentColor"/>
+                </g>
+              </svg>
+              <span class="cmd-name">ALL</span>
+              <span class="cmd-meta"><span class="cmd-cnt" id="cmd-cnt-all">0</span></span>
+            </button>
+          </div>
+          <div class="cmd-order-row">
+            <button type="button" class="cmd-ord-btn is-active" data-ally-order="push" title="[F5] Order selected division: Push Front & Objectives">
+              <span class="cmd-key">F5</span> ⚔ PUSH
+            </button>
+            <button type="button" class="cmd-ord-btn" data-ally-order="rally" title="[F6] Order selected division: Rally to KV-2">
+              <span class="cmd-key">F6</span> 🛡 RALLY
+            </button>
+            <button type="button" class="cmd-ord-btn" data-ally-order="defend_hq" title="[F7] Order selected division: Defend Prokhorovka HQ">
+              <span class="cmd-key">F7</span> 🚩 HQ
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Urgent Pulsing HQ Under Attack Banner (Historic Battles) -->
+      <div id="hq-alert-banner" class="hq-alert-banner hidden">
+        🚨 HQ UNDER ATTACK! PRESS [F1–F4] + [F7] TO DEFEND HQ!
+      </div>
+
+      <!-- Historic Battle Non-Blocking Radio Dispatch Feed -->
+      <div id="radio-dispatch" class="radio-dispatch hidden">
+        <div class="radio-sender" id="radio-sender">📻 5th Guards Tank Army HQ</div>
+        <div class="radio-text" id="radio-text"></div>
+      </div>
+
+      <!-- Cinematic Camera Widescreen Letterbox Overlay (Historic Battles) -->
+      <div id="cinematic-overlay" class="cinematic-overlay hidden" aria-hidden="true">
+        <div class="cinematic-bar top"></div>
+        <div class="cinematic-bar bottom">
+          <div class="cinematic-caption-wrap">
+            <span class="cinematic-caption" id="cinematic-caption">08:30 · KATYUSHA BARRAGE — OKTYABRSKIY VILLAGE</span>
+            <button type="button" class="cinematic-skip-btn" id="btn-cinematic-skip">[SPACE / ESC] SKIP</button>
+          </div>
         </div>
       </div>
 
@@ -82,7 +191,7 @@
           <!-- Tier 1 [1]: 2× Soviet BT-7 Light Tank Escorts (35 pts) -->
           <button type="button" class="fhq-btn locked" id="fhq-btn-1" data-slot="1" title="[1] 呼叫 2× BT-7 护卫坦克（35 点 · 最多 4 辆在场）">
             <span class="fhq-key">1</span>
-            <span class="fhq-cost">35</span>
+            <span class="fhq-cost" id="fhq-cost-1">35</span>
             <span class="fhq-bt7-count hidden" id="fhq-bt7-count">0/4</span>
             <svg class="fhq-svg" viewBox="0 0 48 36" fill="none" aria-hidden="true">
               <rect x="7" y="21" width="32" height="9" rx="4.5" fill="#2c3326" stroke="#b9d18b" stroke-width="1.8"/>
@@ -95,7 +204,7 @@
               <rect x="29" y="9" width="14" height="3" rx="1.2" fill="#e9f2cf"/>
               <polygon points="25,9 25.7,10.7 27.5,10.7 26.1,11.7 26.6,13.4 25,12.4 23.4,13.4 23.9,11.7 22.5,10.7 24.3,10.7" fill="#df362c"/>
             </svg>
-            <span class="fhq-label">2× BT-7</span>
+            <span class="fhq-label" id="fhq-label-1">2× BT-7</span>
             <span class="fhq-cd-veil hidden" id="fhq-cd-1"></span>
           </button>
 
@@ -268,8 +377,10 @@
           最高巡逻得分：<strong id="title-best-score">0</strong>
         </div>
 
-        <div class="modal-actions" style="margin-top: 8px;">
+        <div class="modal-actions" style="margin-top: 8px; flex-wrap: wrap;">
           <button id="btn-start" class="btn-primary btn-big-start">▶ 开始游戏</button>
+          <button id="btn-historic-battles" class="btn-historic">🎖️ 历史战役</button>
+          <a href="./tank-preview.html" class="btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center;">3D 坦克陈列馆</a>
         </div>
 
         <div class="mission-select-wrap">
@@ -354,7 +465,57 @@
         </div>
         <div class="upgrade-grid" id="upgrade-grid"></div>
         <div class="modal-actions">
+          <button id="btn-garage-reset" class="btn-secondary hidden">↺ 重置星星</button>
           <button id="btn-next-stage" class="btn-primary">开往下一关 →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Historic Battle Reconnaissance Briefing Overlay -->
+    <div id="briefing-overlay" class="overlay hidden">
+      <div class="card briefing-card">
+        <div class="emblem-row">
+          <span class="tag-pill historic" id="briefing-badge">JULY 12, 1943 · OPERATION CITADEL</span>
+        </div>
+        <h2 id="briefing-title">Battle of Prokhorovka</h2>
+        <div class="briefing-sub" id="briefing-subtitle">5th Guards Tank Army vs. II SS Panzer Corps</div>
+
+        <div class="briefing-layout">
+          <div class="briefing-map-col">
+            <canvas id="briefing-map-canvas" width="320" height="320"></canvas>
+            <div class="briefing-map-legend">
+              <span><i class="lg-dot soviet"></i>Allied Push</span>
+              <span><i class="lg-dot arty"></i>Katyusha</span>
+              <span><i class="lg-dot axis"></i>Confirmed Axis</span>
+              <span><i class="lg-dot fog"></i>Recon (?)</span>
+            </div>
+          </div>
+          <div class="briefing-info-col">
+            <p class="briefing-situation" id="briefing-situation"></p>
+            <div class="briefing-section">
+              <h4>🚩 Expected Allied Operations</h4>
+              <ul id="briefing-allied-list"></ul>
+            </div>
+            <div class="briefing-section">
+              <h4>🔭 Reconnaissance Intel</h4>
+              <ul id="briefing-recon-list"></ul>
+            </div>
+            <div class="briefing-two-col">
+              <div class="briefing-section">
+                <h4>🎯 Objectives</h4>
+                <ul id="briefing-obj-list"></ul>
+              </div>
+              <div class="briefing-section defeat">
+                <h4>⚠️ Defeat Conditions</h4>
+                <ul id="briefing-defeat-list"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top: 12px;">
+          <button id="btn-briefing-back" class="btn-secondary">← TITLE SCREEN</button>
+          <button id="btn-briefing-garage" class="btn-primary">CONFIGURE KV-2 (12 ★) →</button>
         </div>
       </div>
     </div>

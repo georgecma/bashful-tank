@@ -8,7 +8,7 @@ import {
   addEngineDeckGrilles,
   addWhipAntenna,
 } from '../axis/shared.js';
-import { addSovietRedStar } from './shared.js';
+import { addSovietRedStar, createSovietArmorScheme, getSovietRedStarTexture, createSovietWhiteMarkingMat } from './shared.js';
 import { buildPlushSovietTiger } from './sovietCritters.js';
 
 // ============================================================================
@@ -17,11 +17,10 @@ import { buildPlushSovietTiger } from './sovietCritters.js';
 // Coordinate convention: +Z forward, +Y up, +X Vehicle LEFT, -X Vehicle RIGHT.
 // ============================================================================
 
-function makeSuperHeavyPalette(e) {
+function makeSuperHeavyPalette(e, scheme = 'standard_4bo') {
+  const armor = createSovietArmorScheme(e, scheme, { roughness: 0.72, metalness: 0.16 });
   return {
-    oliveMain: e._track(makeStyledMaterial(0x4d5d38, { roughness: 0.72, metalness: 0.16 })),
-    oliveDark: e._track(makeStyledMaterial(0x3a472b, { roughness: 0.78, metalness: 0.2 })),
-    oliveLight: e._track(makeStyledMaterial(0x5a6b42, { roughness: 0.68, metalness: 0.15 })),
+    ...armor,
     steelMat: makeStyledMaterial(0x363b39, { roughness: 0.54, metalness: 0.44 }),
     trackMat: makeStyledMaterial(0x212224, { roughness: 0.92, metalness: 0.28 }),
     cleatMat: makeStyledMaterial(0x343536, { roughness: 0.88, metalness: 0.36 }),
@@ -381,7 +380,8 @@ function buildT35MgMiniTurret(mats) {
 //      - Rear-LEFT (+X):   45 mm 20-K turret  | Rear-RIGHT (-X): DT MG turret
 // ============================================================================
 export function buildT35Model(e) {
-  const mats = makeSuperHeavyPalette(e);
+  // 1941 67th Tank Regiment solid dark pre-war 3B protective green + white turret air-ID triangles
+  const mats = makeSuperHeavyPalette(e, 'prewar_3b');
   const { oliveMain, oliveDark, oliveLight, steelMat, trackMat, cleatMat, darkMat, boreMat, rustMat } = mats;
 
   // -------------------------------------------------------------------------
@@ -715,16 +715,18 @@ export function buildT35Model(e) {
   e.turret.add(mainRing);
 
   // Broad cylindrical-ovoid main turret planform (exact Kubinka horseshoe/ovoid silhouette!)
-  const mainPoly = [];
-  const mainSegs = 36;
-  for (let i = 0; i < mainSegs; i++) {
-    const a = (i / mainSegs) * Math.PI * 2;
+  const evalMainWall = (a) => {
     const sinA = Math.sin(a);
     const cosA = Math.cos(a);
     const rearTaper = cosA < 0 ? 1.0 - 0.13 * (-cosA) : 1.0;
     const rx = 0.94 * rearTaper;
     const rz = cosA >= 0 ? 0.9 : 1.18; // Broad front drum + extended rounded rear bustle
-    mainPoly.push([sinA * rx, cosA * rz]);
+    return [sinA * rx, cosA * rz];
+  };
+  const mainPoly = [];
+  const mainSegs = 36;
+  for (let i = 0; i < mainSegs; i++) {
+    mainPoly.push(evalMainWall((i / mainSegs) * Math.PI * 2));
   }
   const mainH = 0.8;
   const mainTurretBody = new THREE.Mesh(createVerticalPrismGeo(mainPoly, mainH), oliveMain);
@@ -741,12 +743,71 @@ export function buildT35Model(e) {
   mainRoof.position.y = 0.065 + mainH;
   e.turret.add(mainRoof);
 
-  // Crisp Soviet Red Stars on main turret sides
+  // Helper: curved decal ribbon hugging the exact ovoid main turret wall (zero floating edges!)
+  const addCurvedTurretDecal = (aCenter, dA, yCenter, h, mat, segs = 8) => {
+    const pos = [];
+    const uvs = [];
+    const idx = [];
+    const off = 0.014;
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const a = aCenter - dA + u * (dA * 2);
+      const [px, pz] = evalMainWall(a);
+      const [p0x, p0z] = evalMainWall(a - 0.02);
+      const [p1x, p1z] = evalMainWall(a + 0.02);
+      let nx = p1z - p0z;
+      let nz = -(p1x - p0x);
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl;
+      nz /= nl;
+      if (nx * px + nz * pz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const ox = px + nx * off;
+      const oz = pz + nz * off;
+      pos.push(ox, yCenter - h * 0.5, oz);
+      uvs.push(u, 0);
+      pos.push(ox, yCenter + h * 0.5, oz);
+      uvs.push(u, 1);
+    }
+    for (let i = 0; i < segs; i++) {
+      const b0 = i * 2;
+      const t0 = b0 + 1;
+      const b1 = b0 + 2;
+      const t1 = b0 + 3;
+      idx.push(b0, b1, t1, b0, t1, t0);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    e.turret.add(mesh);
+    return mesh;
+  };
+
+  const starDecalMat = new THREE.MeshBasicMaterial({
+    map: getSovietRedStarTexture(),
+    transparent: true,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    depthWrite: false,
+  });
+  const triDecalMat = createSovietWhiteMarkingMat('triangle');
+
+  // Flush curved Red Stars + authentic 1941 67th Tank Regiment white air-recognition triangles
   for (const side of [-1, 1]) {
-    addSovietRedStar(e.turret, side * 0.95, 0.48, 0.06, 0.42, side > 0 ? 'right' : 'left');
-    // Side vision ports
+    addCurvedTurretDecal(side * 1.32, 0.19, 0.47, 0.34, starDecalMat, 8);
+    addCurvedTurretDecal(side * 1.92, 0.21, 0.52, 0.27, triDecalMat, 8);
+    // Side vision ports seated flush on the curved forward wall
+    const slitA = side * 0.96;
+    const [sx, sz] = evalMainWall(slitA);
     const slit = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 0.2), darkMat);
-    slit.position.set(side * 0.93, 0.6, 0.38);
+    slit.position.set(sx, 0.6, sz);
+    slit.rotation.y = side * (Math.PI / 2 - 0.96);
     e.turret.add(slit);
   }
 
@@ -903,7 +964,8 @@ export function buildT35Model(e) {
 //      - Rear-LEFT (+X) tall commander's MG mini-cupola + Amur Tiger Marshal!
 // ============================================================================
 export function buildKv5Model(e) {
-  const mats = makeSuperHeavyPalette(e);
+  // 1941 Leningrad Kirov Works dark pre-war 3B protective green (consistent with 1941 KV heavies)
+  const mats = makeSuperHeavyPalette(e, 'prewar_3b');
   const { oliveMain, oliveDark, oliveLight, steelMat, darkMat, boreMat, rustMat } = mats;
 
   // -------------------------------------------------------------------------
@@ -919,8 +981,8 @@ export function buildKv5Model(e) {
     wheelR: 0.295,
     returnRollers: 4,
     rearDrive: true,
-    fenderColor: 0x3a472b,
-    wheelColor: 0x52633d,
+    fenderColor: mats.fenderColor,
+    wheelColor: mats.wheelColor,
   });
 
   // -------------------------------------------------------------------------
