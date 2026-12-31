@@ -186,7 +186,9 @@ http.createServer((req, res) => {
   const urlPath = decodeURIComponent(parsed.pathname);
 
   // ---- API routes --------------------------------------------------------
-  if (urlPath === '/api/telemetry') {
+  // /api/play-log is the canonical ingest path ("telemetry" trips ad-block filter
+  // lists); /api/telemetry stays as an alias for stale cached Pages clients.
+  if (urlPath === '/api/play-log' || urlPath === '/api/telemetry') {
     if (method === 'OPTIONS') {
       // CORS preflight for the GitHub Pages mirror.
       const origin = req.headers['origin'];

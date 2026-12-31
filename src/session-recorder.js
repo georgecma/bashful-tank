@@ -21,9 +21,9 @@ function resolveEndpoint() {
     const h = location.hostname;
     const local = h === '127.0.0.1' || h === 'localhost';
     const prod = location.host === 'tank.yangyzs.com';
-    return local || prod ? '/api/telemetry' : 'https://tank.yangyzs.com/api/telemetry';
+    return local || prod ? '/api/play-log' : 'https://tank.yangyzs.com/api/play-log';
   } catch {
-    return 'https://tank.yangyzs.com/api/telemetry';
+    return 'https://tank.yangyzs.com/api/play-log';
   }
 }
 

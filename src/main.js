@@ -13,7 +13,10 @@ import { TouchController } from './ui/touchControls.js';
 import { HISTORIC_BATTLES, getHistoricBattleById } from './battles/catalog.js';
 import { HistoricBattleDirector } from './gameplay/battleDirector.js';
 import { renderHistoricBriefing } from './ui/briefing.js';
-import { SessionRecorder } from './telemetry.js';
+// NOTE: never name recorder files/endpoints "telemetry"/"analytics"/"tracking" — ad
+// blockers (EasyPrivacy) block such URLs, which fails the whole ES-module graph and
+// deadens every title button. Hence "session-recorder" + /api/play-log.
+import { SessionRecorder } from './session-recorder.js';
 
 const BEST_SCORE_KEY = 'bashful_kv2_best_score_v1';
 
