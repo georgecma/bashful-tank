@@ -95,23 +95,23 @@ class BashfulKV2Game {
     this.touch = new TouchController({
       onFirePress: () => {
         this._unlockAudio();
-        if (this.mode === 'victory_cinematic' && e.code === 'Space') {
-        this._skipCinematic();
-        return;
-      }
-
-      if (this.mode === 'playing') {
+        // Touch fire is the gesture analog of keyboard Space: during the victory
+        // cinematic it skips; otherwise it fires the cannon while playing.
+        if (this.mode === 'victory_cinematic') {
+          this._skipCinematic();
+          return;
+        }
+        if (this.mode === 'playing') {
           this._tryFirePlayer();
         }
       },
       onCenterTurret: () => {
         this._unlockAudio();
-        if (this.mode === 'victory_cinematic' && e.code === 'Space') {
-        this._skipCinematic();
-        return;
-      }
-
-      if (this.mode === 'playing') {
+        if (this.mode === 'victory_cinematic') {
+          this._skipCinematic();
+          return;
+        }
+        if (this.mode === 'playing') {
           this.aimMode = 'hull';
           this.hud.showBanner('炮塔已回正（锁定车体）', 1400);
         }
@@ -796,11 +796,18 @@ class BashfulKV2Game {
   // pan via isCinematicActive(). Mirrors how the historic battles open.
   _playObjectiveIntro(cfg) {
     if (!cfg) return;
-    const t = cfg.boss || (cfg.outposts && cfg.outposts[cfg.outposts.length - 1]);
-    if (!t) return;
-    const tx = t.targetX ?? t.x ?? 0;
-    const tz = t.targetZ ?? t.z ?? 0;
-    this._playCinematicShot({ x: tx, z: tz, duration: 2.4, zoom: 1.12, caption: '目标方向 →' });
+    // Purely cosmetic opening camera pan, and the LAST thing stage start does. Like
+    // telemetry, it must never be able to throw into the start sequence — gameplay is
+    // already live by now, so a failure here can never dead-end the 开始游戏 CTA.
+    try {
+      const t = cfg.boss || (cfg.outposts && cfg.outposts[cfg.outposts.length - 1]);
+      if (!t) return;
+      const tx = t.targetX ?? t.x ?? 0;
+      const tz = t.targetZ ?? t.z ?? 0;
+      this._playCinematicShot({ x: tx, z: tz, duration: 2.4, zoom: 1.12, caption: '目标方向 →' });
+    } catch {
+      /* eye-candy only — swallow so the pan can never break the game */
+    }
   }
 
   _returnToTitle() {
