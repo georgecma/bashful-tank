@@ -727,6 +727,15 @@ export class CombatSystem {
             break;
           }
         }
+        // Building walls block direct-fire shells too (arcing mortars/rockets fly over).
+        if (!detonated && world.buildings) {
+          for (const b of world.buildings) {
+            if (Math.abs(p.pos.x - b.x) < b.hw + 0.2 && Math.abs(p.pos.z - b.z) < b.hd + 0.2) {
+              detonated = true;
+              break;
+            }
+          }
+        }
       }
 
       // Player or Allied BT-7 shell hitting enemies or outposts directly
@@ -915,7 +924,7 @@ export class CombatSystem {
             originPos: p.originPos || playerPos,
             isSuperHE: isSuper,
           });
-          if (res && res.zone === 'front' && (res.tier === 'heavy' || res.tier === 'super')) {
+          if (res && (res.bounced || (res.zone === 'front' && (res.tier === 'heavy' || res.tier === 'super')))) {
             const away = new THREE.Vector3(impact.x - e.pos.x, 0, impact.z - e.pos.z);
             if (away.lengthSq() > 0.001) away.normalize();
             else away.set(0, 0, 1);

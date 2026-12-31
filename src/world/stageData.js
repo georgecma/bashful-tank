@@ -846,14 +846,89 @@ export const STAGE_CONFIGS = [
   },
 
   // =========================================================================
-  // STAGE 5 · KUMMERSDORF STAR FORT — "5-Bastion Pentagon + 600mm Karl-Gerät"
+  // STAGE 6 · COLOGNE RUINS — urban block-by-block advance (136 × 136)
+  //   A ruined city of solid concrete blocks forming a central avenue, side
+  //   streets and cross-streets. PaK 40 guns cover the avenue from set-back
+  //   positions with SHORT range: advance, take a shot, then reverse behind a
+  //   building to break line of fire before they can reply. Slower, deliberate.
+  // =========================================================================
+  {
+    id: 3,
+    title: '第六关 · 科隆废墟',
+    shortName: '科隆废墟',
+    mapHalfSize: 68,
+    seed: 606,
+    skyFog: 0x8f9098, fogDensity: 0.0062, hemiSky: 0xd0d4db, hemiGround: 0x3a3a3e,
+    hemiIntensity: 0.98, sunColor: 0xffe7ca, sunIntensity: 1.5, fillColor: 0x9aa0ac,
+    isTwilight: false, hasSnow: false, hasCreek: false,
+    groundBase: '#5b5b5e', groundPatches: ['#4e4e52', '#67676b', '#6e6a60', '#55504a'],
+    groundSpecks: ['#7a7a7e', '#434346', '#8c837a'], trackColor: 0x2d2d30,
+    treeType: 'pine', foliageColors: [0x4a5a40, 0x55663f, 0x3e4d33], trunkColor: 0x4b4038, rockColor: 0x6f6f74,
+    roadWidth: 5.0,
+    // Central avenue + two cross-streets + two side streets.
+    roads: [
+      [[0, 62], [0, -54]],
+      [[-36, 29], [36, 29]],
+      [[-36, -12], [36, -12]],
+      [[-36, 46], [-36, -46]],
+      [[36, 46], [36, -46]],
+    ],
+    buildings: [
+      { x: -20, z: 46, w: 22, d: 20, h: 12 }, { x: 20, z: 46, w: 22, d: 20, h: 10 },
+      { x: -20, z: 10, w: 22, d: 24, h: 9 },  { x: 20, z: 10, w: 22, d: 24, h: 12 },
+      { x: -20, z: -34, w: 22, d: 20, h: 13 }, { x: 20, z: -34, w: 22, d: 20, h: 9 },
+      { x: -52, z: 30, w: 22, d: 36, h: 14 },  { x: 52, z: 30, w: 22, d: 36, h: 12 },
+      { x: -52, z: -18, w: 22, d: 30, h: 11 }, { x: 52, z: -18, w: 22, d: 30, h: 14 },
+    ],
+    outposts: [
+      { x: -11, z: -50, groupId: 'city_plaza', groupLabel: '市政厅据点' },
+      { x: 11, z: -50, groupId: 'city_plaza', groupLabel: '钟楼据点' },
+    ],
+    barriers: [
+      // Rubble checkpoint across the avenue + sandbags at the plaza.
+      ...barrierRow('hedgehog', -6, 22, 6, 22, 3),
+      { kind: 'timber', x: 0, z: -2, rotY: 0 },
+      ...sandbagArc(-11, -50, 7.4, -58, 58, 4),
+      ...sandbagArc(11, -50, 7.4, -58, 58, 4),
+    ],
+    prepositionedEnemies: [
+      // SHORT-RANGE PaK guns covering the avenue from set-back positions in the cross-streets,
+      // tucked well off the avenue so the player gets reaction room (advance, shoot, reverse).
+      { type: 'pak40', x: 20, z: 29, yaw: -Math.PI / 2, groupId: 'city_n', alertRadius: 26, range: 24 },
+      { type: 'pak40', x: -20, z: -12, yaw: Math.PI / 2, groupId: 'city_s', alertRadius: 26, range: 24 },
+      { type: 'pak40', x: 11, z: -46, yaw: -Math.PI / 2, groupId: 'city_plaza', alertRadius: 24, range: 22 },
+      // One longer-reach 88 anchoring the plaza.
+      { type: 'flak88', x: -13, z: -48, yaw: 0, groupId: 'city_plaza', alertRadius: 30, range: 30 },
+      // Armor lurking in the side streets (slow patrols) + plaza guard.
+      { type: 'stug3_g', x: 36, z: 20, yaw: Math.PI, groupId: 'city_n', alertRadius: 24, patrolRoute: [[36, 24], [36, -6]] },
+      { type: 'pz4_h', x: -36, z: 0, yaw: 0, groupId: 'city_s', alertRadius: 24, patrolRoute: [[-36, 8], [-36, -28]] },
+      { type: 'panther_g', x: 10, z: -44, yaw: 1.5, groupId: 'city_plaza', alertRadius: 28 },
+    ],
+    entryPoints: [
+      { x: 0, z: -62, targetX: 0, targetZ: -52, yaw: 0 },
+      { x: -36, z: -46, targetX: -36, targetZ: -30, yaw: 0 },
+      { x: 36, z: -46, targetX: 36, targetZ: -30, yaw: 0 },
+    ],
+    boss: {
+      type: 'boss_tiger2',
+      name: '獾将军 · 虎王（虎 II 型）',
+      x: 0, z: -62, targetX: 0, targetZ: -52,
+      escorts: ['pz4_h'],
+      halfHpWave: ['stug3_g'],
+    },
+    playerStart: { x: 0, z: 58, yaw: Math.PI },
+    reinforcementPool: ['pz4_h', 'stug3_g', 'panther_g'],
+  },
+
+  // =========================================================================
+  // STAGE 7 · KUMMERSDORF STAR FORT — "5-Bastion Pentagon + 600mm Karl-Gerät"
   //   5 pentagonal bastion outposts linked by double-belt concrete Dragon's
   //   Teeth curtain walls, with the stationary rotating 600mm Karl-Gerät
   //   firing from exact center (0, 0)! (176 × 176)
   // =========================================================================
   {
     id: 4,
-    title: '第六关 · 库默斯多夫星形要塞',
+    title: '第七关 · 库默斯多夫星形要塞',
     shortName: '星形要塞',
     mapHalfSize: 88,
     seed: 505,

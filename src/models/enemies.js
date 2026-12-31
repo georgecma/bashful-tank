@@ -705,6 +705,14 @@ export const ENEMY_ARMOR_TIER_BY_TYPE = {
   boss_ratte: 'super',
 };
 
+/**
+ * Max chance a KV-2 152mm HE shell GLANCES off (0 damage ricochet) on a grazing-angle
+ * frontal impact. Scales down to ~0 for a perpendicular, straight-on front hit — so the
+ * more oblique the angle, the more likely it skips off sloped armor. Light vehicles never
+ * glance. Super-HE halves these (it crushes through). Rewards flanking over frontal duels.
+ */
+export const FRONTAL_GLANCE_CHANCE = { medium: 0.22, heavy: 0.42, super: 0.58 };
+
 export const ENEMY_ARMOR_MULTIPLIERS = {
   light: {
     he152: { front: 1.1, side: 1.2, rear: 1.35 },
@@ -794,12 +802,13 @@ export function resolveEnemyDirectionalHit(enemy, rawDamage, hitInfo = null) {
 
   const len = Math.hypot(vx, vz);
   let zone = 'side';
+  let dot = 1; // alignment of impact vector with the enemy's forward normal (1 = dead-on front)
   if (len > 0.001) {
     // Pantherturm's thick sloped front armor is on its rotating Panther turret!
     const facingYaw = enemy.type === 'pantherturm' ? enemy.yaw + enemy.turretYaw : enemy.yaw;
     const fwdX = Math.sin(facingYaw);
     const fwdZ = Math.cos(facingYaw);
-    const dot = (vx / len) * fwdX + (vz / len) * fwdZ;
+    dot = (vx / len) * fwdX + (vz / len) * fwdZ;
     if (dot >= 0.58) zone = 'front';
     else if (dot <= -0.58) zone = 'rear';
     else zone = 'side';
@@ -817,6 +826,18 @@ export function resolveEnemyDirectionalHit(enemy, rawDamage, hitInfo = null) {
   // Super-HE gets +0.12 frontal armor-crush bonus against resistant fronts
   if (weaponKey === 'he152' && hitInfo.isSuperHE && zone === 'front' && mult < 1.0) {
     mult = Math.min(1.0, mult + 0.12);
+  }
+
+  // Oblique frontal impacts can glance off sloped armor entirely (probabilistic ricochet).
+  // A perpendicular "straight-on" hit (dot -> 1) rarely glances; a grazing-angle front hit
+  // (dot -> 0.58) glances at the tier's full chance. Super-HE halves the odds.
+  if (weaponKey === 'he152' && zone === 'front' && FRONTAL_GLANCE_CHANCE[tier]) {
+    const frontness = Math.min(1, Math.max(0, (dot - 0.58) / 0.42));
+    let glanceChance = FRONTAL_GLANCE_CHANCE[tier] * (1 - frontness);
+    if (hitInfo.isSuperHE) glanceChance *= 0.5;
+    if (Math.random() < glanceChance) {
+      return { finalDamage: 0, zone, mult: 0, bounced: true, glanced: true, tier };
+    }
   }
 
   if (weaponKey === 'ally45' && mult <= 0) {
@@ -1084,7 +1105,8 @@ export class EnemyEntity {
     this.radius = spec.radius;
     this.score = spec.score;
     this.fireRate = spec.fireRate;
-    this.range = spec.range;
+    // Per-instance range override (urban PaK guns get a shorter, telegraphed reach).
+    this.range = options.range !== undefined ? options.range : spec.range;
     this.shotKind = spec.shotKind;
     this.caliber = spec.caliber;
     this.caliberLabel = spec.caliberLabel;

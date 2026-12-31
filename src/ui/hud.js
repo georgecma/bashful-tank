@@ -492,6 +492,16 @@ export class GameHUD {
       ctx.fill();
     }
 
+    // Solid urban building blocks (so the street layout reads on the radar)
+    if (world.buildings && world.buildings.length) {
+      const sx = w / (half * 2);
+      const sy = h / (half * 2);
+      ctx.fillStyle = 'rgba(150, 150, 158, 0.55)';
+      for (const b of world.buildings) {
+        ctx.fillRect(toMapX(b.x) - b.hw * sx, toMapY(b.z) - b.hd * sy, b.hw * 2 * sx, b.hd * 2 * sy);
+      }
+    }
+
     // Pickups (persistent tactical caches glow extra crisp!)
     for (const pk of pickups) {
       const mx = toMapX(pk.x);

@@ -25,6 +25,7 @@ export class ForestWorld {
     this.fences = [];
     this.barriers = []; // Ram-smashable sandbag walls, timber barricades & Czech hedgehogs!
     this.rocks = [];    // Solid boulders & concrete Dragon's Teeth (require 152mm HE to shatter!)
+    this.buildings = []; // Solid rectangular urban blocks (block tanks AND direct-fire shells)
     this.outposts = [];
     this.craters = [];
     this.tracks = [];
@@ -45,6 +46,7 @@ export class ForestWorld {
     this.fences = [];
     this.barriers = [];
     this.rocks = [];
+    this.buildings = [];
     this.outposts = [];
     this.craters = [];
     this.tracks = [];
@@ -120,6 +122,15 @@ export class ForestWorld {
       }
     }
 
+    // Solid urban building blocks (block tanks AND direct-fire shells)
+    if (cfg.buildings) {
+      for (const b of cfg.buildings) this._buildBuilding(b);
+    }
+    // Mild ground rings telegraphing static-gun threat ranges
+    for (const e of cfg.prepositionedEnemies) {
+      if (e.rangeRing) this._buildRangeRing(e.x, e.z, e.rangeRing);
+    }
+
     // Build Outposts first so random trees/rocks never spawn inside them
     for (let i = 0; i < cfg.outposts.length; i++) {
       const op = cfg.outposts[i];
@@ -145,6 +156,11 @@ export class ForestWorld {
     }
     if (cfg.hasCentralSupplyPad) {
       clearings.push({ x: 0, z: 0, r: 11 });
+    }
+    if (cfg.buildings) {
+      for (const b of cfg.buildings) {
+        clearings.push({ x: b.x, z: b.z, r: Math.max(b.w, b.d) * 0.5 + 2.5 });
+      }
     }
     if (cfg.barriers) {
       for (const b of cfg.barriers) {
@@ -404,6 +420,46 @@ export class ForestWorld {
       hitFlash: 0,
       isDragonsTooth: true,
     });
+  }
+
+  // Solid rectangular urban building: a concrete block that blocks tanks and
+  // direct-fire shells (AABB collision registered in this.buildings).
+  _buildBuilding(b) {
+    const w = b.w;
+    const d = b.d;
+    const h = b.h || 9;
+    const mat = makeStyledMaterial(b.color || 0x8d867a, { roughness: 0.96, flatShading: true });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(b.x, h / 2, b.z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+    // Darker rubble roof slab + a thin base plinth for a ruined-concrete read.
+    const roofMat = makeStyledMaterial(0x4d483f, { roughness: 1.0 });
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 1.03, 0.6, d * 1.03), roofMat);
+    roof.position.set(0, h / 2 + 0.25, 0);
+    mesh.add(roof);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, 0.7, d * 1.06), roofMat);
+    plinth.position.set(b.x, 0.35, b.z);
+    plinth.receiveShadow = true;
+    this.group.add(plinth);
+    this.buildings.push({ x: b.x, z: b.z, hw: w / 2, hd: d / 2 });
+  }
+
+  // Mild ground ring telegraphing a static gun's threat range.
+  _buildRangeRing(x, z, radius) {
+    const geo = new THREE.RingGeometry(Math.max(0.5, radius - 0.7), radius, 56);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xd8472f,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(geo, mat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.06, z);
+    this.group.add(ring);
   }
 
   // =========================================================================
@@ -919,6 +975,18 @@ export class ForestWorld {
         const push = minD - d;
         pos.x += (dx / d) * push;
         pos.z += (dz / d) * push;
+      }
+    }
+
+    // Solid rectangular buildings: push the tank out along the axis of least overlap.
+    for (const b of this.buildings) {
+      const dx = pos.x - b.x;
+      const dz = pos.z - b.z;
+      const ox = b.hw + radius - Math.abs(dx);
+      const oz = b.hd + radius - Math.abs(dz);
+      if (ox > 0 && oz > 0) {
+        if (ox < oz) pos.x += dx >= 0 ? ox : -ox;
+        else pos.z += dz >= 0 ? oz : -oz;
       }
     }
 

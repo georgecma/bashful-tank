@@ -59,13 +59,20 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
 - **Off-screen target arrows:** `main.js._updateEdgeMarkers()` (called each frame before
   render; `#edge-markers` div) draws bright red arrows at the screen edge pointing at the
   nearest off-screen enemies — or the remaining outposts once enemies are down — but only
-  when ≤1 are already on screen. Asymmetric insets keep them clear of the top/bottom HUD.
+  when ≤1 are already on screen. Shows at most the **3 nearest** off-screen targets (sorted
+  by distance). Asymmetric insets keep them clear of the top/bottom HUD.
 - **Enemy HP / shots-to-kill:** player shell = 95 base × random 0.85–1.15 (→ 81–109 per
   shot, `_getShellDamage` rolls once at fire). HP is banded by weightClass so, at full
   damage: **light = 1 shot** (≤75 HP: MG nests, scout cars, FlaK/PaK/Nebelwerfer
   emplacements, trucks, Luchs), **medium tanks = 2** (~120–155 HP), **heavy = 3–4**
   (~235–320 HP). Frontal armor on heavies pushes a few to the higher end (angling matters).
   stageScale (×1+id·0.14) still makes later-stage copies tankier.
+- **Frontal glancing (probabilistic ricochet):** on a KV-2 152mm HE *front* hit vs an
+  armored target, there's a chance the shell glances off for 0 damage (bounce + ricochet
+  sparks + "跳弹！" callout). Chance = `FRONTAL_GLANCE_CHANCE[tier]` (medium .22 / heavy .42
+  / super .58) × obliquity, where a perpendicular straight-on hit (`dot`→1) ≈ 0% and a
+  grazing-angle front hit (`dot`→0.58) hits the full chance; Super-HE halves it. Side/rear
+  hits never glance. All in `resolveEnemyDirectionalHit` (`enemies.js`) — rewards flanking.
 - **No caching:** `server.cjs` sends `Cache-Control: no-store` so browser/edge always
   fetch the latest build (Cloudflare shows `cf-cache-status: BYPASS`).
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
@@ -106,6 +113,23 @@ call is active (`family-call/scripts/callstate.ps1`) and re-verify the other hos
   when waiting on the ~2.4s stage-clear → garage transition.
 
 ## State / open threads
+- **Checkpoint respawn:** dying with lives left and hitting 再次出击 (`_retryCurrentStage`)
+  keeps the prepositioned defenders you already destroyed **dead** — only the survivors
+  respawn (reset to full). Implemented by tagging each spawned enemy with `prepIndex` (its
+  index in `cfg.prepositionedEnemies`), snapshotting the dead set on death
+  (`lastRunDeadPrep`), and passing it as `_loadStage(idx, true, keepDeadPrep)` which skips
+  those indices. The pause-menu 重打本关 and Next-Stage still full-reset (no set).
+  NOTE: outposts still fully rebuild on respawn (only enemies are preserved).
+- **Cologne (科隆废墟) PaK guns** sit set-back from the avenue (x=±20 / deeper z) with no
+  ground range-ring telegraph (the cosmetic red `rangeRing` was removed; `range` still
+  governs firing). `_buildRangeRing` + its loop remain but no stage uses `rangeRing` now.
+- **Mission select:** title screen has a 🎯 选择关卡 button (`btn-mission-select`) that
+  expands a 7-button grid (`#mission-list`, one per `STAGE_CONFIGS` stage). Clicking jumps
+  straight into that mission via `startCampaignAt(i)`, which pre-fits the tank with
+  `min(3, idx)` levels on each upgrade track so later missions (e.g. Cologne, idx 5) are
+  playable cold. `startNewCampaign()` is now just `startCampaignAt(0)`.
+- **Title showcase camera** is a gentle bounded sway (`Math.sin(clock*0.12)*0.55`), not a
+  full continuous orbit — the old `clock*0.25` spin was dizzying.
 - Done & live-verified through the public URL: localization, tutorial, 3 on-rails cruises,
   simplified big-font HUD, hosting.
 - Changes committed on branch `zh-localization-and-tutorial`; **not pushed** to

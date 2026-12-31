@@ -345,6 +345,7 @@ class BashfulKV2Game {
       this._unlockAudio();
       this.startNewCampaign();
     });
+    this._setupMissionSelect();
     const btnPause = document.getElementById('btn-pause');
     btnPause.addEventListener('pointerdown', (e) => e.stopPropagation());
     btnPause.addEventListener('click', (e) => {
@@ -411,6 +412,26 @@ class BashfulKV2Game {
     this.hud.showScreen('title');
   }
 
+  // Builds the title-screen mission picker: one button per stage; clicking jumps straight
+  // into that mission. Lets the player replay / practise any level (e.g. Cologne) directly.
+  _setupMissionSelect() {
+    const toggle = document.getElementById('btn-mission-select');
+    const list = document.getElementById('mission-list');
+    if (!toggle || !list) return;
+    STAGE_CONFIGS.forEach((cfg, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mission-btn';
+      b.textContent = `${i + 1} · ${cfg.shortName}`;
+      b.addEventListener('click', () => {
+        this._unlockAudio();
+        this.startCampaignAt(i);
+      });
+      list.appendChild(b);
+    });
+    toggle.addEventListener('click', () => list.classList.toggle('open'));
+  }
+
   _returnToTitle() {
     this.sfx.updateEngine(0, false);
     this.music.setPaused(false);
@@ -456,16 +477,28 @@ class BashfulKV2Game {
     this.buffs = { ...this.stageStartBuffs };
 
     this.mode = 'playing';
-    this._loadStage(this.stageIndex, true);
+    // Keep the defenders already destroyed dead — only the survivors respawn.
+    this._loadStage(this.stageIndex, true, this.lastRunDeadPrep);
     this.hud.showScreen('playing');
     this.hud.showBanner(
-      `🦊 害羞狐狸找到了一辆备用 KV-2，再次出击！（剩余 ${this.lives}${this.lives === 1 ? '' : ''} 辆车）`,
+      `🦊 害羞狐狸找到了一辆备用 KV-2，继续推进！（剩余 ${this.lives} 辆车）`,
       4200
     );
   }
 
   startNewCampaign() {
-    this.stageIndex = 0;
+    this.startCampaignAt(0);
+  }
+
+  /**
+   * Begins a run at an arbitrary stage (mission select). Resets run state; for a
+   * directly-selected later mission (index > 0) it pre-fits the KV-2 with a fair level of
+   * upgrades (~matching how far a player would have progressed) so mid/late missions are
+   * playable from a cold start rather than brutally under-gunned.
+   */
+  startCampaignAt(stageIndex) {
+    const idx = Math.max(0, Math.min(STAGE_CONFIGS.length - 1, stageIndex | 0));
+    this.stageIndex = idx;
     this.lives = this.maxLives;
     this.score = 0;
     this.scrapStars = 0;
@@ -473,14 +506,16 @@ class BashfulKV2Game {
     this.world.treesToppledCount = 0;
     this.combo = 1;
     this.comboTimer = 0;
-    this.upgrades = { loader: 0, armor: 0, engine: 0, heCharge: 0 };
+    const kit = Math.min(3, idx); // pre-fitted upgrades for directly-selected later missions
+    this.upgrades = { loader: kit, armor: kit, engine: kit, heCharge: kit };
     this.buffs = { superHe: 0, espressoTimer: 0, shield: false };
     this._snapshotStageStart();
 
     this.mode = 'playing';
-    this._loadStage(0, true);
+    this._loadStage(idx, true);
     this.hud.showScreen('playing');
-    this.hud.showBanner('第一关：阳光松林空地 —— 清剿所有小兽据点！', 3200);
+    const cfg = STAGE_CONFIGS[idx];
+    this.hud.showBanner(`${cfg.title} —— 出击！`, 3200);
   }
 
   _getReloadDuration() {
@@ -537,7 +572,7 @@ class BashfulKV2Game {
     }
   }
 
-  _loadStage(index, fullHeal) {
+  _loadStage(index, fullHeal, keepDeadPrep = null) {
     this._clearEnemies();
     this.combat.clear();
     this.support.resetForStage();
@@ -576,19 +611,24 @@ class BashfulKV2Game {
     // so enemies exist naturally on the battlefield instead of popping out of thin air!
     this.alertedGroups = new Set();
     this.karlAwakened = false;
-    for (const def of cfg.prepositionedEnemies) {
+    cfg.prepositionedEnemies.forEach((def, i) => {
+      // On a new-tank respawn, defenders the player already destroyed stay dead — only the
+      // survivors come back (reset to full strength). A full restart passes no set -> all spawn.
+      if (keepDeadPrep && keepDeadPrep.has(i)) return;
       this._spawnEnemy(def.type, def.x, def.z, {
         yaw: def.yaw,
         alerted: false,
         groupId: def.groupId,
         alertRadius: def.alertRadius,
+        range: def.range,
         patrolRoute: def.patrolRoute,
         patrolStartIndex: def.patrolStartIndex,
         patrolSpeed: def.patrolSpeed,
         isStarFortCore: def.isStarFortCore,
         guaranteedPickup: def.guaranteedPickup,
+        prepIndex: i,
       });
-    }
+    });
 
     // Pre-placed persistent tactical loot crates (e.g. Stage 4 Central Kill-Zone Supply Cache!)
     if (cfg.staticPickups) {
@@ -664,6 +704,9 @@ class BashfulKV2Game {
     const scaleRank = this.world.stage?.id ?? this.stageIndex;
     const stageScale = 1 + scaleRank * 0.14;
     const enemy = new EnemyEntity(type, x, z, stageScale, options);
+    // Stable index into cfg.prepositionedEnemies (undefined for bosses/escorts/reinforcements),
+    // so a respawn can keep already-killed prepositioned defenders dead.
+    enemy.prepIndex = options.prepIndex;
     this.gameScene.scene.add(enemy.root);
     this.enemies.push(enemy);
     return enemy;
@@ -750,6 +793,11 @@ class BashfulKV2Game {
       if (this.allyRicochetSfxCd <= 0) {
         this.sfx.playRicochet();
         this.allyRicochetSfxCd = 0.45;
+      }
+      // Player 152mm HE glancing off a sloped frontal plate — telegraph "flank them instead!"
+      if (hit.glanced && hitInfo?.sourceKind === 'he152' && this.enemyArmorToastCd <= 0) {
+        this.hud.spawnCallout('跳弹！正面偏转', -6, 'ricochet');
+        this.enemyArmorToastCd = 0.5;
       }
       return { killed: false, bounced: true, zone: hit.zone, mult: 0, finalDamage: 0, tier: hit.tier };
     }
@@ -1065,6 +1113,11 @@ class BashfulKV2Game {
 
     if (this.hp <= 0) {
       this.lives = Math.max(0, this.lives - 1);
+      // Snapshot which prepositioned defenders are already dead so the new-tank respawn can
+      // leave them dead (keep the player's progress) and only bring back the survivors.
+      this.lastRunDeadPrep = new Set(
+        this.enemies.filter((e) => !e.alive && e.prepIndex !== undefined).map((e) => e.prepIndex)
+      );
       this.mode = 'gameover';
       this.sfx.updateEngine(0, false);
       this.music.fadeOutAndStop(0.8);
@@ -1621,7 +1674,9 @@ class BashfulKV2Game {
       this.world.update(dt, this.clock);
       this.gameScene.reticleGroup.visible = false;
       this.gameScene.reloadRing.group.visible = false;
-      const orbitA = this.clock * 0.25;
+      // Gentle bounded sway (±0.55 rad, ~52s period) instead of a full continuous orbit —
+      // shows the KV-2 in 3D without the dizzying spin.
+      const orbitA = Math.sin(this.clock * 0.12) * 0.55;
       this.gameScene.camera.position.set(
         this.playerPos.x + Math.sin(orbitA) * 14,
         10.5,
@@ -1686,7 +1741,7 @@ class BashfulKV2Game {
     }
     el.style.display = 'block';
     offs.sort((a, b) => a.dist - b.dist);
-    const show = offs.slice(0, 4);
+    const show = offs.slice(0, 3);
 
     while (this.edgeMarkerPool.length < show.length) {
       const d = document.createElement('div');
