@@ -134,6 +134,15 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   steps apply/revert incrementally and dispose cleanly on step-down. Step card is a top-center DOM
   overlay (clear of the bottom ground FX). Deliverables (narrated 12-step MP4 + 30s all-on MP4 +
   before/after PNGs + `cine-harness/`) in the d09d99bd… deliverable.
+  - **`?cine=play` — "cinematic but readable" playable preset:** all 12 upgrades on, but gameplay-tuned
+    so the tank/enemies stay legible mid-combat (George found the `?cine=12` all-on look too dark/smoky
+    to actually play). Driven by a `TUNING_PRESETS` table + `applyPreset('play')` (in
+    `cinematicUpgrades.js`); main.js's `?cine` branch special-cases `'play'` → `applyPreset('play')`
+    then `setCineLevel(12)`. The preset lifts step-5 exposure/sun/hemi + thins the sunset fog, thins &
+    shortens step-9 combat smoke, brightens the step-12 grade + eases the vignette; reflections (7),
+    god-rays (10), dynamic lights (8), shake (11) are untouched. `applyPreset` must run BEFORE stepping
+    (apply methods snapshot `this.tuning` at apply time). Before/after PNGs =
+    `before-cine-readable.png` (cine 12) / `after-cine-readable.png` (cine play) in the deliverable.
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
   `main.js._spawnEnemy` reads `world.stage.id` so inserting the tutorial (also `id:0`)
   left stages 2–6 at their exact original balance. Existing stages keep their original
@@ -163,7 +172,7 @@ call is active (`family-call/scripts/callstate.ps1`) and re-verify the other hos
 ## Play-session recording (telemetry + replay)
 Purpose: know whether grandpa (in China) actually plays, for how long, and watch a
 reconstruction afterward.
-- **Client** `src/telemetry.js` — `SessionRecorder`, built in the `BashfulKV2Game`
+- **Client** `src/session-recorder.js` — `SessionRecorder`, built in the `BashfulKV2Game`
   constructor as `this.telemetry`. Generates a session id (timestamp+random), records
   **stats** (session_start, stage_start, kill, player_death, stage_clear,
   victory/gameover, pickup) and a **replay stream** (player sample `s:[x,z,yaw,turretYaw,hp]`
@@ -176,10 +185,11 @@ reconstruction afterward.
   `playerDeath`/`gameEnd`/`stageClear`/`pickup`/`fire` at their sites; 5 Hz `sample` at the
   end of `_updatePlaying`. The recorder **dedupes idle frames** (only emits a sample when the
   player moved/turned/changed hp, plus a 2 s heartbeat) so a 30-min session stays well under
-  ~500 KB. Endpoint: same-origin `/api/telemetry` on tank.yangyzs.com or loopback, else
-  absolute `https://tank.yangyzs.com/api/telemetry` (so the georgecma.github.io mirror posts
-  home too).
-- **Server** `server.cjs` — `POST /api/telemetry` appends each batch as JSONL to
+  ~500 KB. Endpoint: same-origin `/api/play-log` on tank.yangyzs.com or loopback, else
+  absolute `https://tank.yangyzs.com/api/play-log` (so the georgecma.github.io mirror posts
+  home too). (`/api/telemetry` trips ad-block lists; the server keeps it as an alias for stale
+  cached Pages clients.)
+- **Server** `server.cjs` — `POST /api/play-log` (alias `/api/telemetry`) appends each batch as JSONL to
   `data/telemetry/<sid>.jsonl` (sid sanitized to `[A-Za-z0-9_-]`, body capped 512 KB, dir
   capped ~200 MB, all drops silent). Each batch is prefixed with a `_batch` line carrying the
   request's `CF-Connecting-IP` / `CF-IPCountry` (that's how we tell grandpa=CN from George's
@@ -188,8 +198,18 @@ reconstruction afterward.
   (index) and `GET /api/sessions/<id>` (raw JSONL) are **gated by `?k=<key>`** (timing-safe).
 - **Viewer** `replay.html` — static, dependency-free, English. `replay.html?k=<key>` lists
   sessions and plays one back on a 2D top-down canvas: player path + hull/turret heading + HP,
-  fire flashes, enemy spawns/death bursts, a timeline scrubber, 1×/4×/16× speed, and a stats
-  header. Auto-fits world bounds; interpolates player state between 5 Hz samples.
+  fire flashes, enemy spawns, a timeline scrubber, 1×/4×/16× speed, and a stats header. Auto-fits
+  world bounds; interpolates player state between 5 Hz samples.
+  - **Typed death markers:** each enemy death draws a persistent dot + (when fresh) an expanding ring
+    & emoji colored by the kill's `dt` (💥 cookoff / 🔥 burning / 🏃 bail / 💢 breakup / ✦ instant). The
+    `dt` lives on the `kill` stats record; its paired `edeath` (emitted right after, same enemy) carries
+    the position — `parseSession` pairs them FIFO. The legend + a per-type count breakdown in the stats
+    row use the same color/emoji table (`DEATH_TYPES`). Verify PNG = `replay-viewer-deaths.png`.
+  - **Boot-error sessions:** `boot-err-*` beacons (from the index.html boot watchdog's `boot_error`
+    event) render distinctly in the list (⚠ orange entry) and, when opened, show a labeled
+    "⚠ Boot error — no playback" panel with the captured error text + URL + UA instead of an empty
+    replay. Detected by id prefix in the list (server `summarizeSession` also surfaces `bootError` for
+    an inline preview) and by the `boot_error` event in `parseSession`.
 - **Key file** (never committed): `C:\Users\georg\.yangyzs\gate\ygate_tank.key` —
   self-provisioned with a random key on first server start; override via `TANK_GATE_KEY`.
   Share a read link as `https://tank.yangyzs.com/replay.html?k=<key>`.
