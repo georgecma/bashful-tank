@@ -143,6 +143,28 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
     god-rays (10), dynamic lights (8), shake (11) are untouched. `applyPreset` must run BEFORE stepping
     (apply methods snapshot `this.tuning` at apply time). Before/after PNGs =
     `before-cine-readable.png` (cine 12) / `after-cine-readable.png` (cine play) in the deliverable.
+  - **Desktop-resolution perf + visual fix (2027-01-01):** George played `?cine=play` at ~2514×1238
+    logical px @ dpr1.5 and found it laggy + ugly (glittering "lava" ground, flat orange-slab
+    buildings, monochrome-red palette, dark decals reading as holes). **Perf cost model** (profiled
+    vsync-off on the RTX 5070 at that viewport; `d09d99bd…/cine-profile2.mjs`): steps 1–6 are nearly
+    free (≤6.5 ms, 150 fps+); **the dominant cost is step-7 planar reflection — it renders the whole
+    scene a second time (~6 ms/frame)**; combat adds ~+11 ms from the step-9 amplified particles. The
+    CSS color-grade filter (step 12) and capping `renderer.setPixelRatio` both measured **≈0 ms** here
+    — the frame is draw-call/particle-bound, not fill-bound — so **pixel ratio is deliberately left
+    uncapped** (capping only blurs the image for no gain). Fixes: reflection now refreshes **every
+    other frame** (30 Hz water; the previous projected texture persists between updates) — the main
+    perf win; step-9 combat particles scale with new `emberCount`/`muzzleCount` preset knobs (`play`
+    halves them). Result: **cine=play combat 41 → 61 fps, idle 58 → 86 fps** at George's resolution
+    (≥50 fps target met). Visual fixes (all in `cinematicUpgrades.js`, apply to every cine level):
+    ground glitter killed via **anisotropic filtering** on the mud/normal/rough textures (grazing
+    top-down angle was aliasing the speckle), far fewer/lower-contrast speckle, normalScale 2.2→0.8,
+    mud envMapIntensity 1.1→0.3 (matte mud; puddle decals still shine); palette de-reddened by softer
+    sunset lighting (amber sun not pure orange, neutral-warm hemi ground, desaturated fog) + the grade
+    filter stripped of its `sepia`/`hue-rotate` (the monochrome-red culprit, now just mild
+    contrast/saturate/brightness); **buildings get a procedural window-facade overlay** (`_buildFacades`
+    / `_facadeTex`, added in step 2) so they read as ruined structures not slabs; rubble chunks
+    lightened (were near-black "holes") + fewer, AO/track decals softened (lower opacity). Before/after
+    at George's res = `cine-fix-before.png` / `cine-fix-after.png`.
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
   `main.js._spawnEnemy` reads `world.stage.id` so inserting the tutorial (also `id:0`)
   left stages 2–6 at their exact original balance. Existing stages keep their original

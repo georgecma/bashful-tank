@@ -35,18 +35,25 @@ export const CINE_STEPS = [
 // clearly legible mid-fight. Everything else — reflections, god-rays, dynamic lights, shake — is
 // identical between the two. The apply methods read `this.tuning` at apply time, so a preset must be
 // selected BEFORE stepping up (see applyPreset / main.js ?cine=play branch).
+// `emberCount` / `muzzleCount` scale the step-8/9 combat FX (the main combat-frame cost; `play`
+// halves them so fights hold frame-rate at a desktop resolution). Grade filters keep only mild
+// contrast/saturate/brightness — the old sepia + hue-rotate crushed the whole scene into one
+// red-orange channel (the "monochrome" complaint), so they are gone; warmth now comes from the
+// sunset lighting, which preserves hue separation.
 const TUNING_PRESETS = {
   cinematic: {
     exposure: 1.26, sunIntensity: 2.3, hemiIntensity: 0.7, fogDensity: 0.0052,
     smokeCount: 8, smokeScaleBase: 1.1, smokeScaleRand: 0.9, smokeLifeBase: 1.6, smokeLifeRand: 1.2,
-    gradeFilter: 'contrast(1.14) saturate(1.16) brightness(1.04) sepia(0.12) hue-rotate(-6deg)',
-    vignetteAlpha: 0.42,
+    emberCount: 10, muzzleCount: 6,
+    gradeFilter: 'contrast(1.12) saturate(1.05) brightness(1.02)',
+    vignetteAlpha: 0.4,
   },
   play: {
-    exposure: 1.6, sunIntensity: 2.75, hemiIntensity: 1.2, fogDensity: 0.0026,
+    exposure: 1.62, sunIntensity: 2.6, hemiIntensity: 1.25, fogDensity: 0.0024,
     smokeCount: 3, smokeScaleBase: 0.6, smokeScaleRand: 0.5, smokeLifeBase: 0.7, smokeLifeRand: 0.5,
-    gradeFilter: 'contrast(1.06) saturate(1.12) brightness(1.28) sepia(0.06) hue-rotate(-5deg)',
-    vignetteAlpha: 0.22,
+    emberCount: 5, muzzleCount: 3,
+    gradeFilter: 'contrast(1.04) saturate(1.03) brightness(1.14)',
+    vignetteAlpha: 0.2,
   },
 };
 
@@ -136,7 +143,13 @@ export class CinematicUpgrades {
     if (this.level >= 4) this._updateAoBlobs();
     if (this.lightPool.length) this._updateLights(dt);
     if (this.level >= 10 && this.shaftGroup) this._animateShafts();
-    if (this.level >= 7 && this.reflector) this._renderReflection();
+    // Planar reflection renders the whole scene a second time (the single biggest frame cost, ~6ms
+    // at desktop resolution). Water tolerates a 30 Hz mirror, so refresh it every other frame — the
+    // projected texture from the previous frame stays on the plane between updates.
+    if (this.level >= 7 && this.reflector) {
+      this._reflFrame = !this._reflFrame;
+      if (this._reflFrame) this._renderReflection();
+    }
   }
 
   dispose() {
@@ -169,12 +182,14 @@ export class CinematicUpgrades {
     const rub = new THREE.Group();
     const rand = this._seeded(909);
     const geo = new THREE.DodecahedronGeometry(0.5, 0);
-    const mats = [0x5a554c, 0x6b655a, 0x47433b, 0x7a7068].map(
+    // Lighter warm-grey stone so chunks catch the sunset instead of going near-black (black
+    // chunks read as holes punched in the ground at desktop resolution).
+    const mats = [0x837a6c, 0x938a7b, 0x6f675a, 0x9c9283].map(
       (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1.0, flatShading: true })
     );
     this._rubbleMats = mats;
     const half = this.world.stage.mapHalfSize;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 55; i++) {
       const x = (rand() * 2 - 1) * (half - 6);
       const z = (rand() * 2 - 1) * (half - 6);
       if (this._inBuilding(x, z, 1.5)) continue;
@@ -204,13 +219,14 @@ export class CinematicUpgrades {
   _apply2() {
     if (this.mud) {
       this.mud.material.normalMap = this._normalTex();
-      this.mud.material.normalScale.set(2.2, 2.2);
+      this.mud.material.normalScale.set(0.8, 0.8); // gentle relief — high values shimmer at scale
       this.mud.material.needsUpdate = true;
     }
+    this._buildFacades(); // give the flat building slabs ruined-facade surface detail
     // Twin dark grooves pressed along every road = tank tracks stamped into the mud.
     const g = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x2a241c, roughness: 1.0, transparent: true, opacity: 0.72,
+      color: 0x3a332a, roughness: 1.0, transparent: true, opacity: 0.42,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     });
     this._trackMat = mat;
@@ -240,6 +256,38 @@ export class CinematicUpgrades {
     if (this.mud) { this.mud.material.normalMap = null; this.mud.material.needsUpdate = true; }
     this._disposeObj(this.trackGroup); this.group.remove(this.trackGroup); this.trackGroup = null;
     if (this._trackMat) this._trackMat.dispose();
+    this._disposeObj(this.facadeGroup); this.group.remove(this.facadeGroup); this.facadeGroup = null;
+    for (const m of this._facadeMats || []) { if (m.map) m.map.dispose(); m.dispose(); }
+    this._facadeMats = null;
+  }
+
+  // Overlay a ruined-facade texture (window rows, grime streaks, vertical shading gradient) on the
+  // avenue-facing wall of each building so they read as structures, not flat glowing slabs. The map
+  // is unlit (MeshBasic), so it injects neutral window/grime tones that break the uniform orange.
+  _buildFacades() {
+    const tex = this._facadeTex();
+    const g = new THREE.Group();
+    this._facadeMats = [];
+    for (const b of this.world.stage.buildings || []) {
+      const h = b.h || 9;
+      const faceW = b.d;                         // avenue-facing wall spans the building depth
+      const sign = Math.sign(b.x || 1);          // which way the wall faces the central avenue
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex.clone(), transparent: true, opacity: 0.72, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+      mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
+      mat.map.repeat.set(Math.max(2, Math.round(faceW / 6)), Math.max(2, Math.round(h / 4)));
+      mat.map.needsUpdate = true;
+      this._facadeMats.push(mat);
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(faceW, h), mat);
+      plane.position.set(b.x - sign * (b.w / 2 + 0.08), h / 2, b.z);
+      plane.rotation.y = sign > 0 ? -Math.PI / 2 : Math.PI / 2;
+      plane.renderOrder = 2;
+      g.add(plane);
+    }
+    this.group.add(g);
+    this.facadeGroup = g;
   }
 
   // ========================================================================
@@ -251,7 +299,7 @@ export class CinematicUpgrades {
       this.mud.material.roughnessMap = this._roughTex();
       this.mud.material.roughness = 1.0;
       this.mud.material.envMap = this._tex.env;
-      this.mud.material.envMapIntensity = 1.1;
+      this.mud.material.envMapIntensity = 0.3; // matte mud; the puddle decals carry the wet shine
       this.mud.material.needsUpdate = true;
     }
     // Explicit shiny puddle decals guarantee the wet-shine reads even at gameplay zoom.
@@ -317,16 +365,16 @@ export class CinematicUpgrades {
       // toward camera), where it bleeds onto the road and actually reads — a decal centered on the
       // footprint sits mostly hidden under the building.
       const ix = b.x - Math.sign(b.x || 1) * hw * 0.7; // inner edge toward the avenue
-      this._aoMats.push(decal(ix, b.z + hd * 0.5, Math.max(hw, hd) * 0.85, 0.85));
-      this._aoMats.push(decal(b.x, b.z, Math.max(hw, hd) * 0.7, 0.5)); // softer footprint fill
+      this._aoMats.push(decal(ix, b.z + hd * 0.5, Math.max(hw, hd) * 0.85, 0.45));
+      this._aoMats.push(decal(b.x, b.z, Math.max(hw, hd) * 0.7, 0.3)); // softer footprint fill
     }
     const rand = this._seeded(77);
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 20; i++) {
       const half = this.world.stage.mapHalfSize;
       const x = (rand() * 2 - 1) * (half - 8);
       const z = (rand() * 2 - 1) * (half - 8);
       if (this._inBuilding(x, z, 1)) continue;
-      this._aoMats.push(decal(x, z, 1.4 + rand() * 1.6, 0.4));
+      this._aoMats.push(decal(x, z, 1.4 + rand() * 1.6, 0.26));
     }
     this.group.add(g);
     this.aoGroup = g;
@@ -334,7 +382,7 @@ export class CinematicUpgrades {
     // Dynamic contact blobs that track the player + each enemy.
     this._aoBlobTex = tex;
     for (let i = 0; i < 10; i++) {
-      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.6, depthWrite: false, color: 0x000000 });
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.4, depthWrite: false, color: 0x000000 });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), mat);
       m.rotation.x = -Math.PI / 2;
       m.position.y = 0.075;
@@ -389,13 +437,15 @@ export class CinematicUpgrades {
     this.scene.add(dome);
     this.skydome = dome;
 
-    this.scene.background = new THREE.Color(0x3a2230);
-    this.scene.fog = new THREE.FogExp2(0xe7895a, this.tuning.fogDensity);
+    this.scene.background = new THREE.Color(0x4a3a4a);
+    // Desaturated warm fog + a cooler hemi ground fill so greens/browns/skin survive the sunset
+    // instead of collapsing to one orange channel.
+    this.scene.fog = new THREE.FogExp2(0xb48b72, this.tuning.fogDensity);
     this.renderer.toneMappingExposure = this.tuning.exposure;
-    this.gs.sunLight.color.setHex(0xff8a3c);
+    this.gs.sunLight.color.setHex(0xffad6e);   // warm amber, not pure orange
     this.gs.sunLight.intensity = this.tuning.sunIntensity;
-    this.gs.hemiLight.color.setHex(0xffb27a);
-    this.gs.hemiLight.groundColor.setHex(0x34222c);
+    this.gs.hemiLight.color.setHex(0xffc79e);
+    this.gs.hemiLight.groundColor.setHex(0x4a463f); // neutral-warm bounce, lifts shadow hue
     this.gs.hemiLight.intensity = this.tuning.hemiIntensity;
 
     // Regenerate the reflection sky (sunset) so puddles/flood mirror the new sky.
@@ -729,7 +779,7 @@ export class CinematicUpgrades {
       self._orig.muzzle(pos, dir, scale);
       if (self.level >= 8) self._flashLight(pos.x, pos.y, pos.z, 0xffd27a, 9 * scale, 0.12);
       if (self.level >= 9) {
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < (self.tuning.muzzleCount || 6); i++) {
           combat._spawnParticle({
             pos: pos.clone().addScaledVector(dir, 0.3),
             vel: new THREE.Vector3(dir.x * (6 + Math.random() * 8) + (Math.random() - 0.5) * 5, 1.5 + Math.random() * 3, dir.z * (6 + Math.random() * 8) + (Math.random() - 0.5) * 5),
@@ -745,7 +795,7 @@ export class CinematicUpgrades {
       if (self.level >= 8) self._flashLight(pos.x, pos.y + 0.4, pos.z, isSuper ? 0xffd24a : 0xff7a2a, 16 * scale, 0.26);
       if (self.level >= 9) {
         // Ember sparks + lingering smoke column layered on the stock burst.
-        for (let i = 0; i < Math.round(10 * scale); i++) {
+        for (let i = 0; i < Math.round((self.tuning.emberCount || 10) * scale); i++) {
           const a = Math.random() * Math.PI * 2;
           const sp = 3 + Math.random() * 8 * scale;
           combat._spawnParticle({
@@ -824,6 +874,10 @@ export class CinematicUpgrades {
     return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
   }
 
+  _maxAniso() {
+    try { return this.renderer.capabilities.getMaxAnisotropy(); } catch (e) { return 1; }
+  }
+
   _inBuilding(x, z, pad = 0) {
     for (const b of this.world.stage.buildings || []) {
       if (Math.abs(x - b.x) < b.w / 2 + pad && Math.abs(z - b.z) < b.d / 2 + pad) return true;
@@ -840,23 +894,26 @@ export class CinematicUpgrades {
     const ctx = c.getContext('2d');
     const rand = this._seeded(4242);
     ctx.fillStyle = '#4b453c'; ctx.fillRect(0, 0, size, size);
+    // Big soft mud patches carry the read; keep them dominant so the ground looks like mud, not
+    // high-frequency static. More large low-contrast blobs, fewer tiny chips.
     const patches = ['#3c372f', '#57503f', '#2f2a22', '#6a5f4c', '#413a30'];
-    for (let i = 0; i < 900; i++) {
-      ctx.globalAlpha = 0.12 + rand() * 0.28;
+    for (let i = 0; i < 1100; i++) {
+      ctx.globalAlpha = 0.1 + rand() * 0.22;
       ctx.fillStyle = patches[Math.floor(rand() * patches.length)];
-      const r = 10 + rand() * 70;
+      const r = 18 + rand() * 90;
       ctx.beginPath(); ctx.arc(rand() * size, rand() * size, r, 0, Math.PI * 2); ctx.fill();
     }
-    // Rubble speckle (light chips + dark pits).
-    for (let i = 0; i < 4200; i++) {
-      ctx.globalAlpha = 0.3 + rand() * 0.5;
-      ctx.fillStyle = rand() > 0.5 ? '#7c7363' : '#26221c';
-      const w = 2 + rand() * 6, h = 2 + rand() * 6;
+    // Rubble speckle: far fewer, lower contrast + lower alpha so it reads as grit, not glitter.
+    for (let i = 0; i < 1300; i++) {
+      ctx.globalAlpha = 0.12 + rand() * 0.22;
+      ctx.fillStyle = rand() > 0.5 ? '#6a6356' : '#34302a';
+      const w = 2 + rand() * 5, h = 2 + rand() * 5;
       ctx.fillRect(rand() * size, rand() * size, w, h);
     }
     ctx.globalAlpha = 1;
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4); t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = this._maxAniso(); // grazing top-down angle — anisotropy kills the shimmer/glitter
     this._tex.mud = t; return t;
   }
 
@@ -896,7 +953,8 @@ export class CinematicUpgrades {
     }
     ctx.putImageData(img, 0, 0);
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5);
+    t.anisotropy = this._maxAniso();
     this._tex.normal = t; return t;
   }
 
@@ -916,7 +974,8 @@ export class CinematicUpgrades {
       ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4);
+    t.anisotropy = this._maxAniso();
     this._tex.rough = t; return t;
   }
 
@@ -932,6 +991,45 @@ export class CinematicUpgrades {
     ctx.fillStyle = grd; ctx.fillRect(0, 0, size, size);
     const t = new THREE.CanvasTexture(c);
     this._tex.radial = t; return t;
+  }
+
+  // One wall-panel cell: a dark window with an occasional warm-lit one, framed by masonry, plus a
+  // vertical grime streak and a top-light → bottom-dark gradient. Tiled across each facade.
+  _facadeTex() {
+    if (this._tex.facade) return this._tex.facade;
+    const size = 128;
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const rand = this._seeded(2024);
+    ctx.clearRect(0, 0, size, size);
+    // Masonry recess around a central window opening.
+    ctx.fillStyle = 'rgba(30,27,24,0.55)'; ctx.fillRect(0, 0, size, size);
+    const m = 26;
+    const lit = rand() > 0.72;
+    ctx.fillStyle = lit ? 'rgba(255,196,120,0.85)' : 'rgba(14,15,18,0.92)';
+    ctx.fillRect(m, m, size - 2 * m, size - 2 * m);
+    // Window mullions.
+    ctx.strokeStyle = 'rgba(20,18,16,0.9)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(size / 2, m); ctx.lineTo(size / 2, size - m);
+    ctx.moveTo(m, size / 2); ctx.lineTo(size - m, size / 2);
+    ctx.stroke();
+    // Grime streaks dribbling down from the sill.
+    for (let i = 0; i < 4; i++) {
+      const x = m + rand() * (size - 2 * m);
+      ctx.fillStyle = 'rgba(10,9,8,' + (0.1 + rand() * 0.18).toFixed(2) + ')';
+      ctx.fillRect(x, size / 2, 2 + rand() * 4, size / 2 - 2);
+    }
+    // Vertical shading: brighter near the top, darker (rubble-stained) at the base.
+    const grd = ctx.createLinearGradient(0, 0, 0, size);
+    grd.addColorStop(0, 'rgba(255,230,200,0.10)');
+    grd.addColorStop(0.5, 'rgba(0,0,0,0)');
+    grd.addColorStop(1, 'rgba(0,0,0,0.32)');
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, size, size);
+    const t = new THREE.CanvasTexture(c);
+    t.anisotropy = this._maxAniso();
+    t.colorSpace = THREE.SRGBColorSpace;
+    this._tex.facade = t; return t;
   }
 
   _skyTex() {
