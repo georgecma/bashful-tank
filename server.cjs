@@ -143,6 +143,7 @@ function summarizeSession(file) {
     if (typeof o.t === 'number' && o.t > out.lastT) out.lastT = o.t;
     switch (o.e) {
       case 'session_start': out.start = o.recv || null; out.ua = o.ua; out.origin = o.origin; break;
+      case 'boot_error': out.bootError = o.err || '(no error text captured)'; break;
       case 'stage_start': out.stages.push(o.title || o.battleId || ('#' + o.idx)); break;
       case 'kill': out.kills++; break;
       case 'player_death': out.deaths++; break;

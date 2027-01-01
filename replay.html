@@ -19,6 +19,10 @@
   .sess { padding:9px 10px; border-radius:9px; cursor:pointer; border:1px solid transparent; margin-bottom:6px; }
   .sess:hover { background:#1c2638; }
   .sess.active { border-color:var(--accent); background:#1a2842; }
+  .sess.booterr { border-color:#7a4a2a; background:#241a12; }
+  .sess.booterr:hover { background:#2e2016; }
+  .sess.booterr.active { border-color:#ff9a4a; }
+  .sess .warn { color:#ffb07a; font-weight:700; }
   .sess .top { display:flex; justify-content:space-between; gap:8px; font-size:13px; }
   .sess .meta { color:var(--dim); font-size:11.5px; margin-top:3px; }
   .flag { font-weight:700; }
@@ -69,10 +73,14 @@
         <button class="spd" data-s="16">16×</button>
       </div>
       <div class="legend">
-        <span><i style="background:var(--fox)"></i>Player tank + path</span>
+        <span><i style="background:var(--fox)"></i>Player + path</span>
         <span><i style="background:var(--enemy)"></i>Enemy (alive)</span>
         <span><i style="background:#ffd36a"></i>Fire flash</span>
-        <span><i style="background:#8a93a6"></i>Enemy destroyed</span>
+        <span><i style="background:#ff6a2a"></i>💥 Cook-off</span>
+        <span><i style="background:#ff3b2f"></i>🔥 Burning</span>
+        <span><i style="background:#49d0ff"></i>🏃 Bail-out</span>
+        <span><i style="background:#c06bff"></i>💢 Break-up</span>
+        <span><i style="background:#8a93a6"></i>✦ Destroyed</span>
       </div>
       <div class="statgrid" id="stats"></div>
     </div>
@@ -93,6 +101,18 @@ let speed = 1, playing = false, curT = 0, dur = 0, lastRaf = 0;
 let model = null;        // parsed session for playback
 let activeId = null;
 
+// Enemy death types (the kill event's `dt`): on-map color + emoji + label.
+const DEATH_TYPES = {
+  cookoff: { color:'#ff6a2a', emoji:'💥', label:'Cook-off' },
+  burning: { color:'#ff3b2f', emoji:'🔥', label:'Burning' },
+  bail:    { color:'#49d0ff', emoji:'🏃', label:'Bail-out' },
+  breakup: { color:'#c06bff', emoji:'💢', label:'Break-up' },
+  instant: { color:'#8a93a6', emoji:'✦', label:'Destroyed' },
+};
+const DEATH_ORDER = ['cookoff','burning','bail','breakup','instant'];
+function deathInfo(dt){ return DEATH_TYPES[dt] || DEATH_TYPES.instant; }
+function isBootErrId(id){ return String(id||'').indexOf('boot-err-')===0; }
+
 function fmt(ms){ ms=Math.max(0,ms|0); const s=Math.floor(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 function esc(s){ return String(s==null?'':s).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])); }
 
@@ -112,13 +132,22 @@ function renderList(sessions){
   if(!sessions.length){ sessionsEl.innerHTML='<div class="hint">No sessions recorded yet.</div>'; return; }
   sessionsEl.innerHTML='';
   for(const s of sessions){
-    const d=document.createElement('div'); d.className='sess'+(s.id===activeId?' active':'');
-    const when = s.start ? new Date(s.start).toLocaleString() : '(time n/a)';
+    const d=document.createElement('div');
+    const boot = isBootErrId(s.id) || !!s.bootError;
     const cn = (s.country==='CN');
-    d.innerHTML = `<div class="top"><span>${esc(when)}</span>`+
-      `<span class="flag ${cn?'cn':''}">${esc(s.country||'—')}</span></div>`+
-      `<div class="meta">${fmt(s.durationMs)} · kills ${s.kills||0} · deaths ${s.deaths||0}`+
-      ` · ${s.outcome?esc(s.outcome):'—'}<br>${esc((s.stages||[]).join(' › ')||'no stage')}</div>`;
+    const when = s.start ? new Date(s.start).toLocaleString() : '(time n/a)';
+    d.className='sess'+(s.id===activeId?' active':'')+(boot?' booterr':'');
+    if(boot){
+      const preview = s.bootError ? esc(String(s.bootError).slice(0,80)) : 'open to see captured error';
+      d.innerHTML = `<div class="top"><span class="warn">⚠ Boot error</span>`+
+        `<span class="flag ${cn?'cn':''}">${esc(s.country||'—')}</span></div>`+
+        `<div class="meta">${esc(when)}<br>${preview}</div>`;
+    } else {
+      d.innerHTML = `<div class="top"><span>${esc(when)}</span>`+
+        `<span class="flag ${cn?'cn':''}">${esc(s.country||'—')}</span></div>`+
+        `<div class="meta">${fmt(s.durationMs)} · kills ${s.kills||0} · deaths ${s.deaths||0}`+
+        ` · ${s.outcome?esc(s.outcome):'—'}<br>${esc((s.stages||[]).join(' › ')||'no stage')}</div>`;
+    }
     d.onclick=()=>selectSession(s.id);
     sessionsEl.appendChild(d);
   }
@@ -142,20 +171,27 @@ function renderActive(){ for(const el of sessionsEl.children) el.classList.remov
 
 function parseSession(text){
   const m={samples:[],fires:[],spawns:[],deaths:new Map(),stages:[],info:{},country:null,ip:null,
-    kills:0,deaths_n:0,fires_n:0,cleared:0,outcome:null,dur:0,minX:1e9,maxX:-1e9,minZ:1e9,maxZ:-1e9};
+    kills:0,deaths_n:0,fires_n:0,cleared:0,outcome:null,dur:0,minX:1e9,maxX:-1e9,minZ:1e9,maxZ:-1e9,
+    deathCounts:{cookoff:0,burning:0,bail:0,breakup:0,instant:0},isBootErr:false,bootError:null};
   const ext=(x,z)=>{ if(x<m.minX)m.minX=x; if(x>m.maxX)m.maxX=x; if(z<m.minZ)m.minZ=z; if(z>m.maxZ)m.maxZ=z; };
+  // The 'kill' stats record carries the death type (dt); its paired 'edeath' (same enemy, emitted
+  // right after) carries the position. Pair them FIFO — they're always 1:1 and adjacent.
+  const pendingDt=[];
   for(const line of text.split('\n')){
     if(!line) continue; let o; try{o=JSON.parse(line);}catch{continue;}
     const t=o.t||0; if(t>m.dur) m.dur=t;
     switch(o.e){
       case '_batch': if(o.country)m.country=o.country; if(o.ip)m.ip=o.ip; break;
       case 'session_start': m.info={ua:o.ua,origin:o.origin,url:o.url,sw:o.sw,sh:o.sh}; break;
+      case 'boot_error': m.isBootErr=true; m.bootError=o.err||'(no error text captured)'; if(o.url)m.info.url=o.url; if(o.ua)m.info.ua=o.ua; break;
       case 'stage_start': m.stages.push({t,title:o.title||o.battleId||('#'+o.idx),mode:o.mode}); break;
       case 's': { const s=o.s; const samp={t,x:s[0],z:s[1],yaw:s[2],tyaw:s[3],hp:s[4]}; m.samples.push(samp); ext(s[0],s[1]); break; }
       case 'fire': m.fires.push({t}); m.fires_n++; break;
       case 'espawn': m.spawns.push({t,id:o.id,et:o.et,x:o.x,z:o.z}); ext(o.x,o.z); break;
-      case 'edeath': m.deaths.set(o.id,{t,x:o.x,z:o.z}); ext(o.x,o.z); m.kills++; break;
-      case 'kill': break; // counted via edeath; 'kill' is the stats twin
+      case 'kill': pendingDt.push(o.dt||'instant'); break; // stats twin of edeath; carries the death type
+      case 'edeath': { const dt=pendingDt.length?pendingDt.shift():'instant';
+        m.deaths.set(o.id,{t,x:o.x,z:o.z,dt}); ext(o.x,o.z); m.kills++;
+        m.deathCounts[dt]=(m.deathCounts[dt]||0)+1; break; }
       case 'player_death': m.deaths_n++; break;
       case 'stage_clear': m.cleared++; break;
       case 'victory': m.outcome='victory'; break;
@@ -189,6 +225,7 @@ function draw(){
   const w=cv.width,h=cv.height; ctx.clearRect(0,0,w,h);
   ctx.fillStyle='#0b1018'; ctx.fillRect(0,0,w,h);
   if(!model){ return; }
+  if(model.isBootErr){ drawBootError(model); return; }
   const T=transform();
   // grid
   ctx.strokeStyle='#161f30'; ctx.lineWidth=1;
@@ -201,15 +238,25 @@ function draw(){
   for(const s of model.samples){ if(s.t>curT) break; const px=T.X(s.x),pz=T.Z(s.z); if(!started){ctx.moveTo(px,pz);started=true;} else ctx.lineTo(px,pz); }
   ctx.stroke();
 
-  // enemies: alive at curT (spawned, not yet dead) + recent death bursts
+  // enemies still alive at curT (spawned, no death yet / death still in the future)
   for(const sp of model.spawns){ if(sp.t>curT) continue; const d=model.deaths.get(sp.id);
-    if(d && d.t<=curT){ // death burst for ~0.9s
-      const age=curT-d.t; if(age<900){ const r=5+age/90; ctx.strokeStyle='rgba(138,147,166,'+(1-age/900).toFixed(2)+')'; ctx.lineWidth=2;
-        ctx.beginPath(); ctx.arc(T.X(d.x),T.Z(d.z),r,0,7); ctx.stroke(); }
-      continue;
-    }
+    if(d && d.t<=curT) continue; // dead — drawn as a typed death marker below
     ctx.fillStyle='#ff6a5c'; ctx.beginPath(); ctx.arc(T.X(sp.x),T.Z(sp.z),4,0,7); ctx.fill();
   }
+  // enemy deaths, colored + labeled by type: a persistent small dot (so the whole run's kill
+  // spread & mix is visible) plus a short-lived expanding ring + emoji when freshly killed.
+  ctx.save(); ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(const d of model.deaths.values()){ if(d.t>curT) continue;
+    const info=deathInfo(d.dt); const dx=T.X(d.x),dz=T.Z(d.z); const age=curT-d.t;
+    ctx.globalAlpha=0.9; ctx.fillStyle=info.color; ctx.beginPath(); ctx.arc(dx,dz,3.5,0,7); ctx.fill();
+    if(age<1100){ const k=age/1100;
+      ctx.globalAlpha=1-k; ctx.strokeStyle=info.color; ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.arc(dx,dz,5+k*15,0,7); ctx.stroke();
+      ctx.font='15px system-ui'; ctx.fillStyle=info.color; ctx.fillText(info.emoji, dx, dz-15-k*8);
+    }
+    ctx.globalAlpha=1;
+  }
+  ctx.restore();
 
   // fire flashes within 180ms before curT
   const p=playerAt(curT);
@@ -239,13 +286,49 @@ function draw(){
 }
 
 function renderStats(){
-  const m=model; const cells=[
+  const m=model;
+  if(m.isBootErr){ renderBootStats(m); return; }
+  const cells=[
     ['Duration',fmt(m.dur)],['Country',m.country||'—'],['Outcome',m.outcome||'—'],
     ['Enemies killed',m.kills],['Player deaths',m.deaths_n],['Shots fired',m.fires_n],
     ['Stages reached',m.stages.length],['Stages cleared',m.cleared],['Samples',m.samples.length],
   ];
+  // Per-death-type breakdown (only types that actually occurred), colored to match the markers.
+  const dcells = DEATH_ORDER.filter(k=>m.deathCounts[k]>0).map(k=>{ const i=DEATH_TYPES[k];
+    return `<div class="stat"><div class="k">${i.emoji} ${esc(i.label)}</div>`+
+           `<div class="v" style="color:${i.color}">${m.deathCounts[k]}</div></div>`; }).join('');
   statsEl.innerHTML = cells.map(c=>`<div class="stat"><div class="k">${esc(c[0])}</div><div class="v">${esc(c[1])}</div></div>`).join('')
+    + dcells
     + (m.info.ua?`<div class="stat" style="grid-column:1/-1"><div class="k">User agent</div><div class="v" style="font-size:12px;font-weight:400">${esc(m.info.ua)}</div></div>`:'');
+}
+function renderBootStats(m){
+  statsEl.innerHTML =
+    `<div class="stat" style="grid-column:1/-1;border-color:#7a4a2a"><div class="k">⚠ Captured error</div>`+
+      `<div class="v" style="font-size:14px;font-weight:600;color:#ffb07a">${esc(m.bootError||'(none)')}</div></div>`+
+    `<div class="stat"><div class="k">Type</div><div class="v">Boot error</div></div>`+
+    `<div class="stat"><div class="k">Country</div><div class="v">${esc(m.country||'—')}</div></div>`+
+    (m.info.url?`<div class="stat" style="grid-column:1/-1"><div class="k">URL</div><div class="v" style="font-size:12px;font-weight:400">${esc(m.info.url)}</div></div>`:'')+
+    (m.info.ua?`<div class="stat" style="grid-column:1/-1"><div class="k">User agent</div><div class="v" style="font-size:12px;font-weight:400">${esc(m.info.ua)}</div></div>`:'');
+}
+// Boot-error sessions have no replay stream — draw a labeled notice instead of an empty playback.
+function drawBootError(m){
+  const w=cv.width,h=cv.height;
+  ctx.fillStyle='#160f0a'; ctx.fillRect(0,0,w,h);
+  ctx.textAlign='center';
+  ctx.fillStyle='#ffb07a'; ctx.font='26px system-ui';
+  ctx.fillText('⚠ Boot error — no playback', w/2, 64);
+  ctx.fillStyle='#e8eef8'; ctx.font='15px system-ui';
+  const err=m.bootError||'(no error text captured)';
+  let y=112; const maxW=w-90; let line='';
+  for(const word of err.split(/\s+/)){
+    const test=line?line+' '+word:word;
+    if(ctx.measureText(test).width>maxW && line){ ctx.fillText(line,w/2,y); y+=22; line=word; }
+    else line=test;
+  }
+  if(line) ctx.fillText(line,w/2,y);
+  if(m.info.url){ ctx.fillStyle='#93a4c0'; ctx.font='12px system-ui'; ctx.fillText(String(m.info.url).slice(0,90), w/2, y+34); }
+  ctx.textAlign='left';
+  clockEl.textContent='— / —'; scrub.value=0;
 }
 
 function tick(ts){
