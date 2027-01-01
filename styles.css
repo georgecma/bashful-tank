@@ -2449,19 +2449,28 @@ body.touch-ui .banner-toast {
   cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2244%22%20height%3D%2244%22%20viewBox%3D%220%200%2044%2044%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%231a1206%22%20stroke-width%3D%226.5%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2222%22%20cy%3D%2222%22%20r%3D%2213%22%2F%3E%3Cline%20x1%3D%2222%22%20y1%3D%222%22%20x2%3D%2222%22%20y2%3D%2212%22%2F%3E%3Cline%20x1%3D%2222%22%20y1%3D%2232%22%20x2%3D%2222%22%20y2%3D%2242%22%2F%3E%3Cline%20x1%3D%222%22%20y1%3D%2222%22%20x2%3D%2212%22%20y2%3D%2222%22%2F%3E%3Cline%20x1%3D%2232%22%20y1%3D%2222%22%20x2%3D%2242%22%20y2%3D%2222%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23ffd21e%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2222%22%20cy%3D%2222%22%20r%3D%2213%22%2F%3E%3Cline%20x1%3D%2222%22%20y1%3D%222%22%20x2%3D%2222%22%20y2%3D%2212%22%2F%3E%3Cline%20x1%3D%2222%22%20y1%3D%2232%22%20x2%3D%2222%22%20y2%3D%2242%22%2F%3E%3Cline%20x1%3D%222%22%20y1%3D%2222%22%20x2%3D%2212%22%20y2%3D%2222%22%2F%3E%3Cline%20x1%3D%2232%22%20y1%3D%2222%22%20x2%3D%2242%22%20y2%3D%2222%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2222%22%20cy%3D%2222%22%20r%3D%222.6%22%20fill%3D%22%23ff3b2f%22%20stroke%3D%22%231a1206%22%20stroke-width%3D%221.4%22%2F%3E%3C%2Fsvg%3E") 22 22, crosshair;
 }
 
-/* Suppression vignette (item 7): when MG fire is hitting the tank, a soft dark vignette closes in
-   from the screen edges (the "vision ports rattling" read). Radial gradient keeps the HUD centre
-   fully clear; opacity is driven from main.js (capped ~0.45). Non-interactive overlay above the
-   3D canvas but below the HUD panels/callouts. */
+/* Suppression v2 (round 3 item 1): under MG fire the screen EDGES get BLURRED + darker + slightly
+   desaturated while the CENTRE stays sharp and playable — readable "pressure". A radial CSS `mask`
+   carves a clear centre so both the edge-darkening (this element's background) AND the real blur
+   (`backdrop-filter`, set per-frame from main.js) only affect the outer ring. main.js ramps the
+   blur radius / brightness / saturate with suppression (capped so it never blinds) and drops the
+   backdrop-filter to `none` when idle so it costs nothing out of combat. Above the 3D canvas,
+   below the HUD panels/callouts. */
 .suppression-vignette {
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0;
   z-index: 3;
-  background: radial-gradient(ellipse 72% 78% at 50% 50%,
-    rgba(6, 4, 2, 0) 46%,
-    rgba(6, 4, 2, 0.55) 78%,
-    rgba(4, 3, 2, 0.95) 100%);
+  background: radial-gradient(ellipse 66% 70% at 50% 50%,
+    rgba(4, 3, 2, 0) 40%,
+    rgba(5, 3, 2, 0.5) 72%,
+    rgba(2, 1, 1, 0.95) 100%);
+  /* Clear sharp centre; edge ring takes the darken + blur. */
+  -webkit-mask-image: radial-gradient(ellipse 58% 62% at 50% 50%,
+    transparent 36%, rgba(0, 0, 0, 0.55) 60%, #000 100%);
+  mask-image: radial-gradient(ellipse 58% 62% at 50% 50%,
+    transparent 36%, rgba(0, 0, 0, 0.55) 60%, #000 100%);
+  will-change: backdrop-filter, opacity;
   transition: opacity 90ms linear;
 }

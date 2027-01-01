@@ -1186,7 +1186,11 @@ class BashfulKV2Game {
   _resetSuppression() {
     this.suppression = 0;
     this._suppressedOnce = false;
-    if (this.suppressionEl) this.suppressionEl.style.opacity = '0';
+    if (this.suppressionEl) {
+      this.suppressionEl.style.opacity = '0';
+      this.suppressionEl.style.backdropFilter = 'none';
+      this.suppressionEl.style.webkitBackdropFilter = 'none';
+    }
     this.gameScene.suppressionZoom = 1.0;
   }
 
@@ -1202,7 +1206,27 @@ class BashfulKV2Game {
   _updateSuppression(dt) {
     if (this.suppression > 0) this.suppression = Math.max(0, this.suppression - dt / 1.9);
     const s = this.suppression;
-    if (this.suppressionEl) this.suppressionEl.style.opacity = (s * 0.45).toFixed(3); // cap 45% edge
+    const el = this.suppressionEl;
+    if (el) {
+      if (s <= 0.002) {
+        // Idle: drop both the darken overlay AND the backdrop-filter so it costs nothing.
+        el.style.opacity = '0';
+        if (el.style.backdropFilter !== 'none') {
+          el.style.backdropFilter = 'none';
+          el.style.webkitBackdropFilter = 'none';
+        }
+      } else {
+        // Edge blur + darken + desaturation ramp with pressure; the CSS mask keeps the centre
+        // sharp. Capped (blur ≤ ~9px, brightness floor 0.5) so heavy fire never fully blinds.
+        const blur = (s * 9).toFixed(1);
+        const bright = (1 - s * 0.5).toFixed(3);
+        const sat = (1 - s * 0.45).toFixed(3);
+        const f = `blur(${blur}px) brightness(${bright}) saturate(${sat})`;
+        el.style.backdropFilter = f;
+        el.style.webkitBackdropFilter = f;
+        el.style.opacity = Math.min(1, 0.28 + s * 0.8).toFixed(3);
+      }
+    }
     this.gameScene.suppressionZoom = 1 - s * 0.015; // up to ~1.5% zoom-in at max suppression
     if (s <= 0.001) this._suppressedOnce = false; // re-announce on the next engagement
   }

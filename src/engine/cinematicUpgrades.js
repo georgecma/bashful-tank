@@ -49,11 +49,13 @@ const TUNING_PRESETS = {
     vignetteAlpha: 0.4,
   },
   play: {
-    exposure: 1.62, sunIntensity: 2.6, hemiIntensity: 1.25, fogDensity: 0.0024,
+    exposure: 1.66, sunIntensity: 2.6, hemiIntensity: 1.32, fogDensity: 0.0022,
     smokeCount: 3, smokeScaleBase: 0.6, smokeScaleRand: 0.5, smokeLifeBase: 0.7, smokeLifeRand: 0.5,
     emberCount: 5, muzzleCount: 3,
-    gradeFilter: 'contrast(1.04) saturate(1.03) brightness(1.14)',
-    vignetteAlpha: 0.2,
+    // Lift brightness/saturation so the new whitewashed masonry reads white-ish at dusk (item 5),
+    // not mud-brown — the sunset warmth stays in the lighting, not crushed into the grade.
+    gradeFilter: 'contrast(1.05) saturate(1.09) brightness(1.18)',
+    vignetteAlpha: 0.18,
   },
 };
 
@@ -284,7 +286,9 @@ export class CinematicUpgrades {
       const faceW = b.d;                         // avenue-facing wall spans the building depth
       const sign = Math.sign(b.x || 1);          // which way the wall faces the central avenue
       const mat = new THREE.MeshBasicMaterial({
-        map: tex.clone(), transparent: true, opacity: 0.72, depthWrite: false,
+        // Eased from 0.72: the stock walls now carry a baked masonry+window facade, so this cine
+        // overlay only lightly adds grime/shading detail — keep the whitewash reading through.
+        map: tex.clone(), transparent: true, opacity: 0.4, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       });
       mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;

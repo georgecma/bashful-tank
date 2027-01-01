@@ -335,21 +335,35 @@ export class ForestWorld {
   }
 
   _buildRoadNetwork(cfg) {
+    // Cologne (the only stage with buildings) paves its avenue/streets in grey cobble/pavement,
+    // not the mud-brown dirt track (item 5 — "mud confined to craters/edges").
+    const isUrban = !!(cfg.buildings && cfg.buildings.length);
     const roadColor = cfg.hasSnow
       ? 0xaabccc
       : cfg.isStarFort
         ? 0x676b6e
-        : cfg.id === 3
-          ? 0x7a684e
-          : cfg.id === 1
-            ? 0x8f7147
-            : 0x8a704c;
+        : isUrban
+          ? 0x9a9b9d
+          : cfg.id === 3
+            ? 0x7a684e
+            : cfg.id === 1
+              ? 0x8f7147
+              : 0x8a704c;
     const roadMat = new THREE.MeshStandardMaterial({
       // Roads are a plain material built from a fixed hex (not via makeStyledMaterial), so grade
       // the chosen color directly under the active treatment (identity when none).
       color: gradeArtHex(roadColor),
-      roughness: 0.96,
+      roughness: isUrban ? 0.88 : 0.96,
     });
+    if (isUrban) {
+      const tex = this._cologneTex || (this._cologneTex = {});
+      const cob = (tex.cobble || (tex.cobble = this._cobbleTex())).clone();
+      cob.wrapS = cob.wrapT = THREE.RepeatWrapping;
+      cob.repeat.set(3, 3);
+      cob.needsUpdate = true;
+      roadMat.map = cob;
+      roadMat.needsUpdate = true;
+    }
     const halfW = cfg.roadWidth || 3.8;
     const paths = cfg.roads || [[[0, cfg.playerStart.z + 4], [0, -cfg.mapHalfSize - 10]]];
 
@@ -688,31 +702,216 @@ export class ForestWorld {
     const w = b.w;
     const d = b.d;
     const h = b.h || 9;
-    const mat = makeStyledMaterial(b.color || 0x8d867a, { roughness: 0.96, flatShading: true });
+    const tex = this._cologneTex || (this._cologneTex = {});
+
+    // Whitewashed / grey-wash MASONRY walls with a ruined window facade baked into the wall map
+    // (stock AND cine — George's "traditional European housing" pass, item 5). The map carries the
+    // masonry courses + window rows; a near-white base colour lets the light grey-wash read true.
+    const wallTex = tex.wall || (tex.wall = this._masonryWallTex());
+    const mat = makeStyledMaterial(b.color || 0xe7e3d8, { roughness: 0.95, flatShading: true });
+    const wallMap = wallTex.clone();
+    wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping;
+    wallMap.repeat.set(Math.max(1, Math.round(w / 12)), Math.max(1, Math.round(h / 6)));
+    wallMap.needsUpdate = true;
+    mat.map = wallMap;
+    mat.needsUpdate = true;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(b.x, h / 2, b.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.group.add(mesh);
-    // Darker rubble roof slab + a thin base plinth for a ruined-concrete read.
-    const roofMat = makeStyledMaterial(0x4d483f, { roughness: 1.0 });
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 1.03, 0.6, d * 1.03), roofMat);
-    roof.position.set(0, h / 2 + 0.25, 0);
-    mesh.add(roof);
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, 0.7, d * 1.06), roofMat);
+
+    // Thin pale stone base plinth (keeps the ruined-masonry read at the base; rubble piles from
+    // _scatterUrbanRubble still ring it for the "ruin damage").
+    const plinthMat = makeStyledMaterial(0xb8b2a4, { roughness: 1.0 });
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w * 1.05, 0.7, d * 1.05), plinthMat);
     plinth.position.set(b.x, 0.35, b.z);
     plinth.receiveShadow = true;
     this.group.add(plinth);
+
+    // Pitched TERRACOTTA TILED roof (visible tile rows + a ridge line) — the single biggest
+    // "European town" cue. Built in the building's local frame on top of the walls.
+    const roofTex = tex.roof || (tex.roof = this._roofTileTex());
+    const { group: roof, mats: roofMats } = this._buildGableRoof(b, h, roofTex);
+    this.group.add(roof);
+
     // Record mesh + per-building materials so the game can fade a building that occludes the
-    // street view between the angled camera and the player (overhang transparency). Each building
-    // already owns unique material instances (makeStyledMaterial news per call), so fading one
-    // never touches another. `fadeMats`/`fadeParts` + live `fade` state drive the lerp in main.js.
+    // street view between the angled camera and the player (overhang transparency, items 1-amend & 7).
+    // Each building owns unique material instances, so fading one never touches another.
     this.buildings.push({
       x: b.x, z: b.z, hw: w / 2, hd: d / 2, h,
-      fadeParts: [mesh, roof, plinth],
-      fadeMats: [mat, roofMat],
+      fadeParts: [mesh, plinth, roof],
+      fadeMats: [mat, plinthMat, ...roofMats],
       fade: 1, // current opacity (1 = fully solid)
     });
+  }
+
+  // Pitched (gable) tiled roof for a Cologne building: two sloped tile planes meeting at a ridge
+  // along the building's LONGER horizontal axis, a raised ridge cap, and two gable end triangles.
+  // Returns { group (positioned at world b.x,h,b.z), mats } so the caller can fade it with the walls.
+  _buildGableRoof(b, h, roofTex) {
+    const w = b.w, d = b.d;
+    const longX = w >= d;
+    const ridgeLen = (longX ? w : d) + 1.0;     // slight eave overhang along the ridge
+    const span = longX ? d : w;                  // across-slope footprint
+    const overhang = 0.7;
+    const half = span / 2 + overhang;
+    const rise = Math.min(2.8, span * 0.3);
+    const slope = Math.hypot(half, rise);
+    const mats = [];
+    const g = new THREE.Group();
+    g.position.set(b.x, h, b.z);
+    if (!longX) g.rotation.y = Math.PI / 2;      // rotate whole roof so ridge runs along local X
+
+    const mkTileMat = () => {
+      const m = makeStyledMaterial(0xffffff, { roughness: 0.92, flatShading: false });
+      const t = roofTex.clone();
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(Math.max(2, Math.round(ridgeLen / 4)), Math.max(1, Math.round(slope / 3)));
+      t.needsUpdate = true;
+      m.map = t; m.side = THREE.DoubleSide; m.needsUpdate = true;
+      mats.push(m);
+      return m;
+    };
+
+    // Two slope planes. A PlaneGeometry spans local X (ridgeLen) × local Y (slope); rotate about X
+    // so its "height" axis runs from the ridge (y=rise,z=0) down to the eave (y=0,z=±half).
+    for (const side of [1, -1]) {
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(ridgeLen, slope), mkTileMat());
+      const a = Math.atan2(half, rise); // maps +Y → slope direction on the +z side
+      plane.rotation.x = side > 0 ? a : -a;
+      plane.position.set(0, rise / 2, side * half / 2);
+      plane.castShadow = true;
+      plane.receiveShadow = true;
+      g.add(plane);
+    }
+
+    // Gable end triangles (fill the ridge-height gap at each end of the building).
+    const endMat = makeStyledMaterial(0xcfcabd, { roughness: 0.98, flatShading: true });
+    endMat.side = THREE.DoubleSide;
+    mats.push(endMat);
+    for (const ex of [1, -1]) {
+      const tri = new THREE.BufferGeometry();
+      const x = ex * (ridgeLen / 2 - 0.5);
+      tri.setAttribute('position', new THREE.Float32BufferAttribute([
+        0, rise, 0, 0, 0, -half + 0.6, 0, 0, half - 0.6,
+      ], 3));
+      tri.computeVertexNormals();
+      const mesh = new THREE.Mesh(tri, endMat);
+      mesh.position.x = x;
+      g.add(mesh);
+    }
+
+    // Raised ridge cap along the apex.
+    const ridgeMat = makeStyledMaterial(0x8e3f25, { roughness: 0.9 });
+    mats.push(ridgeMat);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(ridgeLen, 0.38, 0.5), ridgeMat);
+    ridge.position.set(0, rise + 0.12, 0);
+    ridge.castShadow = true;
+    g.add(ridge);
+
+    return { group: g, mats };
+  }
+
+  // --- Cologne procedural textures (cached on this._cologneTex) ---
+
+  // Whitewashed masonry wall with faint mortar courses, grime streaks and a ruined window grid.
+  _masonryWallTex() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const x = c.getContext('2d');
+    // Grey-wash base with a subtle vertical light→shade so walls aren't dead-flat.
+    const grad = x.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#dedacf');
+    grad.addColorStop(1, '#c2bdb1');
+    x.fillStyle = grad; x.fillRect(0, 0, 256, 256);
+    // Horizontal mortar courses.
+    x.strokeStyle = 'rgba(120,112,98,0.28)'; x.lineWidth = 1;
+    for (let y = 16; y < 256; y += 20) { x.beginPath(); x.moveTo(0, y); x.lineTo(256, y); x.stroke(); }
+    // Faint grime streaks.
+    for (let i = 0; i < 26; i++) {
+      const sx = Math.random() * 256;
+      x.fillStyle = `rgba(70,64,54,${0.04 + Math.random() * 0.07})`;
+      x.fillRect(sx, 0, 2 + Math.random() * 5, 256);
+    }
+    // Window grid (2 columns × 3 rows), dark recessed glass with pale stone frame + sill.
+    const cols = 2, rows = 3;
+    const cw = 256 / cols, ch = 256 / rows;
+    for (let cx = 0; cx < cols; cx++) {
+      for (let cy = 0; cy < rows; cy++) {
+        const wx = cx * cw + cw * 0.26, wy = cy * ch + ch * 0.2;
+        const ww = cw * 0.48, wh = ch * 0.56;
+        x.fillStyle = '#b4ad9d'; x.fillRect(wx - 3, wy - 3, ww + 6, wh + 6); // stone frame
+        const broken = Math.random() < 0.4;
+        x.fillStyle = broken ? '#20222a' : '#3a3d47';                        // recessed glass
+        x.fillRect(wx, wy, ww, wh);
+        if (broken) { // jagged boarded/blown pane
+          x.fillStyle = '#4a3d2c';
+          x.beginPath(); x.moveTo(wx, wy); x.lineTo(wx + ww, wy + wh * 0.4);
+          x.lineTo(wx + ww * 0.5, wy + wh); x.lineTo(wx, wy + wh * 0.6); x.closePath(); x.fill();
+        } else { // muntin cross
+          x.strokeStyle = 'rgba(180,173,157,0.8)'; x.lineWidth = 1.5;
+          x.beginPath(); x.moveTo(wx + ww / 2, wy); x.lineTo(wx + ww / 2, wy + wh);
+          x.moveTo(wx, wy + wh / 2); x.lineTo(wx + ww, wy + wh / 2); x.stroke();
+        }
+        x.fillStyle = '#9a9384'; x.fillRect(wx - 4, wy + wh + 2, ww + 8, 3); // sill
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  // Terracotta roof tiles: staggered rows of rounded pantiles with grout lines + per-tile shading.
+  _roofTileTex() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const x = c.getContext('2d');
+    x.fillStyle = '#a8502b'; x.fillRect(0, 0, 128, 128);
+    const rowH = 20, tileW = 16;
+    for (let ry = 0, r = 0; ry < 128; ry += rowH, r++) {
+      const off = (r % 2) * (tileW / 2);
+      for (let tx = -tileW; tx < 128; tx += tileW) {
+        const tileX = tx + off;
+        // rounded pantile: light crown + warm body + dark left shade
+        x.fillStyle = '#c0663a'; x.fillRect(tileX, ry, tileW - 1, rowH - 2);
+        x.fillStyle = '#d07b49'; x.fillRect(tileX + 2, ry + 1, tileW - 6, 4);      // crown highlight
+        x.fillStyle = '#7e3a1e'; x.fillRect(tileX, ry, 2, rowH - 2);               // left groove shade
+      }
+      // grout line between rows
+      x.fillStyle = '#5c2813'; x.fillRect(0, ry + rowH - 2, 128, 2);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  // Grey cobblestone / pavement for the Cologne streets (item 5): irregular rounded setts with dark
+  // joints, so the avenue reads as paved European street, not dirt.
+  _cobbleTex() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const x = c.getContext('2d');
+    x.fillStyle = '#6f7073'; x.fillRect(0, 0, 128, 128); // dark joint base
+    const s = 12;
+    for (let gy = 0, r = 0; gy < 128; gy += s, r++) {
+      const off = (r % 2) * (s / 2);
+      for (let gx = -s; gx < 128; gx += s) {
+        const cx = gx + off + s / 2 + (Math.random() - 0.5) * 2;
+        const cy = gy + s / 2 + (Math.random() - 0.5) * 2;
+        const rad = s * 0.42 + Math.random() * 1.5;
+        const g = 0.62 + Math.random() * 0.26; // per-sett grey value
+        const col = Math.round(150 * g);
+        x.fillStyle = `rgb(${col},${col + 2},${col + 5})`;
+        x.beginPath(); x.ellipse(cx, cy, rad, rad * 0.9, 0, 0, Math.PI * 2); x.fill();
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
   }
 
   // Mild ground ring telegraphing a static gun's threat range.
@@ -734,6 +933,21 @@ export class ForestWorld {
   // =========================================================================
   // RAM-SMASHABLE WWII FORTIFICATION PROPS (crushed by KV-2 hull OR 152mm HE!)
   // =========================================================================
+
+  // Flat dark contact-shadow decal under a tank trap so its silhouette reads against the ground
+  // (item 4). Child of the trap group (already at ground height); depthWrite off + polygonOffset so
+  // it never z-fights the ground or the road/pavement textures. Purely cosmetic.
+  _addTrapBaseDecal(group, r) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x0a0806, transparent: true, opacity: 0.4, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const decal = new THREE.Mesh(new THREE.CircleGeometry(r, 20), mat);
+    decal.rotation.x = -Math.PI / 2;
+    decal.position.y = 0.025;
+    decal.renderOrder = 1;
+    group.add(decal);
+  }
 
   _spawnSandbagWall(x, z, rotY) {
     const g = new THREE.Group();
@@ -793,9 +1007,12 @@ export class ForestWorld {
     g.position.set(x, this.getGroundHeight(x, z), z);
     g.rotation.y = rotY;
 
-    const logMat = makeStyledMaterial(0x704c2a, { roughness: 0.92 });
+    const logMat = makeStyledMaterial(0x8a5f34, { roughness: 0.9 }); // lifted a touch for contrast
     const darkWood = makeStyledMaterial(0x4d331c, { roughness: 0.94 });
-    const stripeMat = makeStyledMaterial(0xd94336, { roughness: 0.75 });
+    const stripeMat = makeStyledMaterial(0xe24a3a, { roughness: 0.72 });
+
+    // Dark ground-shadow decal so the barricade reads against the ground (item 4).
+    this._addTrapBaseDecal(g, 1.7);
 
     // Heavy crossed timber A-frames
     for (const sx of [-1.1, 1.1]) {
@@ -838,8 +1055,13 @@ export class ForestWorld {
     g.position.set(x, this.getGroundHeight(x, z), z);
     g.rotation.y = rotY;
 
-    const steelMat = makeStyledMaterial(0x3a3f44, { roughness: 0.56, metalness: 0.62 });
-    const rustMat = makeStyledMaterial(0x694630, { roughness: 0.82, metalness: 0.34 });
+    // Brighter blued steel (was a near-ground-dark 0x3a3f44) + warmer rust so the hedgehog reads at
+    // a glance against both the stock grey and the cine mud ground (item 4).
+    const steelMat = makeStyledMaterial(0x949ea6, { roughness: 0.4, metalness: 0.74 });
+    const rustMat = makeStyledMaterial(0xa06c42, { roughness: 0.76, metalness: 0.38 });
+
+    // Dark ground-shadow decal anchors the silhouette (stops it blending into the ground).
+    this._addTrapBaseDecal(g, 1.3);
 
     // Iconic 3 orthogonal riveted steel I-beam girders meeting at center (y = 0.72)
     const dirs = [
