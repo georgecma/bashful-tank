@@ -54,6 +54,10 @@ class BashfulKV2Game {
     this.player = new KV2FoxTank();
     this.gameScene.scene.add(this.player.root);
 
+    // Occluded-target silhouettes (Diablo/LoL style): tanks hidden behind tall buildings still read
+    // as a flat tinted outline drawn through the wall. Built once here; enemies attach on spawn.
+    this._initSilhouettes();
+
     // Game mode & progression state
     this.mode = 'title'; // 'title' | 'briefing' | 'playing' | 'paused' | 'garage' | 'victory' | 'gameover'
     this.playMode = 'patrol'; // 'patrol' | 'historic'
@@ -968,11 +972,138 @@ class BashfulKV2Game {
   _clearEnemies() {
     for (const e of this.enemies) {
       this.gameScene.scene.remove(e.root);
+      this._detachSilhouette(e);
     }
     this.enemies = [];
     this.boss = null;
     this.bossSpawned = false;
     this.bossHalfHpWaveSpawned = false;
+  }
+
+  // ---- Occluded-target silhouettes -----------------------------------------
+  // A gameplay readability feature (works in BOTH stock and cine): a tank hidden behind a tall
+  // building still reads as a flat tinted outline drawn ON TOP of the wall — hostile = red, the
+  // player = friendly blue. The silhouette clone is a depth-test-OFF flat overlay that is only made
+  // visible when a camera→entity occlusion test says a building sits between the camera and the tank.
+  // (The classic depthFunc=GreaterDepth "depth-fail" trick self-tints a multi-mesh tank model — every
+  // sub-mesh is "behind" a sibling — so it paints the whole tank even in the open; an explicit
+  // occlusion gate is both correct and cheaper.) One shared material per team; cheap clones whose
+  // transforms (incl. live turret rotation) are copied from the entity roots each frame.
+  _initSilhouettes() {
+    this.silhouetteGroup = new THREE.Group();
+    this.silhouetteGroup.name = 'silhouettes';
+    this.silhouetteGroup.renderOrder = 10000;
+    this.gameScene.scene.add(this.silhouetteGroup);
+    const mk = (hex) =>
+      new THREE.MeshBasicMaterial({
+        color: hex, transparent: true, opacity: 0.45, depthTest: false, depthWrite: false,
+        fog: false, toneMapped: false,
+      });
+    this._silMatHostile = mk(0xff2a22); // enemies: hostile red
+    this._silMatFriendly = mk(0x4db4ff); // player: friendly blue
+    this._silhouettes = [];
+    this._attachSilhouette(this.player, true); // the player's own root, persists across stages
+  }
+
+  // Is the straight line from the camera to (tx,tz) blocked by a building box? Segment vs AABB (slab
+  // method), buildings treated as [x±w/2] × [0..h] × [z±d/2]. Cheap: a few boxes × a few tanks/frame.
+  _occludedByBuilding(tx, tz) {
+    const buildings = this.world.stage && this.world.stage.buildings;
+    if (!buildings || !buildings.length) return false;
+    const cam = this.gameScene.camera.position;
+    const ox = cam.x, oy = cam.y, oz = cam.z;
+    const dx = tx - ox, dy = 1.6 - oy, dz = tz - oz; // aim at tank hull height
+    for (const b of buildings) {
+      const hw = b.w / 2, hd = b.d / 2, h = b.h || 9;
+      let t0 = 0, t1 = 0.93; // stop short of the tank so a building it is hugging doesn't count
+      let ok = true;
+      // x slab
+      for (const [o, d, lo, hi] of [
+        [ox, dx, b.x - hw, b.x + hw],
+        [oy, dy, 0, h],
+        [oz, dz, b.z - hd, b.z + hd],
+      ]) {
+        if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { ok = false; break; } continue; }
+        let ta = (lo - o) / d, tb = (hi - o) / d;
+        if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
+        if (ta > t0) t0 = ta;
+        if (tb < t1) t1 = tb;
+        if (t0 > t1) { ok = false; break; }
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+
+  _attachSilhouette(entity, friendly) {
+    if (!this.silhouetteGroup || !entity || !entity.root) return;
+    const mat = friendly ? this._silMatFriendly : this._silMatHostile;
+    const clone = entity.root.clone(true);
+    const srcNodes = [];
+    const dstNodes = [];
+    // HUD bits on the real model (hp bar, name label, boss ring) must NOT appear as silhouettes.
+    const hudRoots = new Set([entity.hpBarGroup, entity.labelSprite, entity.bossRingGroup].filter(Boolean));
+    const pair = (a, b) => {
+      if (hudRoots.has(a)) { b.visible = false; return; } // skip HUD subtrees entirely
+      srcNodes.push(a);
+      dstNodes.push(b);
+      if (b.isSprite) { b.visible = false; return; }
+      if (b.isMesh) {
+        b.material = mat;
+        b.castShadow = false;
+        b.receiveShadow = false;
+        b.renderOrder = 10000;
+      }
+      const ac = a.children, bc = b.children;
+      for (let i = 0; i < bc.length; i++) pair(ac[i], bc[i]);
+    };
+    pair(entity.root, clone);
+    clone.visible = false;
+    this.silhouetteGroup.add(clone);
+    const sil = { entity, clone, srcNodes, dstNodes, friendly };
+    entity._sil = sil;
+    this._silhouettes.push(sil);
+  }
+
+  _detachSilhouette(entity) {
+    const sil = entity && entity._sil;
+    if (!sil) return;
+    this.silhouetteGroup.remove(sil.clone); // shared geo/material kept; clone wrappers are GC'd
+    const i = this._silhouettes.indexOf(sil);
+    if (i >= 0) this._silhouettes.splice(i, 1);
+    entity._sil = null;
+  }
+
+  // Sync each silhouette's transforms from its entity root (hull + turret + parts) and show it only
+  // for live enemies (capped) + the player. Called each gameplay frame.
+  _updateSilhouettes() {
+    if (!this.silhouetteGroup) return;
+    if (this.mode !== 'playing') {
+      if (this.silhouetteGroup.visible) this.silhouetteGroup.visible = false;
+      return;
+    }
+    this.silhouetteGroup.visible = true;
+    const CAP = 14; // bound the per-frame work to the nearest active enemies
+    let shown = 0;
+    for (const sil of this._silhouettes) {
+      const e = sil.entity;
+      const live = sil.friendly ? true : e.alive && shown < CAP;
+      // Only paint the outline when the tank is actually hidden behind a building.
+      const on = live && this._occludedByBuilding(
+        sil.friendly ? this.playerPos.x : e.pos.x,
+        sil.friendly ? this.playerPos.z : e.pos.z
+      );
+      if (live && !sil.friendly) shown++;
+      if (!on) { if (sil.clone.visible) sil.clone.visible = false; continue; }
+      sil.clone.visible = true;
+      const sn = sil.srcNodes, dn = sil.dstNodes;
+      for (let i = 0; i < sn.length; i++) {
+        const s = sn[i], d = dn[i];
+        d.position.copy(s.position);
+        d.quaternion.copy(s.quaternion);
+        d.scale.copy(s.scale);
+      }
+    }
   }
 
   _triggerSupportSlot(slot) {
@@ -1187,6 +1318,7 @@ class BashfulKV2Game {
     enemy.prepIndex = options.prepIndex;
     this.gameScene.scene.add(enemy.root);
     this.enemies.push(enemy);
+    this._attachSilhouette(enemy, false); // hostile-red occluded outline (readable through buildings)
     this.telemetry.enemySpawned(enemy);
     return enemy;
   }
@@ -2554,6 +2686,9 @@ class BashfulKV2Game {
 
     // 10. Replay telemetry — 5 Hz player sample (recorder dedupes idle frames).
     this.telemetry.sample(dt, this.playerPos.x, this.playerPos.z, this.playerYaw, this.player.turretYaw, this.hp);
+
+    // Occluded-target silhouettes: sync outlines through walls (stock + cine). After entities moved.
+    this._updateSilhouettes();
 
     // 11. Cinematic-upgrade demo layer (only ever constructed when `?cine` is present). Runs after
     // updateCamera so its low sunset sun overrides the default sun, and before the frame render so
