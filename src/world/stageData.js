@@ -877,7 +877,9 @@ export const STAGE_CONFIGS = [
     buildings: [
       { x: -20, z: 46, w: 22, d: 20, h: 12 }, { x: 20, z: 46, w: 22, d: 20, h: 10 },
       { x: -20, z: 10, w: 22, d: 24, h: 9 },  { x: 20, z: 10, w: 22, d: 24, h: 12 },
-      { x: -20, z: -34, w: 22, d: 20, h: 13 }, { x: 20, z: -34, w: 22, d: 20, h: 9 },
+      // Plaza-flanking row pulled up to z=-30 (was -34) so the 中央广场要塞 objective at z=-50 has
+      // breathing room — its guns + sandbag ring no longer jam against these building bases.
+      { x: -20, z: -30, w: 22, d: 20, h: 13 }, { x: 20, z: -30, w: 22, d: 20, h: 9 },
       { x: -52, z: 30, w: 22, d: 36, h: 14 },  { x: 52, z: 30, w: 22, d: 36, h: 12 },
       { x: -52, z: -18, w: 22, d: 30, h: 11 }, { x: 52, z: -18, w: 22, d: 30, h: 14 },
     ],
@@ -900,19 +902,20 @@ export const STAGE_CONFIGS = [
       { type: 'pak40', x: 11, z: -46, yaw: -Math.PI / 2, groupId: 'city_plaza', alertRadius: 24, range: 22 },
       // One longer-reach 88 anchoring the plaza.
       { type: 'flak88', x: -13, z: -48, yaw: 0, groupId: 'city_plaza', alertRadius: 30, range: 30 },
-      // Armor lurking in the side streets (slow patrols) + plaza guard.
+      // Armor lurking in the side streets (slow patrols) + plaza guard (set on the open avenue
+      // south of the plaza, clear of the building bases — see placement validator, item 2).
       { type: 'stug3_g', x: 36, z: 20, yaw: Math.PI, groupId: 'city_n', alertRadius: 24, patrolRoute: [[36, 24], [36, -6]] },
       { type: 'pz4_h', x: -36, z: 0, yaw: 0, groupId: 'city_s', alertRadius: 24, patrolRoute: [[-36, 8], [-36, -28]] },
-      { type: 'panther_g', x: 10, z: -44, yaw: 1.5, groupId: 'city_plaza', alertRadius: 28 },
+      { type: 'panther_g', x: 2, z: -45, yaw: 1.5, groupId: 'city_plaza', alertRadius: 28 },
     ],
     // Prepositioned plush INFANTRY squads holding the ruins in cover (yaw 0 faces the approaching
     // player, who pushes north down the avenue). MG42 teams suppress from the cross-streets;
     // Panzerfaust teams creep from the side-street rubble. They alert with their group.
     infantrySquads: [
       { type: 'mg_infantry', x: 12, z: 27, yaw: 0, groupId: 'city_n' },
-      { type: 'panzerfaust_infantry', x: -11, z: 14, yaw: 0, groupId: 'city_s' },
-      { type: 'mg_infantry', x: -12, z: -28, yaw: 0, groupId: 'city_plaza' },
-      { type: 'panzerfaust_infantry', x: 11, z: -34, yaw: 0, groupId: 'city_plaza' },
+      { type: 'panzerfaust_infantry', x: -16, z: -12, yaw: 0, groupId: 'city_s' },
+      { type: 'mg_infantry', x: -6, z: -42, yaw: 0, groupId: 'city_plaza' },
+      { type: 'panzerfaust_infantry', x: 6, z: -42, yaw: 0, groupId: 'city_plaza' },
     ],
     entryPoints: [
       { x: 0, z: -62, targetX: 0, targetZ: -52, yaw: 0 },
