@@ -129,7 +129,8 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   4 AO contact-shade decals at building bases + dynamic blobs under tank/enemies, 5 burning-sunset
   skydome + warm low sun + exposure, 6 4096 soft shadow map + lower sun = long shadows, 7 **hand-rolled
   planar reflector** (RT + mirrored camera + projective UVs + oblique clip; no examples/jsm Reflector)
-  on a flooded square tucked between the z=10 ruins (`FLOOD` const), 8 pooled PointLights flashed on
+  on 5 small reflective rain puddles sharing one RT (`PUDDLES` const — round 2 replaced the single big
+  flooded square that read as a mirror slab), 8 pooled PointLights flashed on
   muzzle/explosion (combat methods wrapped, self-gated on level), 9 amplified fire/smoke/embers, 10
   additive god-ray slabs, 11 `addShake` ×2.6, 12 filmic teal-orange CSS canvas filter + vignette. All
   steps apply/revert incrementally and dispose cleanly on step-down. Step card is a top-center DOM
@@ -203,11 +204,13 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   extended to 22–27 s and it **stops colliding the moment it fades** (`w.solid=false`) so the AI can
   never be wedged (enemy collision is slide-out). Dragon's teeth unchanged. Tutorial now teaches
   SHOOTING the opening gate (stageData comment updated).
-- **Objectives tour (2027-01-01):** `_playObjectiveIntro` pans to EACH distinct outpost group (its
-  群组 label in the cinematic caption) then the boss staging point, then glides back to the player.
-  Holds budgeted to keep the whole tour ≤ ~8 s (Cologne = 2 groups + boss ≈ 5.5 s). `keepLetterbox`
-  on `_playCinematicShot` avoids flashing bars between legs; Space/Esc aborts the WHOLE tour
-  (`_objectiveTour.aborted`). Runs in patrol starts AND the cine=play title-started flow.
+- **Objectives tour v2 (2027-01-01 round 2):** `_playObjectiveIntro` now flies ONE continuous sweep
+  — objective(s) → boss staging → glide home — with NO spring-back to the player between stops. Each
+  intermediate leg uses `keepOnEnd:true` (+`keepLetterbox`) so the camera ends AT its target and the
+  next leg pans straight on from there (the old per-leg return was the ping-pong). Clustered
+  objective groups (all within ~26 u of their centroid, e.g. Cologne's single plaza) collapse to ONE
+  wide establishing shot (zoom ~1.6) instead of separate stops. ≤ ~8 s, Space/Esc aborts to a smooth
+  0.6 s hand-back. Runs in patrol starts AND the cine=play title-started flow.
 - **CoH deflection VFX (2027-01-01):** `CombatSystem.spawnDeflection(pos, inDir, center)` — on a
   ricochet, a short-lived bright tracer flies along the reflection vector (incoming mirrored across
   the armor normal ≈ impact→center, + upward bias) with a spark streak + white flash, so the eye
@@ -222,9 +225,49 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   no longer cast shadows (only buildings + tanks). Deliverable videos: `polished-cine-play.mp4`
   (full title→tour→boss→clear), `polished-cine-beats.mp4` (trap/wreck/deflection close-ups),
   `polished-cine-mode-matrix.mp4` (teardown matrix).
-- **Cologne ruined-city rubble (2027-01-01):** `forest._scatterUrbanRubble` rings each building base
-  with concrete chunks + broken timber beams (2 InstancedMeshes = 2 draw calls, no per-piece shadows,
-  non-colliding, off the driving lanes). In the stock world build, so it shows with or without cine.
+- **Cologne ruined-city rubble + detail (2027-01-01):** `forest._scatterUrbanRubble` rings each
+  building base with concrete chunks + broken timber beams (2 InstancedMeshes). `_scatterUrbanDetail`
+  (round 2) adds instanced crates, barrels, burn-mark decals, blown papers and broken lamp posts
+  (~6 more draw calls, shared materials, non-colliding, kept off the avenue |x|<7). Both in the stock
+  world build, so they show with or without cine.
+- **Enemy infantry (2027-01-01 round 2):** `src/models/infantry.js` — plush-critter foot soldiers,
+  EnemyEntity-compatible so they join `this.enemies` directly (HE splash, silhouettes, collisions,
+  kill accounting, telemetry all apply with zero special-casing). Declarative `INFANTRY_SPECS`.
+  Two squad types: **MG42 team** (3 — a gunner laying suppressing tracer bursts at range ≤20, dmg 2,
+  + 2 crew) and **Panzerfaust team** (2 — a gunner creeping into ≤12 range via short rushes,
+  telegraphing with a red aim beam for 1.2 s, firing a slow caliber-'heavy' rocket (dmg 24,
+  front-armour-reducible) then a 6.5 s reload, + 1 assistant that trails the gunner). Fragile:
+  HP 30 (×stageScale → ~43 in Cologne), `fragileToSplash`, no directional armour (unknown `type` →
+  tier-less 1.0× hit) so one HE splash kills a soldier; the KV-2 can also run them over. Death =
+  `combat.spawnInfantryDeath` (fall-over + fade, cloned materials so the shared plush materials are
+  untouched; no gore, no wreck). `_damageEnemy` has an `isInfantry` branch (no explosion/wreck, no
+  loot drop); telemetry tags the kill `dt:'infantry'`. Prepositioned only — 4 squads in Cologne's
+  `cfg.infantrySquads` (2 MG + 2 faust); NOT in the edge-reinforcement pool (that path builds
+  EnemyEntity tanks). Squad coordination lives on a shared `squad` object each soldier back-refs.
+- **Suppression (2027-01-01 round 2):** MG fire on the tank narrows the field of vision. `main.js`
+  `suppression` 0..1 ramps ~0.11 per MG round (the shell carries a `suppress` flag set by MG infantry
+  AND MG42 nests, threaded `fireEnemyShot`→projectile→`onDamagePlayer` hitInfo→`_bumpSuppression`,
+  which fires even on a front-armour bounce), decays over ~2 s. `_updateSuppression` drives a DOM
+  edge-vignette (`#suppression-vignette`, radial-gradient, opacity capped 0.45 so the HUD centre
+  stays clear) + a ≤1.5% camera zoom-in (`gameScene.suppressionZoom`, consumed in `updateCamera`
+  before the frame). A `被压制！` callout on first application. Reset each `_loadStage`. Works stock
+  + cine. Suppression is gated off during cinematics/invuln (the `_damagePlayer` early-return).
+- **Overhang transparency (2027-01-01 round 2):** with the angled camera, a tall Cologne building can
+  cover the street between camera and player. `_buildingOccludesPlayer` (segment cam→player vs the
+  building AABB, small margin) drives `_updateBuildingFades`: an occluding building lerps to 0.3
+  opacity, restores otherwise. Per-building unique materials (forest's `_buildBuilding` stores
+  `fadeParts`/`fadeMats`/`h`) so other buildings stay opaque; `_initBuildingFades` rebuilds state each
+  stage (only stages with `buildings` — Cologne). Works stock + cine; enemy silhouettes unchanged.
+- **Cologne small reflective puddles (2027-01-01 round 2):** cine step-7 no longer draws one giant
+  flooded-square mirror (it read as a dark slab). `PUDDLES` = 5 small irregular pools scattered on the
+  plaza/side-streets, all sharing ONE reflection RT + one water ShaderMaterial. The vertex shader
+  derives each fragment's WORLD position from its own `modelMatrix` (so a single world→reflection-UV
+  `textureMatrix`, with no trailing per-mesh matrix, projects onto every puddle) and a `vLocal` soft
+  radial edge-fade reads them as rain puddles. A coplanar `planeObj` anchors the reflected-camera
+  math; all puddle meshes hide during the RT render. Still one 30 Hz reflection pass (same cost).
+- **Latent kill-crash fix (2027-01-01 round 2):** `_damageEnemy` referenced `bigBoom` out of its
+  block scope (declared `const` inside the INSTANT branch, read in the combo-yip / boss-defeat path) —
+  a ReferenceError on every kill. Hoisted to `let bigBoom = false` at kill scope (behaviour-preserving).
 - **Wider edge arrows (2027-01-01):** `.edge-marker` font 3.5rem + `scaleX(1.7)` on the glyph in
   `_updateEdgeMarkers` (rotation + HUD insets unchanged).
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
@@ -327,9 +370,11 @@ reconstruction afterward.
   (`lastRunDeadPrep`), and passing it as `_loadStage(idx, true, keepDeadPrep)` which skips
   those indices. The pause-menu 重打本关 and Next-Stage still full-reset (no set).
   NOTE: outposts still fully rebuild on respawn (only enemies are preserved).
-- **Cologne (科隆废墟) PaK guns** sit set-back from the avenue (x=±20 / deeper z) with no
-  ground range-ring telegraph (the cosmetic red `rangeRing` was removed; `range` still
-  governs firing). `_buildRangeRing` + its loop remain but no stage uses `rangeRing` now.
+- **Cologne (科隆废墟) objective** is now ONE large fortified plaza stronghold (中央广场要塞, at
+  z=-50, `scale:1.8` / `radius:5.4` / `hpMul:2.0`) replacing the old twin 市政厅 + 钟楼 outposts;
+  the plaza PaK/88/Panther guard it (the objectives tour shows this single objective + boss). The
+  PaK guns sit set-back from the avenue with a short telegraphed `range`; `_buildRangeRing` remains
+  but no stage uses `rangeRing`. `_createOutpost` honours per-outpost `scale`/`radius`/`hpMul`.
 - **Mission select:** title screen has a 🎯 选择关卡 button (`btn-mission-select`) that
   expands a 7-button grid (`#mission-list`, one per `STAGE_CONFIGS` stage). Clicking jumps
   straight into that mission via `startCampaignAt(i)`, which pre-fits the tank with
