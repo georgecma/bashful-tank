@@ -949,7 +949,9 @@ export class ForestWorld {
     group.add(decal);
   }
 
-  _spawnSandbagWall(x, z, rotY) {
+  // `cosmetic` sandbags (used by the friendly defend-phase props) are drawn but NOT registered as a
+  // solid/destructible barrier, so they can't trap the player or the AI mid-fight.
+  _spawnSandbagWall(x, z, rotY, cosmetic = false) {
     const g = new THREE.Group();
     g.position.set(x, this.getGroundHeight(x, z), z);
     g.rotation.y = rotY;
@@ -990,6 +992,7 @@ export class ForestWorld {
     }
 
     this.group.add(g);
+    if (cosmetic) return;
     this.barriers.push({
       kind: 'sandbag',
       mesh: g,

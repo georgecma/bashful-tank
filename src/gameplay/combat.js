@@ -1204,6 +1204,26 @@ export class CombatSystem {
     });
   }
 
+  // Friendly (Soviet infantry) flavour tracer — a short green streak flying toward an enemy. Pooled
+  // with the deflection streaks (same fade/motion update); flat (noGrav) so it reads as a bullet.
+  spawnAllyTracer(origin, target) {
+    const dir = new THREE.Vector3(target.x - origin.x, (target.y || 0.8) - origin.y, target.z - origin.z);
+    const dist = dir.length() || 1;
+    dir.normalize();
+    const speed = 64;
+    if (!this._deflectGeo) this._deflectGeo = new THREE.ConeGeometry(0.13, 1.6, 6);
+    const mat = new THREE.MeshBasicMaterial({ color: gradeArtColor(0x8bff9e), transparent: true, opacity: 0.95, toneMapped: false });
+    const mesh = new THREE.Mesh(this._deflectGeo, mat);
+    mesh.position.copy(origin);
+    this.group.add(mesh);
+    const life = Math.min(0.45, dist / speed + 0.05);
+    this._deflections.push({ mesh, mat, vel: new THREE.Vector3(dir.x * speed, dir.y * speed, dir.z * speed), life, maxLife: life, noGrav: true });
+    this._spawnParticle({
+      pos: origin.clone(), vel: new THREE.Vector3(dir.x * 5, 2, dir.z * 5),
+      color: 0xc6ffd0, scale: 0.16, life: 0.1, grow: -0.3, gravity: 4,
+    });
+  }
+
   _updateDeflections(dt) {
     for (let i = this._deflections.length - 1; i >= 0; i--) {
       const df = this._deflections[i];
@@ -1214,7 +1234,7 @@ export class CombatSystem {
         this._deflections.splice(i, 1);
         continue;
       }
-      df.vel.y -= 22 * dt;
+      if (!df.noGrav) df.vel.y -= 22 * dt;
       df.mesh.position.addScaledVector(df.vel, dt);
       df.mesh.lookAt(df.mesh.position.x + df.vel.x, df.mesh.position.y + df.vel.y, df.mesh.position.z + df.vel.z);
       df.mat.opacity = Math.max(0, df.life / df.maxLife);

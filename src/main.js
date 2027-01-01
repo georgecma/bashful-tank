@@ -155,6 +155,15 @@ class BashfulKV2Game {
     // records, rebuilt each stage load (only stages with buildings use it — Cologne).
     this._buildingFades = null;
 
+    // Counterattack defend-phase (round 3 item 3) + friendly infantry (item 6). Cologne only:
+    // clearing the plaza triggers a distant enemy column to roll in to retake it while Soviet
+    // infantry dig in at a pulsing defend ring. State reset on every stage load.
+    this._defendPhase = false;
+    this._defendRing = null;
+    this._defendRallies = null;
+    this.friendlyInfantry = [];
+    this.defendIndicatorEl = document.getElementById('defend-indicator');
+
     this.clock = 0;
     this.lastFrame = performance.now();
 
@@ -1075,7 +1084,7 @@ class BashfulKV2Game {
     this._silMatHostile = mk(0xff2a22); // enemies: hostile red
     this._silMatFriendly = mk(0x4db4ff); // player: friendly blue
     this._silhouettes = [];
-    this._attachSilhouette(this.player, true); // the player's own root, persists across stages
+    this._attachSilhouette(this.player, true, true); // the player's own root, persists across stages
   }
 
   // Is the straight line from the camera to (tx,tz) blocked by a building box? Segment vs AABB (slab
@@ -1108,7 +1117,7 @@ class BashfulKV2Game {
     return false;
   }
 
-  _attachSilhouette(entity, friendly) {
+  _attachSilhouette(entity, friendly, isPlayer = false) {
     if (!this.silhouetteGroup || !entity || !entity.root) return;
     const mat = friendly ? this._silMatFriendly : this._silMatHostile;
     const clone = entity.root.clone(true);
@@ -1133,7 +1142,7 @@ class BashfulKV2Game {
     pair(entity.root, clone);
     clone.visible = false;
     this.silhouetteGroup.add(clone);
-    const sil = { entity, clone, srcNodes, dstNodes, friendly };
+    const sil = { entity, clone, srcNodes, dstNodes, friendly, isPlayer };
     entity._sil = sil;
     this._silhouettes.push(sil);
   }
@@ -1160,12 +1169,12 @@ class BashfulKV2Game {
     let shown = 0;
     for (const sil of this._silhouettes) {
       const e = sil.entity;
-      const live = sil.friendly ? true : e.alive && shown < CAP;
-      // Only paint the outline when the tank is actually hidden behind a building.
-      const on = live && this._occludedByBuilding(
-        sil.friendly ? this.playerPos.x : e.pos.x,
-        sil.friendly ? this.playerPos.z : e.pos.z
-      );
+      // The player is always "live"; friendly infantry + enemies must be alive (enemies also capped).
+      const live = sil.isPlayer ? true : e.alive && (sil.friendly || shown < CAP);
+      const px = sil.isPlayer ? this.playerPos.x : e.pos.x;
+      const pz = sil.isPlayer ? this.playerPos.z : e.pos.z;
+      // Only paint the outline when the entity is actually hidden behind a building.
+      const on = live && this._occludedByBuilding(px, pz);
       if (live && !sil.friendly) shown++;
       if (!on) { if (sil.clone.visible) sil.clone.visible = false; continue; }
       sil.clone.visible = true;
@@ -1186,17 +1195,36 @@ class BashfulKV2Game {
   _resetSuppression() {
     this.suppression = 0;
     this._suppressedOnce = false;
+    // Screen-space direction accumulators (+x = right, +y = down; world north (−z) maps to screen up).
+    this._suppDirX = 0;
+    this._suppDirY = 0;
     if (this.suppressionEl) {
-      this.suppressionEl.style.opacity = '0';
-      this.suppressionEl.style.backdropFilter = 'none';
-      this.suppressionEl.style.webkitBackdropFilter = 'none';
+      const el = this.suppressionEl;
+      el.style.opacity = '0';
+      el.style.backdropFilter = 'none';
+      el.style.webkitBackdropFilter = 'none';
+      el.style.setProperty('--mx', '50%'); el.style.setProperty('--my', '50%');
+      el.style.setProperty('--hx', '50%'); el.style.setProperty('--hy', '50%');
+      el.style.setProperty('--hot', '0');
     }
     this.gameScene.suppressionZoom = 1.0;
   }
 
-  _bumpSuppression(amount = 0.11) {
+  _bumpSuppression(amount = 0.11, originPos = null) {
     const announce = this.suppression <= 0.02 && !this._suppressedOnce && this.mode === 'playing';
     this.suppression = Math.min(1, this.suppression + amount);
+    // Accumulate the direction the fire is coming FROM (player → shooter), in screen space, weighted
+    // by the hit. The fixed camera looks north from above, so world X → screen X and world Z → screen
+    // Y directly. Opposing shooters cancel → the ring stays uniform.
+    if (originPos) {
+      const sx = originPos.x - this.playerPos.x;
+      const sz = originPos.z - this.playerPos.z;
+      const len = Math.hypot(sx, sz);
+      if (len > 0.5) {
+        this._suppDirX += (sx / len) * amount;
+        this._suppDirY += (sz / len) * amount;
+      }
+    }
     if (announce) {
       this._suppressedOnce = true;
       this.hud.spawnCallout('被压制！', -7, 'crit');
@@ -1205,6 +1233,10 @@ class BashfulKV2Game {
 
   _updateSuppression(dt) {
     if (this.suppression > 0) this.suppression = Math.max(0, this.suppression - dt / 1.9);
+    // Direction accumulators decay a touch faster (~0.8s) so the hot side tracks the current fire.
+    const dd = Math.max(0, 1 - dt / 0.8);
+    this._suppDirX *= dd;
+    this._suppDirY *= dd;
     const s = this.suppression;
     const el = this.suppressionEl;
     if (el) {
@@ -1216,7 +1248,7 @@ class BashfulKV2Game {
           el.style.webkitBackdropFilter = 'none';
         }
       } else {
-        // Edge blur + darken + desaturation ramp with pressure; the CSS mask keeps the centre
+        // Uniform edge blur + darken + desaturation ramp with pressure; CSS mask keeps the centre
         // sharp. Capped (blur ≤ ~9px, brightness floor 0.5) so heavy fire never fully blinds.
         const blur = (s * 9).toFixed(1);
         const bright = (1 - s * 0.5).toFixed(3);
@@ -1225,6 +1257,22 @@ class BashfulKV2Game {
         el.style.backdropFilter = f;
         el.style.webkitBackdropFilter = f;
         el.style.opacity = Math.min(1, 0.28 + s * 0.8).toFixed(3);
+        // Directional BIAS (modest): shift the mask centre toward the SAFE side so the ring+blur sit
+        // thicker on the shooter side, and aim the extra darken lobe at the shooter edge. Strength
+        // `hot` = how one-sided the fire is (opposing shooters cancel → 0 → uniform fallback).
+        const mag = Math.hypot(this._suppDirX, this._suppDirY);
+        if (mag > 0.04) {
+          const ux = this._suppDirX / mag, uy = this._suppDirY / mag;
+          const hot = Math.min(1, mag); // 0..1 one-sidedness
+          el.style.setProperty('--mx', (50 - ux * 8).toFixed(1) + '%');
+          el.style.setProperty('--my', (50 - uy * 8).toFixed(1) + '%');
+          el.style.setProperty('--hx', (50 + ux * 46).toFixed(1) + '%');
+          el.style.setProperty('--hy', (50 + uy * 46).toFixed(1) + '%');
+          el.style.setProperty('--hot', (hot * 0.7).toFixed(3));
+        } else {
+          el.style.setProperty('--mx', '50%'); el.style.setProperty('--my', '50%');
+          el.style.setProperty('--hot', '0');
+        }
       }
     }
     this.gameScene.suppressionZoom = 1 - s * 0.015; // up to ~1.5% zoom-in at max suppression
@@ -1441,8 +1489,9 @@ class BashfulKV2Game {
       cfg.infantrySquads.forEach((def, i) => this._spawnInfantrySquad(def, i));
     }
 
-    // Reset suppression & (re)build the overhang-transparency fade state for this stage.
+    // Reset suppression, the counterattack/defend phase, & (re)build the overhang fade state.
     this._resetSuppression();
+    this._resetDefendPhase();
     this._initBuildingFades();
 
     // Pre-placed persistent tactical loot crates (e.g. Stage 4 Central Kill-Zone Supply Cache!)
@@ -1831,12 +1880,164 @@ class BashfulKV2Game {
       const outpostLootType = this.hp < this.maxHp * 0.68 ? 'repair' : null;
       this.combat.spawnPickup(op.x, op.z, outpostLootType);
 
-      // Check if all outposts are cleared -> AWAKEN STAGE BOSS!
+      // Check if all outposts are cleared -> AWAKEN STAGE BOSS (or, in Cologne, a DEFEND-the-plaza
+      // counterattack: a distant enemy column rolls in to retake the captured plaza, item 3).
       const remaining = this.world.outposts.filter((o) => o.alive).length;
       if (remaining === 0 && !this.bossSpawned) {
-        this._spawnStageBoss();
+        if (this.world.stage && this.world.stage.counterattackDefend) {
+          this._beginCounterattack(op);
+        } else {
+          this._spawnStageBoss();
+        }
       }
     }
+  }
+
+  // ---- Counterattack defend-phase (item 3) + friendly infantry (item 6) ---------------------
+  // Triggered when Cologne's plaza stronghold falls. Instead of the boss quietly appearing nearby:
+  // a DEFEND RING pulses at the captured plaza, Soviet infantry advance in to hold it, and the boss
+  // column (虎王 + escorts) spawns FAR off-screen and drives toward the plaza; a short skippable pan
+  // shows the approach. Clearing condition is unchanged (kill the boss).
+  _beginCounterattack(plazaOutpost) {
+    this.bossSpawned = true;
+    this.bossHalfHpWaveSpawned = false;
+    this._defendPhase = true;
+    const plaza = { x: plazaOutpost?.x ?? 0, z: plazaOutpost?.z ?? -50 };
+    this._defendPlaza = plaza;
+
+    // DEFEND RING (reuse the outpost-circle visual, friendly gold-green, pulsing).
+    const ringR = 10.5;
+    const ringGeo = new THREE.RingGeometry(ringR * 0.8, ringR, 52);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x8df2a6, transparent: true, opacity: 0.5, side: THREE.DoubleSide,
+      depthWrite: false, toneMapped: false,
+    });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.set(plaza.x, 0.09, plaza.z);
+    ringMesh.renderOrder = 50;
+    this.gameScene.scene.add(ringMesh);
+    this._defendRing = { mesh: ringMesh, mat: ringMat, geo: ringGeo, t: 0, r: ringR };
+
+    // HUD indicator + banner.
+    if (this.defendIndicatorEl) this.defendIndicatorEl.classList.add('active');
+    this.hud.showBanner('⚠️ 反击来袭！守住中央广场', 4800);
+    this.sfx.playBossWarning();
+    this.music.playRandomBoss(this.sfx.ctx);
+
+    // Friendly Soviet infantry rush in to hold the ring.
+    this._spawnFriendlyDefenders(plaza);
+
+    // Enemy column spawns FAR off-screen (south edge, ≥60u from the plaza) and drives north up the
+    // avenue toward it — a proper approach, not a teleport-in.
+    this._spawnCounterColumn(plaza);
+
+    // Short skippable cinematic pan showing the distant column driving toward the plaza. Enemies keep
+    // updating during the pan, so they are visibly moving when control returns.
+    this._playCinematicShot({
+      x: 0, z: 36, duration: 3.0, zoom: 1.06,
+      caption: '反击纵队正沿大街逼近 —— 守住广场！（空格跳过）',
+    });
+  }
+
+  _spawnCounterColumn(plaza) {
+    const bCfg = this.world.stage.boss;
+    const half = this.world.stage.mapHalfSize - 6;
+    const edgeZ = Math.min(half, 60);              // far south edge of the avenue (≥60u from plaza)
+    const target = { x: 0, z: plaza.z + 12 };      // drive to just south of the plaza, then AI engages
+    const APPROACH = 7.0;                            // brisk approach so the long drive-in reads well
+    // Boss 虎王 dead-centre on the avenue.
+    this.boss = this._spawnEnemy(bCfg.type, 0, edgeZ, {
+      yaw: Math.PI, alerted: true,
+      entryTarget: new THREE.Vector3(target.x, 0, target.z),
+    });
+    if (this.boss) this.boss.entrySpeed = APPROACH;
+    // 4 escort vehicles in a V/wedge flanking the boss, all driving north in formation.
+    const escorts = ['panther_g', 'pz4_h', 'stug3_g', 'pz4_h'];
+    escorts.forEach((type, idx) => {
+      const side = idx % 2 === 0 ? -1 : 1;
+      const rank = Math.floor(idx / 2);
+      const lat = 6.5 + rank * 4.5;
+      const startX = Math.max(-half, Math.min(half, side * lat));
+      const startZ = edgeZ + 4 + rank * 5;
+      const tX = Math.max(-half, Math.min(half, side * (lat * 0.9)));
+      const esc = this._spawnEnemy(type, startX, startZ, {
+        yaw: Math.PI, alerted: true,
+        entryTarget: new THREE.Vector3(tX, 0, target.z - 3 - rank * 3),
+        escortTarget: this.boss,
+        escortSlot: { side, lat: 9 + rank * 3.5, fwd: rank === 0 ? 3 : -5 },
+        isBossEscort: true,
+      });
+      if (esc) esc.entrySpeed = APPROACH;
+    });
+  }
+
+  _spawnFriendlyDefenders(plaza) {
+    // 3 small Soviet squads spawn already advanced (just south of the plaza) and move up to dig in at
+    // the ring facing the incoming column, with cosmetic sandbags. Low counts, no respawn.
+    const scaleRank = this.world.stage?.id ?? this.stageIndex;
+    const stageScale = 1 + scaleRank * 0.14;
+    const squads = [
+      { x: plaza.x - 7, z: plaza.z + 16, rally: { x: plaza.x - 6, z: plaza.z + 6 } },
+      { x: plaza.x + 7, z: plaza.z + 16, rally: { x: plaza.x + 6, z: plaza.z + 6 } },
+      { x: plaza.x, z: plaza.z + 20, rally: { x: plaza.x, z: plaza.z + 9 } },
+    ];
+    for (let i = 0; i < squads.length; i++) {
+      const sq = squads[i];
+      const { soldiers } = buildInfantrySquad('mg_infantry', sq.x, sq.z, {
+        stageScale, yaw: 0, groupId: 'soviet_defend', squadIndex: i, faction: 'soviet',
+      });
+      for (const s of soldiers) {
+        s._rally = sq.rally;
+        this.gameScene.scene.add(s.root);
+        this.friendlyInfantry.push(s);
+        this._attachSilhouette(s, true, false); // friendly-blue occluded outline
+      }
+      // Cosmetic sandbag cover at the rally (reuse the sandbag asset; non-colliding).
+      if (this.world._spawnSandbagWall) {
+        this.world._spawnSandbagWall(sq.rally.x, sq.rally.z + 1.4, 0, true);
+      }
+    }
+  }
+
+  _updateFriendlyInfantry(dt) {
+    if (!this.friendlyInfantry.length) return;
+    for (const s of this.friendlyInfantry) {
+      if (!s.alive) continue;
+      const rally = s._rally || this._defendPlaza || { x: 0, z: -44 };
+      s.updateFriendly(dt, rally, this.enemies, this.world, this.combat);
+      if (!s.alive) {
+        this.combat.spawnInfantryDeath(s);
+        this._detachSilhouette(s);
+      }
+    }
+  }
+
+  _updateDefendRing(dt) {
+    const dr = this._defendRing;
+    if (!dr) return;
+    dr.t += dt;
+    const pulse = 0.5 + 0.5 * Math.sin(dr.t * 3.2);
+    dr.mat.opacity = 0.32 + pulse * 0.34;
+    const sc = 1 + pulse * 0.05;
+    dr.mesh.scale.set(sc, sc, sc);
+  }
+
+  _resetDefendPhase() {
+    this._defendPhase = false;
+    this._defendPlaza = null;
+    if (this._defendRing) {
+      this.gameScene.scene.remove(this._defendRing.mesh);
+      this._defendRing.geo.dispose();
+      this._defendRing.mat.dispose();
+      this._defendRing = null;
+    }
+    for (const s of this.friendlyInfantry) {
+      this._detachSilhouette(s);
+      if (s.root && s.root.parent) s.root.parent.remove(s.root);
+    }
+    this.friendlyInfantry = [];
+    if (this.defendIndicatorEl) this.defendIndicatorEl.classList.remove('active');
   }
 
   _spawnStageBoss() {
@@ -1933,7 +2134,7 @@ class BashfulKV2Game {
 
     // Suppression (item 7): an MG round striking the tank rattles the vision ports — ramp the
     // field-of-vision narrowing even if the round bounces (fires before the bounce return below).
-    if (typeof hitInfo === 'object' && hitInfo.suppress) this._bumpSuppression();
+    if (typeof hitInfo === 'object' && hitInfo.suppress) this._bumpSuppression(0.11, originPos);
 
     // Determine impact facing relative to KV-2 hull orientation
     let zone = 'front';
@@ -2966,6 +3167,10 @@ class BashfulKV2Game {
 
     // 10. Replay telemetry — 5 Hz player sample (recorder dedupes idle frames).
     this.telemetry.sample(dt, this.playerPos.x, this.playerPos.z, this.playerYaw, this.player.turretYaw, this.hp);
+
+    // Counterattack defend-phase: friendly infantry behaviour + pulsing defend ring (items 3 & 6).
+    this._updateFriendlyInfantry(dt);
+    this._updateDefendRing(dt);
 
     // Overhang transparency: fade buildings occluding the street view (after camera moved).
     this._updateBuildingFades(dt);

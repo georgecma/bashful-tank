@@ -64,10 +64,13 @@ const SKIN_BY_SQUAD = [0xb98a5a, 0x9c9388, 0xa8805a, 0xc7b79a]; // critter fur t
 let _soldierId = 0;
 
 export class InfantrySoldier {
-  constructor(type, x, z, { stageScale = 1, role = 'crew', yaw = 0, groupId = null, squad = null, furHex = null } = {}) {
+  constructor(type, x, z, { stageScale = 1, role = 'crew', yaw = 0, groupId = null, squad = null, furHex = null, faction = 'axis' } = {}) {
     const spec = INFANTRY_SPECS[type];
     this.type = type;
     this.isInfantry = true;
+    this.faction = faction;
+    this.friendly = faction === 'soviet'; // Soviet foot-soldiers fight alongside the KV-2 (defend phase)
+    this.digIn = false;
     this.role = role; // 'gunner' | 'crew' | 'asst'
     this.squad = squad;
     this.name = spec.name;
@@ -118,8 +121,12 @@ export class InfantrySoldier {
   }
 
   _build(spec) {
-    const cloth = getPlushMaterial(spec.cloth, { roughness: 0.95 });
-    const helmet = getPlushMaterial(HELMET, { roughness: 0.7, metalness: 0.2, bumpScale: 0.003 });
+    // Soviet defenders wear olive/brown uniforms + a rounded green helmet to read clearly against the
+    // German field-grey (item 6). Same plush-critter body/weapon props — a mirrored skin.
+    const clothHex = this.friendly ? 0x55612f : spec.cloth;
+    const helmetHex = this.friendly ? 0x57632f : HELMET;
+    const cloth = getPlushMaterial(clothHex, { roughness: 0.95 });
+    const helmet = getPlushMaterial(helmetHex, { roughness: 0.7, metalness: 0.2, bumpScale: 0.003 });
     const skin = getPlushMaterial(this.furHex, { roughness: 0.92 });
     const steel = getPlushMaterial(0x30353a, { roughness: 0.5, metalness: 0.55, bumpScale: 0.002 });
     const wood = getPlushMaterial(0x5a3f26, { roughness: 0.9 });
@@ -429,6 +436,58 @@ export class InfantrySoldier {
 
   _faceAfter(dx, dz) { /* keep facing the player's general direction when settled */ this.yaw = this.yaw; }
 
+  // Friendly (Soviet) behaviour (item 6): advance from the player's side to the defend ring, dig in,
+  // and fire green flavour tracers at the nearest approaching enemy (low, never-lethal damage — the
+  // point is a clear "defend HERE" signal). Overrun by an enemy hull = a plush death. Driven from
+  // main's loop so it has the live enemy list + combat FX. `rally` is the dig-in point.
+  updateFriendly(dt, rally, enemies, world, combat) {
+    if (!this.alive) return;
+    if (this.fireFlash > 0) this.fireFlash = Math.max(0, this.fireFlash - dt);
+
+    // Nearest alive non-boss enemy (targets the escorts/tanks; the KV-2 handles the boss).
+    let tgt = null, tdist = 1e9;
+    for (const e of enemies) {
+      if (!e.alive || e.isBoss) continue;
+      const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
+      if (d < tdist) { tdist = d; tgt = e; }
+    }
+    // Overrun: an enemy TANK/vehicle driving right over us = plush death (enemy foot-soldiers don't
+    // instakill by proximity, so friendly and enemy infantry can hold adjacent ground).
+    for (const e of enemies) {
+      if (!e.alive || e.isInfantry) continue;
+      if (Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) < 1.8) { this.alive = false; return; }
+    }
+
+    const rx = rally.x - this.pos.x, rz = rally.z - this.pos.z;
+    const rdist = Math.hypot(rx, rz);
+    let moving = false;
+    if (!this.digIn && rdist > 1.6) {
+      this._face(rx, rz, dt, 3.0);
+      this._move(rx, rz, this.speed * 1.25, dt, world);
+      moving = true;
+    } else {
+      this.digIn = true;
+      if (tgt) this._face(tgt.pos.x - this.pos.x, tgt.pos.z - this.pos.z, dt, 3.5);
+      else this._face(0, 1, dt, 2.0); // face south (+z) toward the incoming column
+      if (tgt && tdist <= 30) {
+        this.fireCooldown -= dt;
+        if (this.fireCooldown <= 0) {
+          this.fireCooldown = 0.45 + Math.random() * 0.6;
+          const origin = this._muzzleWorld();
+          combat.spawnAllyTracer(origin, new THREE.Vector3(tgt.pos.x, 0.8, tgt.pos.z));
+          this.fireFlash = 0.08;
+          tgt.hp = Math.max(2, tgt.hp - 1); // flavour chip, never the killing blow
+        }
+      }
+    }
+
+    const gY = world.getGroundHeight ? world.getGroundHeight(this.pos.x, this.pos.z) : 0;
+    this.pos.y = gY;
+    this.root.position.copy(this.pos);
+    this.root.rotation.y = this.yaw;
+    this._animate(dt, moving);
+  }
+
   _animate(dt, moving) {
     const b = this.bodyGroup;
     if (moving) {
@@ -457,9 +516,9 @@ export class InfantrySoldier {
  * laid out in a small formation around (x, z). The caller registers each soldier into the normal
  * enemy pipeline.
  */
-export function buildInfantrySquad(type, x, z, { stageScale = 1, yaw = 0, groupId = null, squadIndex = 0 } = {}) {
+export function buildInfantrySquad(type, x, z, { stageScale = 1, yaw = 0, groupId = null, squadIndex = 0, faction = 'axis' } = {}) {
   const spec = INFANTRY_SPECS[type];
-  const squad = { type, gunner: null, soldiers: [] };
+  const squad = { type, gunner: null, soldiers: [], faction };
   const furHex = SKIN_BY_SQUAD[squadIndex % SKIN_BY_SQUAD.length];
   const soldiers = [];
   const n = spec.squadSize;
@@ -472,7 +531,7 @@ export function buildInfantrySquad(type, x, z, { stageScale = 1, yaw = 0, groupI
     const back = i === 0 ? 0 : 1.0 + Math.floor((i - 1) / 2) * 0.8;
     const sx = x + rightX * lat - fwdX * back + (Math.random() - 0.5) * 0.3;
     const sz = z + rightZ * lat - fwdZ * back + (Math.random() - 0.5) * 0.3;
-    const soldier = new InfantrySoldier(type, sx, sz, { stageScale, role, yaw, groupId, squad, furHex });
+    const soldier = new InfantrySoldier(type, sx, sz, { stageScale, role, yaw, groupId, squad, furHex, faction });
     if (role === 'gunner') squad.gunner = soldier;
     squad.soldiers.push(soldier);
     soldiers.push(soldier);

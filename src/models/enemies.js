@@ -1726,15 +1726,18 @@ export class EnemyEntity {
       if (edist < 3.5 || dist < 24) {
         this.entryTarget = null;
         this.alerted = true;
-      } else if (this.speed > 0) {
+      } else if ((this.entrySpeed || this.speed) > 0) {
+        // A far counterattack column uses a brisk `entrySpeed` for the long approach; normal edge
+        // reinforcements just use their own speed.
+        const drv = this.entrySpeed || this.speed;
         const entryYaw = Math.atan2(ex, ez);
         let diff = entryYaw - this.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         this.yaw += Math.max(-2.2 * dt, Math.min(2.2 * dt, diff));
-        this.pos.x += Math.sin(this.yaw) * this.speed * dt;
-        this.pos.z += Math.cos(this.yaw) * this.speed * dt;
-        for (const w of this.wheels) w.rotation.x += this.speed * dt * 1.6;
+        this.pos.x += Math.sin(this.yaw) * drv * dt;
+        this.pos.z += Math.cos(this.yaw) * drv * dt;
+        for (const w of this.wheels) w.rotation.x += drv * dt * 1.6;
         world.crushEnvironmentAt(this.pos.x, this.pos.z, this.radius + 0.3, (tx, tz, c) =>
           combat.spawnWoodDebris(tx, tz, c)
         );

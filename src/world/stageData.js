@@ -857,6 +857,9 @@ export const STAGE_CONFIGS = [
     id: 3,
     title: '第六关 · 科隆废墟',
     shortName: '科隆废墟',
+    // Clearing the plaza stronghold triggers a DEFEND-the-plaza counterattack (round 3 item 3):
+    // a distant boss column rolls in to retake it while friendly Soviet infantry dig in.
+    counterattackDefend: true,
     mapHalfSize: 68,
     seed: 606,
     skyFog: 0x8f9098, fogDensity: 0.0062, hemiSky: 0xd0d4db, hemiGround: 0x3a3a3e,
