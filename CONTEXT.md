@@ -113,6 +113,27 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   apart on a value+hue triangle so they survive H.264: gritty = flat grey-olive overcast,
   weathered = bright sun-bleached tan (greens collapse to dust), stark = dark cold steel-blue.
   Corner tag names the active look (`_showArtLabel`). Comparison media in the d09d99bd… deliverable.
+- **Cinematic-upgrades demo (`?cine=N`, N=0–12):** a DEMO-ONLY "low-poly → cinematic" transformation
+  layer for the **Cologne** stage (`?cine` always force-boots array index 5, 科隆废墟), applying 12
+  named rendering techniques cumulatively so a narrated video can name a term and show the scene snap
+  up a level. Module: `src/engine/cinematicUpgrades.js` (`CinematicUpgrades`). **Only constructed when
+  `?cine` is present** — no param = byte-identical stock (verified: stock title + stages boot 0 errors,
+  `window.__foxTankGame.cine` undefined). Wiring in `main.js` is a `?cine` init branch, a one-line
+  `this.cine.update(dt)` at the end of `_updatePlaying` (runs after `updateCamera` so its low sunset sun
+  wins, before render so the reflection RT is fresh), and a public `setCineLevel(n, showCard)` /
+  `showCineCard` / `hideCineCard` exposed on the game for live stepping during recording (applying a
+  step at runtime needs no reload). The 12 steps (each with a visible on-screen change + an English
+  term for TTS narration, see `CINE_STEPS`): 1 procedural-noise mud/rubble overlay + debris, 2 procedural
+  normalMap + pressed road tank-tracks, 3 roughnessMap glossy puddles (+ generated equirect envMap),
+  4 AO contact-shade decals at building bases + dynamic blobs under tank/enemies, 5 burning-sunset
+  skydome + warm low sun + exposure, 6 4096 soft shadow map + lower sun = long shadows, 7 **hand-rolled
+  planar reflector** (RT + mirrored camera + projective UVs + oblique clip; no examples/jsm Reflector)
+  on a flooded square tucked between the z=10 ruins (`FLOOD` const), 8 pooled PointLights flashed on
+  muzzle/explosion (combat methods wrapped, self-gated on level), 9 amplified fire/smoke/embers, 10
+  additive god-ray slabs, 11 `addShake` ×2.6, 12 filmic teal-orange CSS canvas filter + vignette. All
+  steps apply/revert incrementally and dispose cleanly on step-down. Step card is a top-center DOM
+  overlay (clear of the bottom ground FX). Deliverables (narrated 12-step MP4 + 30s all-on MP4 +
+  before/after PNGs + `cine-harness/`) in the d09d99bd… deliverable.
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
   `main.js._spawnEnemy` reads `world.stage.id` so inserting the tutorial (also `id:0`)
   left stages 2–6 at their exact original balance. Existing stages keep their original
