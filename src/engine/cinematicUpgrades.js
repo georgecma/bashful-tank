@@ -198,7 +198,9 @@ export class CinematicUpgrades {
       m.scale.set(s * (1 + rand()), s * (0.4 + rand() * 0.4), s * (1 + rand()));
       m.position.set(x, s * 0.3, z);
       m.rotation.set(rand() * 3, rand() * 3, rand() * 3);
-      m.castShadow = true;
+      // Rubble/debris does NOT cast shadows — only buildings & tanks do (keeps the step-6 shadow pass
+      // cheap at hi-dpr). It still receives shadow so it sits in the scene's contact shade.
+      m.castShadow = false;
       m.receiveShadow = true;
       rub.add(m);
     }
@@ -480,7 +482,12 @@ export class CinematicUpgrades {
     this.saved.shadowRadius = sh.radius;
     this.saved.shadowCam = { l: sh.camera.left, r: sh.camera.right, t: sh.camera.top, b: sh.camera.bottom, f: sh.camera.far };
     this.saved.shadowType = this.renderer.shadowMap.type;
-    sh.mapSize.set(4096, 4096);
+    // 4096 soft shadows are gorgeous but fill-heavy at a >1x desktop pixel ratio (George runs dpr1.5);
+    // 2048 at hi-dpr keeps long soft shadows without the shadow-pass cost doubling. Only buildings &
+    // tanks cast (cine rubble/debris castShadow is off), so 2048 still reads crisp.
+    const hiDpr = (window.devicePixelRatio || 1) > 1.25;
+    const res = hiDpr ? 2048 : 4096;
+    sh.mapSize.set(res, res);
     sh.radius = 7;
     sh.camera.left = -80; sh.camera.right = 80; sh.camera.top = 80; sh.camera.bottom = -80; sh.camera.far = 220;
     sh.camera.updateProjectionMatrix();

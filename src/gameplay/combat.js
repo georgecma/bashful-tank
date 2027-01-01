@@ -14,6 +14,7 @@ export class CombatSystem {
 
     this.projectiles = [];
     this.particles = [];
+    this._particlePool = []; // retired {mesh, mat} reused by _spawnParticle (kills per-particle GC churn)
     this.pickups = [];
     this.dangerRings = [];
 
@@ -1135,12 +1136,22 @@ export class CombatSystem {
     // Single chokepoint for every FX particle (explosion fire/smoke, muzzle flash, smoke trails,
     // debris, sparks): grade the color through the active art treatment so FX match the mood —
     // stark blasts read whiter/colder, gritty smokier/greyer. Identity when no treatment.
-    const mat = new THREE.MeshBasicMaterial({
-      color: gradeArtColor(color),
-      transparent: true,
-      opacity: 0.92,
-    });
-    const mesh = new THREE.Mesh(this.particleGeo, mat);
+    //
+    // POOLED: reuse a retired {mesh, material} instead of allocating a fresh Mesh + MeshBasicMaterial
+    // per particle. At combat density (explosions spawn ~18–40 each) the per-particle material alloc
+    // + dispose was a steady GC churn that stutters the frame even at a good average fps. The pooled
+    // material keeps per-particle opacity (each entry owns its own material), so fades stay individual.
+    let entry = this._particlePool.pop();
+    if (!entry) {
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92 });
+      entry = { mesh: new THREE.Mesh(this.particleGeo, mat), mat };
+      entry.mesh.userData.poolEntry = entry;
+    }
+    const mat = entry.mat;
+    mat.color.setHex(gradeArtColor(color));
+    mat.opacity = 0.92;
+    const mesh = entry.mesh;
+    mesh.visible = true;
     mesh.position.copy(pos);
     mesh.scale.setScalar(scale);
     mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
@@ -1148,6 +1159,8 @@ export class CombatSystem {
 
     this.particles.push({
       mesh,
+      mat,
+      entry,
       vel,
       life,
       maxLife: life,
@@ -1155,6 +1168,14 @@ export class CombatSystem {
       grow,
       gravity,
     });
+  }
+
+  // Return a dead particle's mesh+material to the pool (no dispose → no GC churn). Capped so a very
+  // long session can't grow the pool without bound.
+  _retireParticle(pt) {
+    this.group.remove(pt.mesh);
+    if (this._particlePool.length < 512) this._particlePool.push(pt.entry);
+    else { pt.mesh.material.dispose(); }
   }
 
   /**
@@ -1361,8 +1382,7 @@ export class CombatSystem {
       const pt = this.particles[i];
       pt.life -= dt;
       if (pt.life <= 0) {
-        this.group.remove(pt.mesh);
-        pt.mesh.material.dispose();
+        this._retireParticle(pt);
         this.particles.splice(i, 1);
         continue;
       }
@@ -1377,7 +1397,7 @@ export class CombatSystem {
       pt.mesh.scale.setScalar(sc);
       pt.mesh.rotation.x += dt * 3;
       pt.mesh.rotation.y += dt * 2;
-      pt.mesh.material.opacity = Math.max(0, 1 - prog);
+      pt.mat.opacity = Math.max(0, 1 - prog);
     }
 
     // 3. Update Pickups (elevated cleanly over Hill 252.2 & Railway Berm; 60s lifetime!)

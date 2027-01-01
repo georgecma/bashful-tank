@@ -172,7 +172,7 @@ function renderActive(){ for(const el of sessionsEl.children) el.classList.remov
 function parseSession(text){
   const m={samples:[],fires:[],spawns:[],deaths:new Map(),stages:[],info:{},country:null,ip:null,
     kills:0,deaths_n:0,fires_n:0,cleared:0,outcome:null,dur:0,minX:1e9,maxX:-1e9,minZ:1e9,maxZ:-1e9,
-    deathCounts:{cookoff:0,burning:0,bail:0,breakup:0,instant:0},isBootErr:false,bootError:null};
+    deathCounts:{cookoff:0,burning:0,bail:0,breakup:0,instant:0},fps:[],isBootErr:false,bootError:null};
   const ext=(x,z)=>{ if(x<m.minX)m.minX=x; if(x>m.maxX)m.maxX=x; if(z<m.minZ)m.minZ=z; if(z>m.maxZ)m.maxZ=z; };
   // The 'kill' stats record carries the death type (dt); its paired 'edeath' (same enemy, emitted
   // right after) carries the position. Pair them FIFO — they're always 1:1 and adjacent.
@@ -192,6 +192,7 @@ function parseSession(text){
       case 'edeath': { const dt=pendingDt.length?pendingDt.shift():'instant';
         m.deaths.set(o.id,{t,x:o.x,z:o.z,dt}); ext(o.x,o.z); m.kills++;
         m.deathCounts[dt]=(m.deathCounts[dt]||0)+1; break; }
+      case 'fps': m.fps.push({t,avg:o.avg,p95:o.p95}); break; // real-client render frame-time windows
       case 'player_death': m.deaths_n++; break;
       case 'stage_clear': m.cleared++; break;
       case 'victory': m.outcome='victory'; break;
@@ -288,10 +289,16 @@ function draw(){
 function renderStats(){
   const m=model;
   if(m.isBootErr){ renderBootStats(m); return; }
+  // Real-client fps: mean of the per-window averages, and the worst (lowest) window p95 fps —
+  // the frames that stutter, which an average hides. '—' until a session carries fps windows.
+  let fpsAvg='—', fpsP95='—';
+  if(m.fps.length){ fpsAvg=Math.round(m.fps.reduce((s,f)=>s+f.avg,0)/m.fps.length);
+    fpsP95=Math.min(...m.fps.map(f=>f.p95)); }
   const cells=[
     ['Duration',fmt(m.dur)],['Country',m.country||'—'],['Outcome',m.outcome||'—'],
     ['Enemies killed',m.kills],['Player deaths',m.deaths_n],['Shots fired',m.fires_n],
     ['Stages reached',m.stages.length],['Stages cleared',m.cleared],['Samples',m.samples.length],
+    ['Avg fps (client)',fpsAvg],['p95 fps (worst)',fpsP95],
   ];
   // Per-death-type breakdown (only types that actually occurred), colored to match the markers.
   const dcells = DEATH_ORDER.filter(k=>m.deathCounts[k]>0).map(k=>{ const i=DEATH_TYPES[k];

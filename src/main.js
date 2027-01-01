@@ -2626,6 +2626,10 @@ class BashfulKV2Game {
 
     this._updateEdgeMarkers();
     this.gameScene.render();
+
+    // Real-client frame-time sample (the rAF inter-frame delta IS the fps the player sees). Gameplay
+    // only — the title/victory idle shouldn't skew the numbers George's next real session reports.
+    if (this.mode === 'playing') this.telemetry.frame(rawDt * 1000);
   }
 
   // Draw bright arrows at the screen edge pointing to the nearest off-screen

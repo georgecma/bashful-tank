@@ -143,6 +143,27 @@ export class SessionRecorder {
     } catch {}
   }
 
+  // ---- render frame-time percentiles ----------------------------------------
+  // Called every rendered gameplay frame with the real inter-frame time (ms). Every ~5 s it
+  // summarizes the window as avg + p95 fps, so a real play session reports the fps the player
+  // actually saw — the headless lab never matches George's GPU + desktop resolution, and a good
+  // average can still hide GC/render hitches that feel like lag, which the p95 exposes.
+  frame(ms) {
+    if (!this.ok) return;
+    try {
+      if (!(ms > 0) || ms > 1000) return; // ignore tab-hidden gaps / garbage deltas
+      (this._ft || (this._ft = [])).push(ms);
+      this._ftAcc = (this._ftAcc || 0) + ms;
+      if (this._ftAcc < 5000 || this._ft.length < 10) return;
+      const a = this._ft.slice().sort((x, y) => x - y);
+      const mean = a.reduce((s, x) => s + x, 0) / a.length;
+      const p95ms = a[Math.min(a.length - 1, Math.floor(a.length * 0.95))]; // 95th-pct (slowest) frame
+      this._push({ e: 'fps', avg: Math.round(1000 / mean), p95: Math.round(1000 / p95ms), ms: Math.round(mean * 10) / 10, n: a.length });
+      this._ft.length = 0;
+      this._ftAcc = 0;
+    } catch {}
+  }
+
   // ---- replay sampling ------------------------------------------------------
   // Called every frame with dt; emits at 5 Hz, and skips frames where nothing
   // meaningful changed (idle player) except for a ~2 s heartbeat, so a long
