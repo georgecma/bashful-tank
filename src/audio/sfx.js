@@ -620,4 +620,105 @@ export class SoundEngine {
       }
     }
   }
+
+  // ======================================================================
+  // AMBIENT WAR LAYER (Cologne combat only) — sporadic, LOW in the mix,
+  // synthesized like the rest (no audio files). Driven by AmbientBattle.
+  // All self-gate on ctx/mute and mix well below gameplay SFX.
+  // ======================================================================
+
+  /**
+   * Distant artillery THUMP: a deep low-passed boom with a long soft decay — an off-map battery
+   * firing/landing somewhere in the city. `vol` scales it (far barrage impacts pass a touch more).
+   */
+  playAmbientArtillery(vol = 1) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + Math.random() * 0.08;
+    const dur = 0.9 + Math.random() * 0.7;
+    // Sub boom
+    const osc = this.ctx.createOscillator();
+    const oGain = this.ctx.createGain();
+    osc.type = 'sine';
+    const f0 = 60 + Math.random() * 26;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(18, t + dur);
+    oGain.gain.setValueAtTime(0.0001, t);
+    oGain.gain.linearRampToValueAtTime(0.16 * vol, t + 0.04);
+    oGain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    osc.connect(oGain); oGain.connect(this.master);
+    osc.start(t); osc.stop(t + dur + 0.05);
+    // Low-passed rumble tail
+    if (this.noiseBuffer) {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(260, t);
+      lp.frequency.exponentialRampToValueAtTime(70, t + dur);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.11 * vol, t);
+      ng.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      noise.connect(lp); lp.connect(ng); ng.connect(this.master);
+      noise.start(t); noise.stop(t + dur + 0.05);
+    }
+  }
+
+  /**
+   * Faint far MACHINE-GUN chatter: a short train of quick band-passed noise taps (a distant MG42/
+   * DP-28 burst rattling somewhere across the ruins). Rarer than the artillery.
+   */
+  playAmbientMG() {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const t0 = this.ctx.currentTime;
+    const taps = 6 + Math.floor(Math.random() * 8);
+    const rate = 0.045 + Math.random() * 0.03; // ~20 rounds/s cyclic
+    for (let i = 0; i < taps; i++) {
+      const st = t0 + i * rate;
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1500 + Math.random() * 500, st);
+      bp.Q.value = 3.0;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.05, st);
+      ng.gain.exponentialRampToValueAtTime(0.0006, st + 0.035);
+      noise.connect(bp); bp.connect(ng); ng.connect(this.master);
+      noise.start(st); noise.stop(st + 0.05);
+    }
+  }
+
+  /**
+   * Incoming shell WHISTLE — a descending band-passed hiss + falling tone, played ~1s before an
+   * ambient mortar round lands so the eye/ear get a beat of warning. Low in the mix.
+   */
+  playShellWhistle() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const dur = 0.85;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1500, t);
+    osc.frequency.exponentialRampToValueAtTime(420, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.06, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + dur + 0.03);
+    if (this.noiseBuffer) {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1800, t);
+      bp.frequency.exponentialRampToValueAtTime(600, t + dur);
+      bp.Q.value = 2.4;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.035, t);
+      ng.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      noise.connect(bp); bp.connect(ng); ng.connect(this.master);
+      noise.start(t); noise.stop(t + dur + 0.03);
+    }
+  }
 }
