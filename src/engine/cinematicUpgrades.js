@@ -178,7 +178,9 @@ export class CinematicUpgrades {
     const span = this.world.stage.mapHalfSize * 2 + 8;
     const albedo = this._mudAlbedo();
     const mat = new THREE.MeshStandardMaterial({
-      map: albedo, transparent: true, opacity: 0.82, roughness: 0.96, metalness: 0.0,
+      // Eased opacity (was 0.82): a damp weathering layer, NOT an opaque mud blanket — the stock grey
+      // cobble/pavement reads through on the avenue (item 5: "mud confined to craters/edges").
+      map: albedo, transparent: true, opacity: 0.5, roughness: 0.96, metalness: 0.0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(span, span), mat);
@@ -456,14 +458,15 @@ export class CinematicUpgrades {
     // anywhere the reflected view has no geometry/sky, so a purple bg bled straight into the flooded
     // square. The skydome covers the real view, so this only governs that reflection fallback.
     this.scene.background = new THREE.Color(0x3c352c);
-    // Desaturated warm fog + a cooler hemi ground fill so greens/browns/skin survive the sunset
-    // instead of collapsing to one orange channel.
-    this.scene.fog = new THREE.FogExp2(0xb48b72, this.tuning.fogDensity);
+    // Golden-hour balance so the whitewashed masonry reads WHITE-ish, not mud-brown (item 5): a
+    // warm-WHITE sun (not amber) lit against a gently COOL dusk-sky hemi fill neutralises the tint —
+    // sunlit walls read warm-white, shadows cool. Desaturated grey fog instead of the old brown wash.
+    this.scene.fog = new THREE.FogExp2(0x9a9488, this.tuning.fogDensity);
     this.renderer.toneMappingExposure = this.tuning.exposure;
-    this.gs.sunLight.color.setHex(0xffad6e);   // warm amber, not pure orange
+    this.gs.sunLight.color.setHex(0xffd9b0);   // warm-white low sun (keeps the dusk mood)
     this.gs.sunLight.intensity = this.tuning.sunIntensity;
-    this.gs.hemiLight.color.setHex(0xffc79e);
-    this.gs.hemiLight.groundColor.setHex(0x4a463f); // neutral-warm bounce, lifts shadow hue
+    this.gs.hemiLight.color.setHex(0xc6cfe0);  // cool dusk-sky fill — balances the warm sun to neutral
+    this.gs.hemiLight.groundColor.setHex(0x59554d); // neutral stone bounce
     this.gs.hemiLight.intensity = this.tuning.hemiIntensity;
 
     // Regenerate the reflection sky (sunset) so puddles/flood mirror the new sky.
@@ -955,10 +958,10 @@ export class CinematicUpgrades {
     const c = document.createElement('canvas'); c.width = c.height = size;
     const ctx = c.getContext('2d');
     const rand = this._seeded(4242);
-    ctx.fillStyle = '#4b453c'; ctx.fillRect(0, 0, size, size);
-    // Big soft mud patches carry the read; keep them dominant so the ground looks like mud, not
-    // high-frequency static. More large low-contrast blobs, fewer tiny chips.
-    const patches = ['#3c372f', '#57503f', '#2f2a22', '#6a5f4c', '#413a30'];
+    // Desaturated grey-stone base (was brown #4b453c) so the cine ground reads as damp European
+    // pavement/rubble, not mud. A couple of warm-damp patches keep some "mud at the edges" read.
+    ctx.fillStyle = '#625f59'; ctx.fillRect(0, 0, size, size);
+    const patches = ['#565450', '#706d66', '#4c4a45', '#6a6054', '#514f4a'];
     for (let i = 0; i < 1100; i++) {
       ctx.globalAlpha = 0.1 + rand() * 0.22;
       ctx.fillStyle = patches[Math.floor(rand() * patches.length)];
