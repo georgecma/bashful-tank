@@ -279,16 +279,62 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   independent runs measured −1.4ms and +1.2ms, i.e. noise-level). `被压制！` callout on first hit.
   Reset each `_loadStage`. Stock + cine; gated during
   cinematics/invuln.
-- **Overhang transparency (round 2 + round-3 amendment):** with the angled camera a tall Cologne
-  building can cover the street. Two layers now: (1) **permanent** — since the camera angle is FIXED,
-  whether a building hides traversable street is static geometry. `_buildingHidesStreet` projects each
-  building along the fixed view direction (`camOffset.z/y` ratio) onto the ground strip just NORTH of
-  it and tests it against the roads (`world._distToRoads` ≤ ½ roadWidth) + plaza clearing; a street-
-  hider rests at `baseFade` 0.42 from stage start (3 of 10 Cologne buildings — the cross-street
-  flankers; backlot-only occluders stay solid so the city reads built-up). (2) **proximity** —
-  `_buildingOccludesPlayer` (segment cam→player vs AABB) drops an actively-occluding building to 0.3,
-  layered on top. Both in `_updateBuildingFades`; per-building unique materials; `_initBuildingFades`
-  rebuilds each stage. Stock + cine.
+- **Overhang transparency (round 4 — full-volume projection):** with the angled camera a Cologne
+  building's ROOF OVERHANG covers the street (and enemies) far beyond its footprint. Two layers:
+  (1) **permanent** — since the camera angle is FIXED, whether a building hides play-area is static
+  geometry. `_buildingHidesStreet` projects the building's FULL VOLUME (walls + roof ridge height)
+  along the fixed view direction (`camOffset.z/y` ratio) onto the ground: the hidden region is the
+  footprint swept NORTH by `(h + roofRise)·zRatio`. If ANY sample of that swept strip lands on the
+  map and is NOT inside another building footprint (`_pointInAnyBuilding`) — i.e. it's street, plaza,
+  or open ground — the building rests at `baseFade` 0.42 from stage start. For Cologne's camera this
+  catches **all 10 buildings** (George: "I want to see underneath" — correct & intended); only a
+  building whose entire projected shadow falls off-map or onto other buildings stays solid.
+  (2) **proximity** — `_buildingOccludesPlayer` (segment cam→player vs AABB) drops an actively-
+  occluding building to 0.3, layered on top. Both in `_updateBuildingFades`; per-building unique
+  materials (walls+plinth+roof all fade); `_initBuildingFades` rebuilds each stage. Occluded-target
+  silhouettes (`depthTest:false` overlays) still paint through the now-translucent buildings — no
+  double-dim (the overlay is flat, not multiplied by wall opacity). Stock + cine.
+- **Camera shake — critical-moments-only (round 4):** George found the constant shaking nauseating.
+  Shake now fires ONLY for: (a) a MEANINGFUL penetrating hit ON the player (`_damagePlayer` gated
+  `finalDamage >= 12` — MG/chip hits don't shake; suppression vignette covers that); (b) CRITICAL
+  enemy outcomes — cook-off & breakup deaths + boss/star-fort-core kills (`bigBoom`) gated in the
+  `_damageEnemy` kill path (`critDeath`); outpost-clear, Katyusha/Il-2 support impacts (`onSupportShake`)
+  and AT-ditch collapse stay (rare, dramatic); (c) trap-ram keeps a small bump. REMOVED: own 152mm
+  firing recoil (line after `triggerFireRecoil`), our own shell's landing explosion
+  (`onPlayerExplosion` now a no-op — it fired every shot), ordinary deaths (burning/bail/instant
+  non-boss, infantry), tree/fence crush, enemy-vehicle ram. The cine step-11 amplifier dropped
+  **2.6→1.4** (shakes are rare now, so each should be punchy not nauseating). The **ambient mortar
+  theater adds ZERO shake** by construction (never calls addShake). Probe table (gameScene.shakeIntensity
+  right after each event): ownFire 0, burning/bail/instant/light 0, cookoff 1.4, breakup 1.75,
+  playerChip(<12) 0, playerHeavy(≥12) 0.59, ambientMortar 0.
+- **Ambient battle theater — Cologne combat only (round 4):** `src/gameplay/ambientBattle.js`
+  (`AmbientBattle`). Lazily built in `main._updateAmbientBattle` when the stage is urban (buildings
+  present) AND ≥1 group is alerted; `setEmitting(stageClearDelay<=0)` stops new strikes the instant the
+  boss is down; disposed in `_loadStage` on every stage change (so it can't leak). Purely atmospheric —
+  **zero damage, zero shake**, reuses `combat.spawnExplosion` + `combat._spawnParticle` + `world.addCrater`
+  (respects the particle/wreck pools). (a) OFF-PATH mortar strikes every ~6–12 s: a shell whistles in
+  (`sfx.playShellWhistle`) + a warning ring + a falling shell streak, then detonates at a point kept
+  ≥12 u from the player & ≥8 u from friendlies (`_pickTarget`); (b) distant BARRAGE every ~18–32 s:
+  2–3 simultaneous edge impacts with tall smoke columns; (c) 7 drifting HAZE planes over the streets;
+  (d) sporadic ambient AUDIO (`sfx.playAmbientArtillery` / `playAmbientMG`), all LOW in the mix. Perf:
+  +~3.5 ms under a synthetic 3-barrage + 445-particle load at George's res (64 fps; 83 fps idle) — well
+  over the ≥45 fps bar.
+- **Cologne textures sharpened (round 4 item 2):** `_masonryWallTex` 256→512 (individual bricks +
+  finer mortar courses + grime streaks + window lintel/sill depth + shell-spall patches),
+  `_roofTileTex(pal)` 128→1024 with **3 cached colourway variants** (terracotta/brown/slate — picked
+  per building by a position hash, terracotta-weighted) + finer rounded pantiles, per-tile jitter,
+  overlap drop-shadows, missing/cracked tiles, moss streaks; `_cobbleTex` 128→256 (rounded setts with
+  radial highlight/shade, wheel-rut wear, a drain/manhole). All **anisotropy 16**. Per-building wall
+  tint + roof variant + ridge colour; `_buildGableRoof` adds an InstancedMesh ridge-cap line (1 draw
+  call). Before/after = `r4-art-before/after.png` in the deliverable.
+- **Cologne landmark set-dressing (round 4 item 2b):** `forest._buildCologneLandmarks` — drawn from
+  WWII Cologne-1945 urban-combat photography (the cathedral-square tank duel, rubble-choked
+  Komödienstrasse, the knocked-out Panther). Cheap shared-geometry NON-COLLIDING props: a twin-spire
+  **Kölner Dom ruin** looming just north of the plaza (z=-62; the fixed top-down camera clips the very
+  spire tips but the mass looms over the objective); **facade shells** (free-standing ruined walls with
+  empty window holes via `ExtrudeGeometry` + `Path` holes + jagged broken top); a **rubble mound**
+  spilling from a collapsed corner into the avenue (InstancedMesh); 2 **burned-out vehicle husks**
+  (charred hull+cab+wheels+scorch); a **fallen tram/telegraph pole + sagging wire** (`THREE.Line`).
 - **Cologne small reflective puddles (2027-01-01 round 2):** cine step-7 no longer draws one giant
   flooded-square mirror (it read as a dark slab). `PUDDLES` = 5 small irregular pools scattered on the
   plaza/side-streets, all sharing ONE reflection RT + one water ShaderMaterial. The vertex shader
@@ -406,19 +452,28 @@ reconstruction afterward.
   (`cfg.counterattackDefend`, see below) instead of a quiet boss spawn. The plaza-flanking building row
   was moved up to z=-30 (round 3) so the objective has breathing room. `_createOutpost` honours
   per-outpost `scale`/`radius`/`hpMul`. Placement is headless-validated (item 2, see below).
-- **Counterattack defend-phase + friendly infantry (2027-01-01 round 3):** in Cologne, `_damageOutpost`
-  routes the plaza kill to `_beginCounterattack` (not `_spawnStageBoss`). It: draws a gold-green pulsing
-  **defend ring** at the plaza (`_defendRing`, `_updateDefendRing`), shows a persistent `#defend-indicator`
-  HUD chip (🛡️ 守住中央广场) + a `反击来袭！` banner, spawns the boss column (`_spawnCounterColumn`:
-  虎王 + 4 escorts) at the far SOUTH avenue edge ~110u off-screen driving in at a brisk `entrySpeed`
-  (new `EnemyEntity` override used only during the entry drive-in), and plays a short skippable pan
-  showing the approach (enemies keep moving during it). **Friendly Soviet infantry** (`_spawnFriendlyDefenders`,
-  3 squads, olive skin via `faction:'soviet'` in the mirrored infantry module) advance from the player's
-  side to the ring, dig in behind cosmetic sandbags (`_spawnSandbagWall(...,true)` = non-colliding), and
-  fire green non-lethal flavour tracers (`combat.spawnAllyTracer`) at enemies; friendly-blue occluded
-  silhouettes (the silhouette system is now general: `_attachSilhouette(e, friendly, isPlayer)`, tracks
-  each entity's own pos). Friendlies die only to enemy-TANK overrun (plush death). Kill-boss clear/retry
-  flow unchanged; all defend state reset in `_loadStage` via `_resetDefendPhase`.
+- **Counterattack defend-phase + friendly arrival (round 3 + round-4 items 6 & 7):** in Cologne,
+  `_damageOutpost` routes the plaza kill to the counterattack. **Item 6 gate:** it only fires once the
+  plaza is BOTH captured AND cleared of its garrison — `_plazaGarrisonCleared(plaza)` (no living
+  non-boss enemy ≤30 u of the plaza; far patrolling stragglers don't block). If defenders still live,
+  it sets `_counterattackPending` + shows the interim banner/objective 清剿广场残敌！(and suppresses
+  edge reinforcements while pending); a per-frame check in `_updatePlaying` fires `_beginCounterattack`
+  the moment the garrison clears. **Item 7 arrival cutscene** (`_beginCounterattack` → sequenced
+  `_playCinematicShot` chain, total ≤8s, Space/Esc skips the WHOLE thing via `_defendArrival.aborted`
+  → `_defendArrivalFinish` snaps all spawns to final): (1) banner 友军步兵正在赶来 + `_spawnFriendlyDefenders`
+  spawns 3 Soviet squads FAR SOUTH (plaza.z+34) that RUN IN to the ring; (2) hold on the southern
+  avenue; (3) `_defendArrivalDigIn` → `_digInFriendlies` pops sandbags in sequentially (tiny `_beats`
+  scheduler) with dust puffs + plants a red-star **pennant** (`_plantPennant`) per squad; (4)
+  `_spawnCounterColumnOnce` (虎王 + 4 escorts at the far south edge, brisk `entrySpeed`) + `反击来袭` banner
+  + approach pan. **Legibility (item 7):** friendlies are unmistakably OURS — olive uniforms
+  (`faction:'soviet'`), a pulsing GREEN under-ring per squad (`_allyRings`, follows the living centroid),
+  a fading 友军 floating label (`_allyLabels`, ~4s), GREEN occlusion silhouettes (`_silMatAlly`, player
+  stays blue), and green minimap dots (friendlyInfantry merged into the minimap ally list). **No friendly
+  fire** — friendlies live in `friendlyInfantry`, not `this.enemies`, so player HE splash (which iterates
+  `this.enemies` + outposts) never touches them; they die only to enemy-TANK overrun. Kill-boss
+  clear/retry flow unchanged; all defend + arrival + ally-marker state reset in `_loadStage` via
+  `_resetDefendPhase`. Drawn from Cologne-1945 references; evidence/video in the d09d99bd… deliverable
+  (`cologne-round4.mp4`, `r4-ev-*`).
 - **Mission select:** title screen has a 🎯 选择关卡 button (`btn-mission-select`) that
   expands a 7-button grid (`#mission-list`, one per `STAGE_CONFIGS` stage). Clicking jumps
   straight into that mission via `startCampaignAt(i)`, which pre-fits the tank with
