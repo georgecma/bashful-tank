@@ -884,7 +884,9 @@ export class CinematicUpgrades {
     };
 
     this.gs.addShake = function (intensity, duration = 0.25) {
-      self._orig.shake(self.level >= 11 ? intensity * 2.6 : intensity, self.level >= 11 ? duration * 1.25 : duration);
+      // Shakes are now RARE (critical moments only), so the cine amplifier is toned from 2.6 → 1.4:
+      // when one does fire it should feel punchy, not nauseating, at George's resolution.
+      self._orig.shake(self.level >= 11 ? intensity * 1.4 : intensity, self.level >= 11 ? duration * 1.15 : duration);
     };
   }
   _unwrapHooks() {
