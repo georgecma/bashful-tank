@@ -225,6 +225,25 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   no longer cast shadows (only buildings + tanks). Deliverable videos: `polished-cine-play.mp4`
   (full title→tour→boss→clear), `polished-cine-beats.mp4` (trap/wreck/deflection close-ups),
   `polished-cine-mode-matrix.mp4` (teardown matrix).
+- **European masonry palette (2027-01-01 round 3):** Cologne restyled from "mud world" to a ruined
+  European town. STOCK (`forest._buildBuilding`, Cologne-only since it's the sole `cfg.buildings` stage):
+  grey/white-wash masonry walls with a baked ruined-window facade map (`_masonryWallTex`, cached on
+  `this._cologneTex`) + a pitched **terracotta tiled roof** per building (`_buildGableRoof`: two sloped
+  tile planes along the longer axis + gable-end triangles + ridge cap; `_roofTileTex`), pale stone
+  plinth. Streets paved in grey cobble (`_cobbleTex`, gated on `isUrban` = buildings present, so only
+  Cologne — NOT id-keyed, since stage 4 shares `id:3`). CINE (`cinematicUpgrades.js`): the mud overlay
+  is greyed + halved to 0.5 opacity (stock cobble reads through), and step-5 lighting rebalanced to
+  golden-hour — warm-WHITE sun `0xffd9b0` + COOL dusk-sky hemi `0xc6cfe0` (net neutral → whites read
+  white, shadows cool) + desaturated grey fog; `play` preset exposure/saturation lifted. Verified by
+  frame audit: reads "ruined European town at dusk" in both stock and cine.
+- **Tank-trap readability (2027-01-01 round 3):** Czech hedgehogs get brighter blued steel
+  (`0x949ea6`) + warmer rust; timber barricades lifted wood + brighter red stripe. Both get a dark
+  flat ground contact-shadow decal (`_addTrapBaseDecal`) so they stop blending into the ground.
+  Applies to all stages; no gameplay change.
+- **Placement validator (2027-01-01 round 3, item 2):** `<deliverable>/validate-placement.mjs` imports
+  `STAGE_CONFIGS` (pure data, no THREE dep) and asserts no authored enemy/prop/infantry/barrier/outpost
+  intersects a building AABB and emplacements keep ≥3.5u spacing. All 7 stages PASS (Cologne fixed:
+  panther guard + 3 infantry squads relocated out of building footprints, plaza row moved to z=-30).
 - **Cologne ruined-city rubble + detail (2027-01-01):** `forest._scatterUrbanRubble` rings each
   building base with concrete chunks + broken timber beams (2 InstancedMeshes). `_scatterUrbanDetail`
   (round 2) adds instanced crates, barrels, burn-mark decals, blown papers and broken lamp posts
@@ -244,20 +263,32 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   loot drop); telemetry tags the kill `dt:'infantry'`. Prepositioned only — 4 squads in Cologne's
   `cfg.infantrySquads` (2 MG + 2 faust); NOT in the edge-reinforcement pool (that path builds
   EnemyEntity tanks). Squad coordination lives on a shared `squad` object each soldier back-refs.
-- **Suppression (2027-01-01 round 2):** MG fire on the tank narrows the field of vision. `main.js`
-  `suppression` 0..1 ramps ~0.11 per MG round (the shell carries a `suppress` flag set by MG infantry
-  AND MG42 nests, threaded `fireEnemyShot`→projectile→`onDamagePlayer` hitInfo→`_bumpSuppression`,
-  which fires even on a front-armour bounce), decays over ~2 s. `_updateSuppression` drives a DOM
-  edge-vignette (`#suppression-vignette`, radial-gradient, opacity capped 0.45 so the HUD centre
-  stays clear) + a ≤1.5% camera zoom-in (`gameScene.suppressionZoom`, consumed in `updateCamera`
-  before the frame). A `被压制！` callout on first application. Reset each `_loadStage`. Works stock
-  + cine. Suppression is gated off during cinematics/invuln (the `_damagePlayer` early-return).
-- **Overhang transparency (2027-01-01 round 2):** with the angled camera, a tall Cologne building can
-  cover the street between camera and player. `_buildingOccludesPlayer` (segment cam→player vs the
-  building AABB, small margin) drives `_updateBuildingFades`: an occluding building lerps to 0.3
-  opacity, restores otherwise. Per-building unique materials (forest's `_buildBuilding` stores
-  `fadeParts`/`fadeMats`/`h`) so other buildings stay opaque; `_initBuildingFades` rebuilds state each
-  stage (only stages with `buildings` — Cologne). Works stock + cine; enemy silhouettes unchanged.
+- **Suppression v2 (2027-01-01 round 3):** MG fire on the tank BLURS + DARKENS the screen EDGES while
+  the centre stays sharp. `main.js` `suppression` 0..1 ramps ~0.11 per MG round (`suppress` flag from
+  MG infantry + MG42 nests, threaded `fireEnemyShot`→projectile→`onDamagePlayer` hitInfo→
+  `_bumpSuppression(amount, originPos)`, fires even on a bounce), decays over ~2 s. `_updateSuppression`
+  drives `#suppression-vignette`: a CSS radial **mask** keeps a clear sharp centre; the edge ring takes
+  a uniform darken (element background) PLUS a real blur — `backdrop-filter: blur()+brightness()+
+  saturate()` set per-frame, ramped with `s` (blur ≤9px, brightness floor 0.5 so it never blinds) and
+  dropped to `none` when idle (zero cost out of combat). **Directional:** `_bumpSuppression` accumulates
+  the screen-space direction of incoming fire (world→screen is direct; the camera is fixed); the mask
+  centre shifts toward the safe side + a directional darken lobe aims at the shooter edge, giving a
+  modest (~+35%) hot side — an all-around ring weighted toward the fire, falling back to uniform when
+  balanced/origin-unknown. Plus a ≤1.5% camera zoom (`gameScene.suppressionZoom`). **Perf: the blur
+  costs ~1ms at George's res** (negligible; the frame is draw/particle-bound, not fill-bound —
+  independent runs measured −1.4ms and +1.2ms, i.e. noise-level). `被压制！` callout on first hit.
+  Reset each `_loadStage`. Stock + cine; gated during
+  cinematics/invuln.
+- **Overhang transparency (round 2 + round-3 amendment):** with the angled camera a tall Cologne
+  building can cover the street. Two layers now: (1) **permanent** — since the camera angle is FIXED,
+  whether a building hides traversable street is static geometry. `_buildingHidesStreet` projects each
+  building along the fixed view direction (`camOffset.z/y` ratio) onto the ground strip just NORTH of
+  it and tests it against the roads (`world._distToRoads` ≤ ½ roadWidth) + plaza clearing; a street-
+  hider rests at `baseFade` 0.42 from stage start (3 of 10 Cologne buildings — the cross-street
+  flankers; backlot-only occluders stay solid so the city reads built-up). (2) **proximity** —
+  `_buildingOccludesPlayer` (segment cam→player vs AABB) drops an actively-occluding building to 0.3,
+  layered on top. Both in `_updateBuildingFades`; per-building unique materials; `_initBuildingFades`
+  rebuilds each stage. Stock + cine.
 - **Cologne small reflective puddles (2027-01-01 round 2):** cine step-7 no longer draws one giant
   flooded-square mirror (it read as a dark slab). `PUDDLES` = 5 small irregular pools scattered on the
   plaza/side-streets, all sharing ONE reflection RT + one water ShaderMaterial. The vertex shader
@@ -370,11 +401,24 @@ reconstruction afterward.
   (`lastRunDeadPrep`), and passing it as `_loadStage(idx, true, keepDeadPrep)` which skips
   those indices. The pause-menu 重打本关 and Next-Stage still full-reset (no set).
   NOTE: outposts still fully rebuild on respawn (only enemies are preserved).
-- **Cologne (科隆废墟) objective** is now ONE large fortified plaza stronghold (中央广场要塞, at
-  z=-50, `scale:1.8` / `radius:5.4` / `hpMul:2.0`) replacing the old twin 市政厅 + 钟楼 outposts;
-  the plaza PaK/88/Panther guard it (the objectives tour shows this single objective + boss). The
-  PaK guns sit set-back from the avenue with a short telegraphed `range`; `_buildRangeRing` remains
-  but no stage uses `rangeRing`. `_createOutpost` honours per-outpost `scale`/`radius`/`hpMul`.
+- **Cologne (科隆废墟) objective** is ONE large fortified plaza stronghold (中央广场要塞, at z=-50,
+  `scale:1.8` / `radius:5.4` / `hpMul:2.0`). Clearing it now triggers the **counterattack defend-phase**
+  (`cfg.counterattackDefend`, see below) instead of a quiet boss spawn. The plaza-flanking building row
+  was moved up to z=-30 (round 3) so the objective has breathing room. `_createOutpost` honours
+  per-outpost `scale`/`radius`/`hpMul`. Placement is headless-validated (item 2, see below).
+- **Counterattack defend-phase + friendly infantry (2027-01-01 round 3):** in Cologne, `_damageOutpost`
+  routes the plaza kill to `_beginCounterattack` (not `_spawnStageBoss`). It: draws a gold-green pulsing
+  **defend ring** at the plaza (`_defendRing`, `_updateDefendRing`), shows a persistent `#defend-indicator`
+  HUD chip (🛡️ 守住中央广场) + a `反击来袭！` banner, spawns the boss column (`_spawnCounterColumn`:
+  虎王 + 4 escorts) at the far SOUTH avenue edge ~110u off-screen driving in at a brisk `entrySpeed`
+  (new `EnemyEntity` override used only during the entry drive-in), and plays a short skippable pan
+  showing the approach (enemies keep moving during it). **Friendly Soviet infantry** (`_spawnFriendlyDefenders`,
+  3 squads, olive skin via `faction:'soviet'` in the mirrored infantry module) advance from the player's
+  side to the ring, dig in behind cosmetic sandbags (`_spawnSandbagWall(...,true)` = non-colliding), and
+  fire green non-lethal flavour tracers (`combat.spawnAllyTracer`) at enemies; friendly-blue occluded
+  silhouettes (the silhouette system is now general: `_attachSilhouette(e, friendly, isPlayer)`, tracks
+  each entity's own pos). Friendlies die only to enemy-TANK overrun (plush death). Kill-boss clear/retry
+  flow unchanged; all defend state reset in `_loadStage` via `_resetDefendPhase`.
 - **Mission select:** title screen has a 🎯 选择关卡 button (`btn-mission-select`) that
   expands a 7-button grid (`#mission-list`, one per `STAGE_CONFIGS` stage). Clicking jumps
   straight into that mission via `startCampaignAt(i)`, which pre-fits the tank with
