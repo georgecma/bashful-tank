@@ -1239,10 +1239,44 @@ class BashfulKV2Game {
   _initBuildingFades() {
     const buildings = (this.world && this.world.buildings) || [];
     this._buildingFades = buildings.filter((b) => b.fadeParts && b.fadeMats);
+    const cfg = this.world && this.world.stage;
+    // The camera angle is FIXED, so whether a building hides traversable street is static geometry:
+    // project the building volume along the fixed view direction onto the ground and see if that
+    // "shadow" lands on a road/plaza. Such a building is PERMANENTLY semi-transparent (~0.42) from
+    // stage start so the path behind it always reads — the stronger 0.3 proximity fade layers on top
+    // when the player actually drives behind it. Backlot-only occluders stay fully solid.
+    const off = this.gameScene.camOffset;
+    const zRatio = off && off.y ? off.z / off.y : 0.7;
     for (const b of this._buildingFades) {
-      b.fade = 1;
-      for (const m of b.fadeMats) { m.opacity = 1; m.transparent = false; m.depthWrite = true; }
+      b.streetHider = this._buildingHidesStreet(b, cfg, zRatio);
+      b.baseFade = b.streetHider ? 0.42 : 1.0;
+      b.fade = b.baseFade;
+      const solid = b.fade > 0.985;
+      for (const m of b.fadeMats) { m.opacity = b.fade; m.transparent = !solid; m.depthWrite = solid; }
     }
+  }
+
+  // Does building `b` hide any traversable street/plaza from the fixed camera? The camera sits above
+  // and to +z, so a building occludes the ground strip just NORTH of it (lower z), within its width,
+  // extended by height × the camera's horizontal-per-height ratio. If that strip touches a road
+  // (within half the road width) or a plaza outpost clearing, the building hides a path.
+  _buildingHidesStreet(b, cfg, zRatio) {
+    if (!cfg || !cfg.roads || !this.world._distToRoads) return false;
+    const reach = (b.h || 9) * zRatio;
+    const northEdge = b.z - b.hd;
+    const zLo = northEdge - reach, zHi = northEdge;
+    const halfW = (cfg.roadWidth || 5) / 2 + 0.8;
+    const xStep = Math.max(1.5, (2 * b.hw) / 5);
+    const zStep = Math.max(1.5, (zHi - zLo) / 4);
+    for (let sx = b.x - b.hw; sx <= b.x + b.hw + 0.001; sx += xStep) {
+      for (let sz = zLo; sz <= zHi + 0.001; sz += zStep) {
+        if (this.world._distToRoads(sx, sz, cfg) <= halfW) return true;
+        for (const op of cfg.outposts || []) {
+          if (Math.hypot(sx - op.x, sz - op.z) <= (op.radius || 4) + 3) return true;
+        }
+      }
+    }
+    return false;
   }
 
   _updateBuildingFades(dt) {
@@ -1251,7 +1285,9 @@ class BashfulKV2Game {
     const px = this.playerPos.x, pz = this.playerPos.z;
     for (const b of this._buildingFades) {
       const occ = this._buildingOccludesPlayer(cam.x, cam.y, cam.z, px, pz, b);
-      const target = occ ? 0.3 : 1.0;
+      // Proximity occlusion drops to 0.3; otherwise rest at the building's baseline (0.42 if it
+      // permanently hides a path, else fully solid 1.0).
+      const target = occ ? 0.3 : b.baseFade;
       b.fade += (target - b.fade) * Math.min(1, dt * 8);
       const solid = b.fade > 0.985;
       for (const m of b.fadeMats) {
