@@ -6,6 +6,7 @@ import { ForestWorld, STAGE_CONFIGS } from './world/forest.js';
 import { CombatSystem } from './gameplay/combat.js';
 import { SupportSystem, getEnemyKillSupportPoints, LIGHT_ALLY_CALIBER_MULT } from './gameplay/supportSystem.js';
 import { EnemyEntity, ENEMY_SPECS, resolveEnemyDirectionalHit } from './models/enemies.js';
+import { buildInfantrySquad } from './models/infantry.js';
 import { chooseTankDeath, DEATH } from './models/tankDeath.js';
 import { SoundEngine } from './audio/sfx.js';
 import { MusicManager } from './audio/music.js';
@@ -144,6 +145,15 @@ class BashfulKV2Game {
     this.bossSpawned = false;
     this.ambushTimer = 5.5;
     this.stageClearDelay = 0;
+
+    // Suppression (item 7): sustained MG fire on the tank narrows the field of vision. 0..1;
+    // ramps with hits, decays over ~2s. Drives a DOM edge-vignette + a hair of camera zoom-in.
+    this.suppression = 0;
+    this._suppressedOnce = false;
+    this.suppressionEl = document.getElementById('suppression-vignette');
+    // Overhang transparency (item 1): live per-building fade state keyed on the forest's building
+    // records, rebuilt each stage load (only stages with buildings use it — Cologne).
+    this._buildingFades = null;
 
     this.clock = 0;
     this.lastFrame = performance.now();
@@ -839,40 +849,68 @@ class BashfulKV2Game {
   // pan via isCinematicActive(). Mirrors how the historic battles open.
   _playObjectiveIntro(cfg) {
     if (!cfg) return;
-    // Guided objectives tour: pan to EACH outpost group in turn (its 群组 label in the caption), then
-    // the boss staging point, then glide back to the player and hand over control. Purely cosmetic and
-    // the LAST thing stage start does, so — like telemetry — a failure here can never dead-end the
-    // 开始游戏 CTA. Fully skippable (Space/Esc aborts the whole tour). Total held to ≤ ~7s.
+    // Objectives tour v2: ONE continuous sweep — the camera flies a single smooth path visiting
+    // objective 1 → 2 → boss staging WITHOUT returning to the player between stops, then one glide
+    // home. Each intermediate leg uses keepOnEnd so the camera never springs back mid-tour (that was
+    // the old ping-pong); the next leg simply pans from the current target to the next. If the
+    // objective groups are clustered (e.g. Cologne's single plaza stronghold), a single wide
+    // establishing shot of the whole area replaces the per-group stops. ≤8s, fully skippable.
     try {
-      const stops = [];
+      // Distinct objective-group centres.
+      const groups = [];
       const seen = new Set();
       for (const op of cfg.outposts || []) {
         const label = op.groupLabel || '据点';
-        if (seen.has(label)) continue; // one stop per distinct objective group
+        if (seen.has(label)) continue;
         seen.add(label);
-        stops.push({ x: op.targetX ?? op.x ?? 0, z: op.targetZ ?? op.z ?? 0, caption: `目标据点：${label}` });
+        groups.push({ x: op.targetX ?? op.x ?? 0, z: op.targetZ ?? op.z ?? 0, label });
+      }
+
+      const stops = [];
+      if (groups.length > 1) {
+        // Are they clustered? (all within ~26u of their collective centroid) → one wide shot.
+        const cx = groups.reduce((s, g) => s + g.x, 0) / groups.length;
+        const cz = groups.reduce((s, g) => s + g.z, 0) / groups.length;
+        const spread = Math.max(...groups.map((g) => Math.hypot(g.x - cx, g.z - cz)));
+        if (spread <= 26) {
+          stops.push({ x: cx, z: cz, zoom: 1.6, caption: '目标区域：清剿全部据点' });
+        } else {
+          for (const g of groups) stops.push({ x: g.x, z: g.z, zoom: 1.16, caption: `目标据点：${g.label}` });
+        }
+      } else if (groups.length === 1) {
+        stops.push({ x: groups[0].x, z: groups[0].z, zoom: 1.4, caption: `目标据点：${groups[0].label}` });
       }
       const b = cfg.boss;
-      if (b) stops.push({ x: b.targetX ?? b.x ?? 0, z: b.targetZ ?? b.z ?? 0, caption: '首领据守此处 ⚑' });
+      if (b) stops.push({ x: b.targetX ?? b.x ?? 0, z: b.targetZ ?? b.z ?? 0, zoom: 1.2, caption: '首领据守此处 ⚑' });
       if (!stops.length) return;
 
-      // Budget the holds (plus each leg's camera transit) so the whole tour stays ≤ ~8s even with
-      // 4 outposts + a boss. Cologne = 3 stops → ~1.4s holds.
-      const hold = Math.max(0.85, Math.min(1.45, 5.6 / (stops.length + 1)));
+      // Budget holds so the whole sweep (each leg's ~0.72s pan-in + hold, + a 0.9s glide home) stays
+      // ≤ ~8s. With 2–3 stops that's ~1.2s holds.
+      const hold = Math.max(0.8, Math.min(1.5, 5.2 / (stops.length + 1)));
       const ps = cfg.playerStart || { x: this.playerPos.x, z: this.playerPos.z };
       const tour = { aborted: false };
       this._objectiveTour = tour;
       let k = 0;
       const playNext = () => {
-        if (tour.aborted || this.mode !== 'playing') { this._objectiveTour = null; return; }
+        if (this.mode !== 'playing') { this._objectiveTour = null; return; }
+        if (tour.aborted) {
+          // Smooth hand-back: one quick glide home, hide the letterbox, return control.
+          this._objectiveTour = null;
+          this._playCinematicShot({ x: ps.x, z: ps.z, duration: 0.6, zoom: 1.1, caption: '' });
+          return;
+        }
         if (k >= stops.length) {
-          // Final leg: glide back to the player start and hand over (letterbox hides here).
           this._objectiveTour = null;
           this._playCinematicShot({ x: ps.x, z: ps.z, duration: 0.9, zoom: 1.1, caption: '' });
           return;
         }
         const s = stops[k++];
-        this._playCinematicShot({ x: s.x, z: s.z, duration: hold, zoom: 1.14, caption: s.caption, keepLetterbox: true, onEnd: playNext });
+        // keepOnEnd: the leg ends AT its target (no spring back to the player); keepLetterbox: the
+        // bars stay up so there's no flicker between legs → one continuous sweep.
+        this._playCinematicShot({
+          x: s.x, z: s.z, duration: hold, zoom: s.zoom || 1.16,
+          caption: s.caption, keepLetterbox: true, keepOnEnd: true, onEnd: playNext,
+        });
       };
       playNext();
     } catch {
@@ -1141,6 +1179,88 @@ class BashfulKV2Game {
     }
   }
 
+  // ---- Suppression (item 7) -------------------------------------------------
+  // Sustained MG fire on the tank narrows the field of vision: a soft dark vignette closes in from
+  // the screen edges (DOM overlay, cap ~45% edge opacity, never obscures the HUD centre) plus a
+  // hair of camera zoom-in. Intensity ramps with sustained hits, decays over ~2s without hits.
+  _resetSuppression() {
+    this.suppression = 0;
+    this._suppressedOnce = false;
+    if (this.suppressionEl) this.suppressionEl.style.opacity = '0';
+    this.gameScene.suppressionZoom = 1.0;
+  }
+
+  _bumpSuppression(amount = 0.11) {
+    const announce = this.suppression <= 0.02 && !this._suppressedOnce && this.mode === 'playing';
+    this.suppression = Math.min(1, this.suppression + amount);
+    if (announce) {
+      this._suppressedOnce = true;
+      this.hud.spawnCallout('被压制！', -7, 'crit');
+    }
+  }
+
+  _updateSuppression(dt) {
+    if (this.suppression > 0) this.suppression = Math.max(0, this.suppression - dt / 1.9);
+    const s = this.suppression;
+    if (this.suppressionEl) this.suppressionEl.style.opacity = (s * 0.45).toFixed(3); // cap 45% edge
+    this.gameScene.suppressionZoom = 1 - s * 0.015; // up to ~1.5% zoom-in at max suppression
+    if (s <= 0.001) this._suppressedOnce = false; // re-announce on the next engagement
+  }
+
+  // ---- Overhang transparency (item 1) ---------------------------------------
+  // With the angled 2.5D camera, Cologne's tall buildings can cover the street/terrain between the
+  // camera and the player. Fade any such occluding building to ~0.3 opacity (smooth lerp), restore
+  // when it no longer occludes. Each building already owns unique materials, so other buildings
+  // stay opaque. Works in stock Cologne AND cine.
+  _initBuildingFades() {
+    const buildings = (this.world && this.world.buildings) || [];
+    this._buildingFades = buildings.filter((b) => b.fadeParts && b.fadeMats);
+    for (const b of this._buildingFades) {
+      b.fade = 1;
+      for (const m of b.fadeMats) { m.opacity = 1; m.transparent = false; m.depthWrite = true; }
+    }
+  }
+
+  _updateBuildingFades(dt) {
+    if (!this._buildingFades || !this._buildingFades.length || this.mode !== 'playing') return;
+    const cam = this.gameScene.camera.position;
+    const px = this.playerPos.x, pz = this.playerPos.z;
+    for (const b of this._buildingFades) {
+      const occ = this._buildingOccludesPlayer(cam.x, cam.y, cam.z, px, pz, b);
+      const target = occ ? 0.3 : 1.0;
+      b.fade += (target - b.fade) * Math.min(1, dt * 8);
+      const solid = b.fade > 0.985;
+      for (const m of b.fadeMats) {
+        m.opacity = b.fade;
+        m.transparent = !solid;
+        m.depthWrite = solid;
+      }
+    }
+  }
+
+  // Segment (camera → player hull height) vs this building's AABB, expanded by a small margin so a
+  // building grazing the sightline — or one the player is hugging on the camera side — also fades.
+  _buildingOccludesPlayer(ox, oy, oz, px, pz, b) {
+    const margin = 1.8;
+    const dx = px - ox, dy = 1.6 - oy, dz = pz - oz;
+    const hw = b.hw + margin, hd = b.hd + margin, h = (b.h || 9) + margin;
+    let t0 = 0, t1 = 0.97; // stop short of the player so a building it hugs on the far side is ignored
+    for (const seg of [
+      [ox, dx, b.x - hw, b.x + hw],
+      [oy, dy, 0, h],
+      [oz, dz, b.z - hd, b.z + hd],
+    ]) {
+      const o = seg[0], d = seg[1], lo = seg[2], hi = seg[3];
+      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return false; continue; }
+      let ta = (lo - o) / d, tb = (hi - o) / d;
+      if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
+      if (ta > t0) t0 = ta;
+      if (tb < t1) t1 = tb;
+      if (t0 > t1) return false;
+    }
+    return true;
+  }
+
   _triggerSupportSlot(slot) {
     // Battle-themed Foxhole HQ Tier 1 (e.g., Prokhorovka Guards T-34-76 Escort!)
     if (slot === 1 && this.playMode === 'historic' && this.battleDirector && this.activeBattleCfg?.foxholeHq?.tier1) {
@@ -1256,6 +1376,15 @@ class BashfulKV2Game {
       });
     });
 
+    // Prepositioned plush INFANTRY squads (Cologne ruins defenders).
+    if (cfg.infantrySquads) {
+      cfg.infantrySquads.forEach((def, i) => this._spawnInfantrySquad(def, i));
+    }
+
+    // Reset suppression & (re)build the overhang-transparency fade state for this stage.
+    this._resetSuppression();
+    this._initBuildingFades();
+
     // Pre-placed persistent tactical loot crates (e.g. Stage 4 Central Kill-Zone Supply Cache!)
     if (cfg.staticPickups) {
       for (const sp of cfg.staticPickups) {
@@ -1356,6 +1485,24 @@ class BashfulKV2Game {
     this._attachSilhouette(enemy, false); // hostile-red occluded outline (readable through buildings)
     this.telemetry.enemySpawned(enemy);
     return enemy;
+  }
+
+  // Spawns a plush INFANTRY squad (item 6). Each soldier is an EnemyEntity-compatible entity that
+  // joins this.enemies directly, so HE splash, silhouettes, collisions, kill accounting and
+  // telemetry all apply with no special casing. Squad coordination lives on the shared squad obj.
+  _spawnInfantrySquad(def, squadIndex) {
+    const scaleRank = this.world.stage?.id ?? this.stageIndex;
+    const stageScale = 1 + scaleRank * 0.14;
+    const { soldiers } = buildInfantrySquad(def.type, def.x, def.z, {
+      stageScale, yaw: def.yaw || 0, groupId: def.groupId, squadIndex,
+    });
+    for (const s of soldiers) {
+      this.gameScene.scene.add(s.root);
+      this.enemies.push(s);
+      this._attachSilhouette(s, false);
+      this.telemetry.enemySpawned(s);
+    }
+    return soldiers;
   }
 
   /**
@@ -1517,9 +1664,15 @@ class BashfulKV2Game {
               isSuperHE,
             });
       let deathShake;
-      if (deathType === DEATH.INSTANT) {
+      let bigBoom = false; // hoisted to the kill scope (the combo-yip below reads it)
+      if (enemy.isInfantry) {
+        // Plush foot soldier: a simple fall-over + fade (no explosion, no wreck). The combat death
+        // system takes ownership of the soldier root; no tank death-type applies.
+        this.combat.spawnInfantryDeath(enemy);
+        deathShake = 0.12;
+      } else if (deathType === DEATH.INSTANT) {
         this.gameScene.scene.remove(enemy.root);
-        const bigBoom = enemy.isBoss || enemy.isStarFortCore;
+        bigBoom = enemy.isBoss || enemy.isStarFortCore;
         this.combat.spawnExplosion(enemy.pos, bigBoom ? 2.2 : 1.15, bigBoom);
         deathShake = bigBoom ? 1.2 : 0.45;
       } else {
@@ -1533,7 +1686,7 @@ class BashfulKV2Game {
       this.gameScene.addShake(deathShake, deathShake >= 1 ? 0.55 : 0.2);
 
       this.totalKills++;
-      this.telemetry.enemyKilled(enemy, deathType);
+      this.telemetry.enemyKilled(enemy, enemy.isInfantry ? 'infantry' : deathType);
       const pts = this._addScore(enemy.score);
       this._bumpCombo();
       this.player.triggerHappyReaction();
@@ -1570,6 +1723,9 @@ class BashfulKV2Game {
         this.hud.spawnCallout(`600mm「卡尔」臼炮已被压制！+${pts}`, -8, 'ricochet');
         this.combat.spawnPickup(enemy.pos.x - 1.8, enemy.pos.z, 'super_he', true);
         this.combat.spawnPickup(enemy.pos.x + 1.8, enemy.pos.z, 'repair', true);
+      } else if (enemy.isInfantry) {
+        // Plush infantry are flavour + pressure, not loot piñatas — score only, no pickup drop.
+        this.hud.spawnCallout(`+${pts}`, -5);
       } else {
         this.hud.spawnCallout(`+${pts}`);
         // Pickup drop chance (Opel Supply Trucks guarantee a Honey-Berry Health Box;
@@ -1714,6 +1870,10 @@ class BashfulKV2Game {
       typeof hitInfo === 'number'
         ? { damage: hitInfo, caliber: 'medium', caliberLabel: 'Shell', originPos: this.playerPos, isMortar: false }
         : hitInfo;
+
+    // Suppression (item 7): an MG round striking the tank rattles the vision ports — ramp the
+    // field-of-vision narrowing even if the round bounces (fires before the bounce return below).
+    if (typeof hitInfo === 'object' && hitInfo.suppress) this._bumpSuppression();
 
     // Determine impact facing relative to KV-2 hull orientation
     let zone = 'front';
@@ -2292,6 +2452,7 @@ class BashfulKV2Game {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (!e.alive) {
+        this._detachSilhouette(e); // drop the occlusion clone as soon as the entity dies
         this.enemies.splice(i, 1);
         continue;
       }
@@ -2360,6 +2521,7 @@ class BashfulKV2Game {
         }
 
         if (!e.alive) {
+          this._detachSilhouette(e);
           this.enemies.splice(i, 1);
           continue;
         }
@@ -2683,8 +2845,9 @@ class BashfulKV2Game {
       }
     }
 
-    // 7. Update Forest World & Camera
+    // 7. Update Forest World & Camera (suppression zoom must be set BEFORE updateCamera reads it).
     this.world.update(dt, this.clock);
+    this._updateSuppression(dt);
     this.gameScene.updateCamera(this.playerPos, aimDir.x, aimDir.z, dt);
 
     // 8. Stage Clear Countdown -> Field Garage / Victory
@@ -2743,6 +2906,9 @@ class BashfulKV2Game {
 
     // 10. Replay telemetry — 5 Hz player sample (recorder dedupes idle frames).
     this.telemetry.sample(dt, this.playerPos.x, this.playerPos.z, this.playerYaw, this.player.turretYaw, this.hp);
+
+    // Overhang transparency: fade buildings occluding the street view (after camera moved).
+    this._updateBuildingFades(dt);
 
     // Occluded-target silhouettes: sync outlines through walls (stock + cine). After entities moved.
     this._updateSilhouettes();
