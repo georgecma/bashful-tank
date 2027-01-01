@@ -59,10 +59,19 @@ const TUNING_PRESETS = {
 
 // Fixed low-sun azimuth for the sunset (points from the south-west). Shafts/skydome/shadows align.
 const SUN_DIR = new THREE.Vector3(-0.72, 0, 0.69).normalize();
-// Flooded square on the central avenue, tucked tight between the z=10 ruin pair (buildings at
-// x=±20 span x∓9..∓31, z 0..20) so their sunlit walls stand right at the water's edge and mirror
-// clearly — a square in the open avenue only reflects the dark zenith and reads as wet mud.
-const FLOOD = { cx: 0, cz: 10, half: 11, y: 0.09 };
+// Rain PUDDLES scattered along the plaza & side streets — NOT one giant flooded square (that read
+// as a single dark mirror slab). A handful of small irregular pools, each reflective (they all
+// share ONE reflection RT + one water material) with soft darkened edges so they read as rain
+// puddles, not a lake. Tucked beside the z=10 ruin pair and down the side streets so their sunlit
+// walls still mirror. y just above ground; rx/rz give each an irregular oval footprint (2–5u).
+const PUDDLES = [
+  { x: -14, z: 12, rx: 3.2, rz: 2.3 },
+  { x: 15, z: 8, rx: 2.6, rz: 3.4 },
+  { x: -3, z: -6, rx: 2.2, rz: 1.7 },
+  { x: 6, z: 20, rx: 1.9, rz: 2.6 },
+  { x: -22, z: -18, rx: 2.8, rz: 2.0 },
+];
+const PUDDLE_Y = 0.075;
 
 export class CinematicUpgrades {
   constructor(game) {
@@ -526,20 +535,29 @@ export class CinematicUpgrades {
     const rt = new THREE.WebGLRenderTarget(640, 360, {
       minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType,
     });
+    // ONE shared water material for all puddles. The vertex shader computes each fragment's WORLD
+    // position from its own modelMatrix, so a single world→reflection-UV `textureMatrix` (with NO
+    // trailing per-mesh matrix) projects the one RT correctly onto every puddle regardless of where
+    // it sits. `vLocal` (unit-circle local coords) drives a soft radial edge fade → rain puddles,
+    // not a hard mirror slab.
     const textureMatrix = new THREE.Matrix4();
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: rt.texture },
         textureMatrix: { value: textureMatrix },
-        uTint: { value: new THREE.Color(0x33424e) },
-        uMix: { value: 0.86 },
+        uTint: { value: new THREE.Color(0x2f3b44) },
+        uMix: { value: 0.82 },
       },
       transparent: true,
+      depthWrite: false,
       vertexShader: `
         uniform mat4 textureMatrix;
         varying vec4 vUv;
+        varying vec2 vLocal;
         void main() {
-          vUv = textureMatrix * vec4(position, 1.0);
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vUv = textureMatrix * worldPos;
+          vLocal = position.xy; // unit-circle local coords (geometry radius 1, mesh is scaled)
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: `
@@ -547,35 +565,49 @@ export class CinematicUpgrades {
         uniform vec3 uTint;
         uniform float uMix;
         varying vec4 vUv;
+        varying vec2 vLocal;
         void main() {
-          // Brighten the mirrored scene a touch so the reflected sunlit ruins read as a glossy water
-          // surface (a raw dusk reflection is too dim vs mud). Kept modest (1.4, was 1.85) so the
-          // reflected sky can't bloom into an over-saturated blotch on the square.
           vec3 refl = texture2DProj(tDiffuse, vUv).rgb * 1.4;
-          gl_FragColor = vec4(mix(uTint, refl, uMix), 0.95);
+          // Soft darkened edge: fully shiny at centre, fading to the dark wet rim by the rim edge.
+          float r = length(vLocal);
+          float edge = smoothstep(1.0, 0.55, r);
+          vec3 col = mix(uTint * 0.6, mix(uTint, refl, uMix), edge);
+          gl_FragColor = vec4(col, 0.92 * edge);
         }`,
     });
     mat.onError = () => { this._shaderErrored = true; };
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(FLOOD.half * 2, FLOOD.half * 2), mat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(FLOOD.cx, FLOOD.y, FLOOD.cz);
-    water.renderOrder = 5;
-    this.group.add(water);
 
-    // Darkened wet basin rim so the square reads as "flooded", not a floating mirror.
-    const rim = new THREE.Mesh(
-      new THREE.PlaneGeometry(FLOOD.half * 2 + 3, FLOOD.half * 2 + 3),
-      new THREE.MeshStandardMaterial({ color: 0x1c2024, roughness: 0.5, transparent: true, opacity: 0.6, depthWrite: false })
-    );
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.set(FLOOD.cx, 0.07, FLOOD.cz);
-    rim.renderOrder = 4;
-    this.group.add(rim);
-    this._floodRim = rim;
+    // Build the puddle meshes (unit-circle geo, scaled to each oval footprint) + a soft dark
+    // underlay so each reads as a wet basin rather than a floating mirror.
+    const meshes = [];
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x14181b, roughness: 0.6, transparent: true, opacity: 0.5, depthWrite: false });
+    const g = new THREE.Group();
+    for (const p of PUDDLES) {
+      const water = new THREE.Mesh(new THREE.CircleGeometry(1, 22), mat);
+      water.rotation.x = -Math.PI / 2;
+      water.scale.set(p.rx, p.rz, 1);
+      water.position.set(p.x, PUDDLE_Y, p.z);
+      water.renderOrder = 5;
+      g.add(water);
+      meshes.push(water);
+      const rim = new THREE.Mesh(new THREE.CircleGeometry(1, 20), rimMat);
+      rim.rotation.x = -Math.PI / 2;
+      rim.scale.set(p.rx + 0.7, p.rz + 0.7, 1);
+      rim.position.set(p.x, PUDDLE_Y - 0.01, p.z);
+      rim.renderOrder = 4;
+      g.add(rim);
+    }
+    this.group.add(g);
+
+    // Reflection plane anchor (all puddles are coplanar horizontal at PUDDLE_Y), used only for the
+    // reflected-camera math — never rendered.
+    const planeObj = new THREE.Object3D();
+    planeObj.rotation.x = -Math.PI / 2;
+    planeObj.position.set(0, PUDDLE_Y, 0);
+    planeObj.updateMatrixWorld(true);
 
     // Clear the fresh RT once so a frame sampled before the first reflection render shows a defined
-    // dark surface, never uninitialized GPU garbage (which flashed as a colored blotch on re-apply).
-    // Save/restore the renderer's global clear color so the main frame clear is unaffected.
+    // dark surface, never uninitialized GPU garbage. Save/restore the global clear color.
     const prevRT = this.renderer.getRenderTarget();
     const prevClear = this.renderer.getClearColor(new THREE.Color());
     const prevAlpha = this.renderer.getClearAlpha();
@@ -584,12 +616,11 @@ export class CinematicUpgrades {
     this.renderer.clear();
     this.renderer.setRenderTarget(prevRT);
     this.renderer.setClearColor(prevClear, prevAlpha);
-    // Next update() flips _reflFrame true → renders immediately (no skipped-frame garbage gap).
     this._reflFrame = false;
 
     const cam = new THREE.PerspectiveCamera();
     this.reflector = {
-      water, rt, cam, textureMatrix,
+      group: g, meshes, rimMat, rt, cam, textureMatrix, planeObj,
       reflectorWorldPosition: new THREE.Vector3(),
       cameraWorldPosition: new THREE.Vector3(),
       rotationMatrix: new THREE.Matrix4(),
@@ -605,11 +636,12 @@ export class CinematicUpgrades {
   }
   _revert7() {
     if (this.reflector) {
-      this._disposeObj(this.reflector.water); this.group.remove(this.reflector.water);
+      this._disposeObj(this.reflector.group); this.group.remove(this.reflector.group);
+      this.reflector.rimMat.dispose();
+      if (this.reflector.meshes[0]) this.reflector.meshes[0].material.dispose();
       this.reflector.rt.dispose();
       this.reflector = null;
     }
-    this._disposeObj(this._floodRim); this.group.remove(this._floodRim); this._floodRim = null;
   }
 
   // Classic planar mirror: reflect the main camera across the water plane, render the scene to an
@@ -617,7 +649,7 @@ export class CinematicUpgrades {
   // out of the reflection. Adapted (compactly, by hand) from the standard three.js Reflector math.
   _renderReflection() {
     const r = this.reflector;
-    const mirror = r.water;
+    const mirror = r.planeObj; // coplanar anchor for all puddles (horizontal plane at PUDDLE_Y)
     mirror.updateMatrixWorld();
     this.camera.updateMatrixWorld();
 
@@ -642,11 +674,11 @@ export class CinematicUpgrades {
     r.cam.updateMatrixWorld();
     r.cam.projectionMatrix.copy(this.camera.projectionMatrix);
 
-    // World → reflection-UV texture matrix.
+    // World → reflection-UV texture matrix. No trailing mirror.matrixWorld: the vertex shader
+    // supplies each puddle's own WORLD position (modelMatrix * position), so one matrix serves all.
     r.textureMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     r.textureMatrix.multiply(r.cam.projectionMatrix);
     r.textureMatrix.multiply(r.cam.matrixWorldInverse);
-    r.textureMatrix.multiply(mirror.matrixWorld);
 
     // Oblique near-plane clip so nothing below the water leaks into the reflection.
     r.reflectorPlane.setFromNormalAndCoplanarPoint(r.normal, r.reflectorWorldPosition);
@@ -664,10 +696,11 @@ export class CinematicUpgrades {
     p.elements[10] = r.clipPlane.z + 1.0 - r.clipBias;
     p.elements[14] = r.clipPlane.w;
 
-    // Render the scene from the virtual camera, with the mirror + HUD decals hidden.
+    // Render the scene from the virtual camera, with the puddles + HUD decals hidden (a puddle must
+    // not appear in its own reflection).
     const retVis = this.gs.reticleGroup.visible;
     const ringVis = this.gs.reloadRing.group.visible;
-    mirror.visible = false;
+    for (const m of r.meshes) m.visible = false;
     this.gs.reticleGroup.visible = false;
     this.gs.reloadRing.group.visible = false;
     const prevTarget = this.renderer.getRenderTarget();
@@ -675,7 +708,7 @@ export class CinematicUpgrades {
     this.renderer.clear();
     this.renderer.render(this.scene, r.cam);
     this.renderer.setRenderTarget(prevTarget);
-    mirror.visible = true;
+    for (const m of r.meshes) m.visible = true;
     this.gs.reticleGroup.visible = retVis;
     this.gs.reloadRing.group.visible = ringVis;
   }
