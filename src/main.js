@@ -800,7 +800,7 @@ class BashfulKV2Game {
     this.music.playRandomPatrol(this.sfx.ctx);
   }
 
-  _playCinematicShot({ x, z, duration = 4.2, zoom = 1.22, orbitSpeed = 0, keepOnEnd = false, caption = '', onEnd = null }) {
+  _playCinematicShot({ x, z, duration = 4.2, zoom = 1.22, orbitSpeed = 0, keepOnEnd = false, keepLetterbox = false, caption = '', onEnd = null }) {
     if (this.mode !== 'playing' && this.mode !== 'victory_cinematic') return;
     this.support.cancelTargeting();
     this.hud.showCinematicLetterbox(caption);
@@ -812,7 +812,8 @@ class BashfulKV2Game {
       orbitSpeed,
       keepOnEnd,
       onEnd: () => {
-        this.hud.hideCinematicLetterbox();
+        // Chained tour shots keep the letterbox up so the bars don't flash between stops.
+        if (!keepLetterbox) this.hud.hideCinematicLetterbox();
         this.spawnInvulnTimer = Math.max(this.spawnInvulnTimer, 1.0);
         if (onEnd) onEnd();
       },
@@ -820,6 +821,8 @@ class BashfulKV2Game {
   }
 
   _skipCinematic() {
+    // Skip aborts the WHOLE objectives tour, not just the current leg.
+    if (this._objectiveTour) this._objectiveTour.aborted = true;
     if (!this.gameScene.isCinematicActive()) return;
     this.gameScene.skipCinematic();
     this.hud.hideCinematicLetterbox();
@@ -832,17 +835,45 @@ class BashfulKV2Game {
   // pan via isCinematicActive(). Mirrors how the historic battles open.
   _playObjectiveIntro(cfg) {
     if (!cfg) return;
-    // Purely cosmetic opening camera pan, and the LAST thing stage start does. Like
-    // telemetry, it must never be able to throw into the start sequence — gameplay is
-    // already live by now, so a failure here can never dead-end the 开始游戏 CTA.
+    // Guided objectives tour: pan to EACH outpost group in turn (its 群组 label in the caption), then
+    // the boss staging point, then glide back to the player and hand over control. Purely cosmetic and
+    // the LAST thing stage start does, so — like telemetry — a failure here can never dead-end the
+    // 开始游戏 CTA. Fully skippable (Space/Esc aborts the whole tour). Total held to ≤ ~7s.
     try {
-      const t = cfg.boss || (cfg.outposts && cfg.outposts[cfg.outposts.length - 1]);
-      if (!t) return;
-      const tx = t.targetX ?? t.x ?? 0;
-      const tz = t.targetZ ?? t.z ?? 0;
-      this._playCinematicShot({ x: tx, z: tz, duration: 2.4, zoom: 1.12, caption: '目标方向 →' });
+      const stops = [];
+      const seen = new Set();
+      for (const op of cfg.outposts || []) {
+        const label = op.groupLabel || '据点';
+        if (seen.has(label)) continue; // one stop per distinct objective group
+        seen.add(label);
+        stops.push({ x: op.targetX ?? op.x ?? 0, z: op.targetZ ?? op.z ?? 0, caption: `目标据点：${label}` });
+      }
+      const b = cfg.boss;
+      if (b) stops.push({ x: b.targetX ?? b.x ?? 0, z: b.targetZ ?? b.z ?? 0, caption: '首领据守此处 ⚑' });
+      if (!stops.length) return;
+
+      // Budget the holds (plus each leg's camera transit) so the whole tour stays ≤ ~8s even with
+      // 4 outposts + a boss. Cologne = 3 stops → ~1.4s holds.
+      const hold = Math.max(0.85, Math.min(1.45, 5.6 / (stops.length + 1)));
+      const ps = cfg.playerStart || { x: this.playerPos.x, z: this.playerPos.z };
+      const tour = { aborted: false };
+      this._objectiveTour = tour;
+      let k = 0;
+      const playNext = () => {
+        if (tour.aborted || this.mode !== 'playing') { this._objectiveTour = null; return; }
+        if (k >= stops.length) {
+          // Final leg: glide back to the player start and hand over (letterbox hides here).
+          this._objectiveTour = null;
+          this._playCinematicShot({ x: ps.x, z: ps.z, duration: 0.9, zoom: 1.1, caption: '' });
+          return;
+        }
+        const s = stops[k++];
+        this._playCinematicShot({ x: s.x, z: s.z, duration: hold, zoom: 1.14, caption: s.caption, keepLetterbox: true, onEnd: playNext });
+      };
+      playNext();
     } catch {
-      /* eye-candy only — swallow so the pan can never break the game */
+      /* eye-candy only — swallow so the tour can never break the game */
+      this._objectiveTour = null;
     }
   }
 
