@@ -881,16 +881,16 @@ export const STAGE_CONFIGS = [
       { x: -52, z: 30, w: 22, d: 36, h: 14 },  { x: 52, z: 30, w: 22, d: 36, h: 12 },
       { x: -52, z: -18, w: 22, d: 30, h: 11 }, { x: 52, z: -18, w: 22, d: 30, h: 14 },
     ],
+    // ONE large fortified objective: the central plaza stronghold (replaces the old twin
+    // 市政厅 + 钟楼 outposts). Bigger visual + footprint + ~2× HP; the plaza guns guard it.
     outposts: [
-      { x: -11, z: -50, groupId: 'city_plaza', groupLabel: '市政厅据点' },
-      { x: 11, z: -50, groupId: 'city_plaza', groupLabel: '钟楼据点' },
+      { x: 0, z: -50, groupId: 'city_plaza', groupLabel: '中央广场要塞', scale: 1.8, radius: 5.4, hpMul: 2.0 },
     ],
     barriers: [
-      // Rubble checkpoint across the avenue + sandbags at the plaza.
+      // Rubble checkpoint across the avenue + a wide sandbag ring around the plaza stronghold.
       ...barrierRow('hedgehog', -6, 22, 6, 22, 3),
       { kind: 'timber', x: 0, z: -2, rotY: 0 },
-      ...sandbagArc(-11, -50, 7.4, -58, 58, 4),
-      ...sandbagArc(11, -50, 7.4, -58, 58, 4),
+      ...sandbagArc(0, -50, 9.6, -68, 68, 6),
     ],
     prepositionedEnemies: [
       // SHORT-RANGE PaK guns covering the avenue from set-back positions in the cross-streets,
@@ -904,6 +904,15 @@ export const STAGE_CONFIGS = [
       { type: 'stug3_g', x: 36, z: 20, yaw: Math.PI, groupId: 'city_n', alertRadius: 24, patrolRoute: [[36, 24], [36, -6]] },
       { type: 'pz4_h', x: -36, z: 0, yaw: 0, groupId: 'city_s', alertRadius: 24, patrolRoute: [[-36, 8], [-36, -28]] },
       { type: 'panther_g', x: 10, z: -44, yaw: 1.5, groupId: 'city_plaza', alertRadius: 28 },
+    ],
+    // Prepositioned plush INFANTRY squads holding the ruins in cover (yaw 0 faces the approaching
+    // player, who pushes north down the avenue). MG42 teams suppress from the cross-streets;
+    // Panzerfaust teams creep from the side-street rubble. They alert with their group.
+    infantrySquads: [
+      { type: 'mg_infantry', x: 12, z: 27, yaw: 0, groupId: 'city_n' },
+      { type: 'panzerfaust_infantry', x: -11, z: 14, yaw: 0, groupId: 'city_s' },
+      { type: 'mg_infantry', x: -12, z: -28, yaw: 0, groupId: 'city_plaza' },
+      { type: 'panzerfaust_infantry', x: 11, z: -34, yaw: 0, groupId: 'city_plaza' },
     ],
     entryPoints: [
       { x: 0, z: -62, targetX: 0, targetZ: -52, yaw: 0 },
