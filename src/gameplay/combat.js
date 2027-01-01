@@ -17,6 +17,7 @@ export class CombatSystem {
     this._particlePool = []; // retired {mesh, mat} reused by _spawnParticle (kills per-particle GC churn)
     this.pickups = [];
     this.dangerRings = [];
+    this._deflections = []; // short-lived deflected-shell tracers (CoH-style ricochet read)
 
     // Hit-location-dependent tank wrecks (cook-off hulks, burning wrecks, bailed crews, breakup
     // debris). Purely cosmetic & NON-COLLIDING — they live outside `this.enemies`, so shells and
@@ -290,6 +291,7 @@ export class CombatSystem {
     this.solidWreckColliders.length = 0; // in place — ForestWorld shares this reference
     this.projectiles = [];
     this.particles = [];
+    this._deflections = [];
     this.pickups = [];
     this.dangerRings = [];
   }
@@ -1143,6 +1145,74 @@ export class CombatSystem {
   /**
    * Metallic crunch sparks when the 52-ton KV-2 rams a critter vehicle!
    */
+  /**
+   * Company-of-Heroes-style shell DEFLECTION: when a round glances off armor, the eye should track
+   * it pinging away. Spawns a short-lived bright "deflected shell" tracer flying along the reflection
+   * vector (incoming mirrored across the armor normal ≈ impact→center, with an upward bias +
+   * randomness), plus a bright elongated spark streak and a brief white impact flash. Cheap & pooled;
+   * works in stock AND cine. Caller keeps the metallic ping + 跳弹 callout.
+   */
+  spawnDeflection(pos, inDir, center) {
+    const nrm = new THREE.Vector3(pos.x - center.x, 0, pos.z - center.z);
+    if (nrm.lengthSq() < 1e-4) nrm.set(-inDir.x, 0, -inDir.z);
+    nrm.y = 0; nrm.normalize();
+    const d = new THREE.Vector3(inDir.x, 0, inDir.z);
+    if (d.lengthSq() < 1e-4) d.copy(nrm).negate();
+    d.normalize();
+    const dn = d.dot(nrm);
+    const refl = new THREE.Vector3(d.x - 2 * dn * nrm.x, 0, d.z - 2 * dn * nrm.z);
+    if (refl.lengthSq() < 1e-4) refl.copy(nrm);
+    refl.normalize();
+    refl.x += (Math.random() - 0.5) * 0.4;
+    refl.z += (Math.random() - 0.5) * 0.4;
+    refl.normalize();
+    const y = Math.max(1.0, pos.y);
+    const speed = 26 + Math.random() * 12;
+    const vel = new THREE.Vector3(refl.x * speed, 7 + Math.random() * 5, refl.z * speed); // upward bias
+    // Deflected-shell tracer (bright elongated cone, oriented along its flight, fades ~0.55s).
+    if (!this._deflectGeo) this._deflectGeo = new THREE.ConeGeometry(0.13, 1.6, 6);
+    const mat = new THREE.MeshBasicMaterial({ color: gradeArtColor(0xfff2b0), transparent: true, opacity: 1 });
+    const mesh = new THREE.Mesh(this._deflectGeo, mat);
+    mesh.position.set(pos.x, y, pos.z);
+    this.group.add(mesh);
+    this._deflections.push({ mesh, mat, vel, life: 0.55, maxLife: 0.55 });
+    // Bright elongated spark streak along the deflection.
+    for (let i = 0; i < 7; i++) {
+      this._spawnParticle({
+        pos: new THREE.Vector3(pos.x, y, pos.z),
+        vel: new THREE.Vector3(
+          refl.x * (10 + Math.random() * 12) + (Math.random() - 0.5) * 3,
+          4 + Math.random() * 6,
+          refl.z * (10 + Math.random() * 12) + (Math.random() - 0.5) * 3
+        ),
+        color: i % 2 ? 0xffffff : 0xffe27a,
+        scale: 0.22 + Math.random() * 0.16, life: 0.22 + Math.random() * 0.14, grow: -0.4, gravity: 16,
+      });
+    }
+    // Brief white impact flash.
+    this._spawnParticle({
+      pos: new THREE.Vector3(pos.x, y, pos.z), vel: new THREE.Vector3(0, 0.5, 0),
+      color: 0xffffff, scale: 0.9, life: 0.12, grow: 2.2, gravity: 0,
+    });
+  }
+
+  _updateDeflections(dt) {
+    for (let i = this._deflections.length - 1; i >= 0; i--) {
+      const df = this._deflections[i];
+      df.life -= dt;
+      if (df.life <= 0) {
+        this.group.remove(df.mesh);
+        df.mat.dispose();
+        this._deflections.splice(i, 1);
+        continue;
+      }
+      df.vel.y -= 22 * dt;
+      df.mesh.position.addScaledVector(df.vel, dt);
+      df.mesh.lookAt(df.mesh.position.x + df.vel.x, df.mesh.position.y + df.vel.y, df.mesh.position.z + df.vel.z);
+      df.mat.opacity = Math.max(0, df.life / df.maxLife);
+    }
+  }
+
   spawnRamSparks(pos) {
     for (let i = 0; i < 14; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -1464,6 +1534,7 @@ export class CombatSystem {
 
     // 4. Update hit-location tank wrecks (fire/smoke/char, flung turret & debris arcs, bailed crews)
     this._updateWrecks(dt);
+    this._updateDeflections(dt);
   }
 
   _detonateProjectile(p, world, playerPos, playerRadius, enemies, callbacks, allies = []) {
@@ -1489,6 +1560,8 @@ export class CombatSystem {
               (p.originPos ? p.originPos.z : impact.z) - e.pos.z
             ).normalize();
             this.spawnRicochetSparks(impact, away);
+            const incoming = new THREE.Vector3(e.pos.x - (p.originPos || impact).x, 0, e.pos.z - (p.originPos || impact).z);
+            this.spawnDeflection(impact, incoming, e.pos);
           }
           break;
         }
@@ -1548,6 +1621,11 @@ export class CombatSystem {
             if (away.lengthSq() > 0.001) away.normalize();
             else away.set(0, 0, 1);
             this.spawnRicochetSparks(impact, away);
+            // Visible shell deflection off the enemy's frontal plate (CoH-style ping-off).
+            if (res.bounced) {
+              const incoming = new THREE.Vector3(e.pos.x - (p.originPos || playerPos).x, 0, e.pos.z - (p.originPos || playerPos).z);
+              this.spawnDeflection(impact, incoming, e.pos);
+            }
           } else if (res && res.zone === 'rear' && res.tier !== 'none') {
             this.spawnRamSparks(e.pos);
           }

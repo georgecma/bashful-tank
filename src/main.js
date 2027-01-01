@@ -1795,6 +1795,14 @@ class BashfulKV2Game {
     if (bounced) {
       this.sfx.playRicochet();
       this.player.triggerRicochetReaction();
+      // Visible shell deflection off the KV-2's armor (CoH-style): impact point toward the shooter at
+      // hull height, incoming = shooter→hull, reflected across the armor normal by spawnDeflection.
+      const toShooter = new THREE.Vector3(originPos.x - this.playerPos.x, 0, originPos.z - this.playerPos.z);
+      if (toShooter.lengthSq() < 1e-4) toShooter.set(0, 0, 1);
+      toShooter.normalize();
+      const impactPos = new THREE.Vector3(this.playerPos.x + toShooter.x * 2.0, 1.4, this.playerPos.z + toShooter.z * 2.0);
+      const incoming = new THREE.Vector3(-toShooter.x, 0, -toShooter.z);
+      this.combat.spawnDeflection(impactPos, incoming, this.playerPos);
       if (this.ricochetToastCd <= 0) {
         this.hud.spawnCallout(calloutText, -4, calloutVariant);
         this.ricochetToastCd = 0.55;
