@@ -20,8 +20,9 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   prepositioned enemies, boss, playerStart). **This is where missions are authored.**
 - `src/world/forest.js` — builds a stage from its config (ground, roads, perimeter wall,
   rocks, trees, outposts). Re-exports `STAGE_CONFIGS`. Player is clamped to a **square**
-  `mapHalfSize`; rocks are impassable + non-destructible; trees/fences/sandbags/hedgehogs
-  are ram-smashable.
+  `mapHalfSize`; rocks + **Dragon's teeth** are impassable + non-destructible; **trees/fences are
+  ram-smashable**, but **anti-tank traps (sandbags/timber/hedgehogs) are now SOLID** — they block
+  the tank (and enemies) and are cleared only by 152mm HE (see "Solid traps & wrecks" below).
 - `src/models/enemies.js` — `ENEMY_SPECS` (stats), model-builder `switch`, armor/weight
   tables. `isBoss` lives on the **spec**, not the stage config.
 - `src/ui/hud.js`, `src/gameplay/{combat,supportSystem}.js`, `src/audio/*` — HUD, combat
@@ -134,6 +135,16 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   steps apply/revert incrementally and dispose cleanly on step-down. Step card is a top-center DOM
   overlay (clear of the bottom ground FX). Deliverables (narrated 12-step MP4 + 30s all-on MP4 +
   before/after PNGs + `cine-harness/`) in the d09d99bd… deliverable.
+  - **`?cine=play` now lands on the TITLE (2027-01-01):** `?cine=play` arms the readable preset but
+    boots the normal title screen; the cine layer attaches only when a real **Cologne** run starts —
+    `开始游戏` routes to Cologne (`startNewCampaign`→`startCampaignAt(5)` when `cinePlayArmed`), or
+    mission-select. Arming + (re)attach live in `_loadStage`: it **disposes any existing cine at the
+    top of EVERY stage load** (full restore — renderer exposure/shadow-map/toneMapping, scene
+    bg/fog/lights, and all cine scene objects + DOM: vignette, grade filter, skydome, god-rays,
+    reflector RT, facades, decals) and re-attaches via `_armCinePlayForStage(index)` only when
+    re-entering Cologne with cine armed. So Cologne→any other stage / return-to-title is stock (no
+    leak), re-entry rebuilds fresh, and retry/restart can't double-apply. `?cine=N` numeric stays the
+    instant-demo force-boot (no title, no teardown wiring). Verified across the full transition matrix.
   - **`?cine=play` — "cinematic but readable" playable preset:** all 12 upgrades on, but gameplay-tuned
     so the tank/enemies stay legible mid-combat (George found the `?cine=12` all-on look too dark/smoky
     to actually play). Driven by a `TUNING_PRESETS` table + `applyPreset('play')` (in
@@ -165,6 +176,57 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
     / `_facadeTex`, added in step 2) so they read as ruined structures not slabs; rubble chunks
     lightened (were near-black "holes") + fewer, AO/track decals softened (lower opacity). Before/after
     at George's res = `cine-fix-before.png` / `cine-fix-after.png`.
+  - **Purple-patch fix (2027-01-01):** the flooded-square planar reflector mirrored the **purple
+    zenith** of the sunset skydome (`_skyTex` top stops were `#3a2b52`/`#844064`) plus the purple
+    `scene.background` (`0x4a3a4a`) the reflection RT clears to, then the water shader brightened it
+    ×1.85 → a vivid purple blotch mid-avenue. Fix: deep dusk **blue** zenith (not purple) in `_skyTex`
+    + the puddle env map, warm-dark `scene.background` (`0x3c352c`), gentler ×1.4 reflection multiplier
+    + warmer water tint; the fresh reflector RT is also cleared once + rendered on the first `update`
+    so a re-applied cine can't sample uninitialized GPU garbage on a skipped 30 Hz frame.
+- **Occluded-target silhouettes (2027-01-01):** gameplay readability (stock AND cine). A tank hidden
+  behind a building shows as a flat tinted outline drawn on top of the wall — **hostile red / player
+  blue**. `main.js` `_initSilhouettes`/`_attachSilhouette`/`_updateSilhouettes`: each enemy (+ the
+  player) gets a material-swapped clone of its root in `silhouetteGroup`; per frame the clone's
+  transforms (hull + live turret + parts) copy from the entity root and it shows only when a
+  camera→entity segment test (`_occludedByBuilding`, segment-vs-AABB over `stage.buildings`) says a
+  building sits between. Material is `depthTest:false` (flat overlay), NOT the depthFunc=GreaterDepth
+  depth-fail trick — that self-tints a multi-mesh tank (each sub-mesh is "behind" a sibling). HUD
+  subtrees excluded; clones detached on stage clear.
+- **Solid traps & wrecks (2027-01-01):** **Anti-tank traps** (`world.barriers`: hedgehogs/timber/
+  sandbags) are SOLID — `resolveTankCollisions` blocks them for player + enemies; ramming is a hard
+  momentum kill + a 2–4 armor chip (clamped so it never drops you below 10 hp; `barrierRamCd` gates
+  one tick per ram) with the metal-crunch + `-N` tick. Cleared only by 152mm HE (the ram-crush call
+  passes `{barriers:false}`; the HE-splash `crushEnvironmentAt` default still smashes them).
+  `world.barrierContactAt` drives the ram penalty. **Tank wrecks** are solid too: `CombatSystem` keeps
+  `solidWreckColliders` (shared by reference with `ForestWorld.wreckColliders`) so tanks collide with
+  hulks; a wreck takes 2 standard (1 Super-HE) 152mm hits to collapse (`_collapseWreck`), lifetime
+  extended to 22–27 s and it **stops colliding the moment it fades** (`w.solid=false`) so the AI can
+  never be wedged (enemy collision is slide-out). Dragon's teeth unchanged. Tutorial now teaches
+  SHOOTING the opening gate (stageData comment updated).
+- **Objectives tour (2027-01-01):** `_playObjectiveIntro` pans to EACH distinct outpost group (its
+  群组 label in the cinematic caption) then the boss staging point, then glides back to the player.
+  Holds budgeted to keep the whole tour ≤ ~8 s (Cologne = 2 groups + boss ≈ 5.5 s). `keepLetterbox`
+  on `_playCinematicShot` avoids flashing bars between legs; Space/Esc aborts the WHOLE tour
+  (`_objectiveTour.aborted`). Runs in patrol starts AND the cine=play title-started flow.
+- **CoH deflection VFX (2027-01-01):** `CombatSystem.spawnDeflection(pos, inDir, center)` — on a
+  ricochet, a short-lived bright tracer flies along the reflection vector (incoming mirrored across
+  the armor normal ≈ impact→center, + upward bias) with a spark streak + white flash, so the eye
+  tracks the shell pinging off. Wired into player-HE glance, ally bounce, and the KV-2 bounce in
+  `_damagePlayer`. Cheap/pooled; keeps the existing ping + 跳弹 callout.
+- **Real-client fps instrumentation + particle pool (2027-01-01):** `session-recorder.frame(ms)`
+  samples the real rAF inter-frame time and emits an `{fps avg,p95}` window every ~5 s (gameplay
+  only; `_loop` feeds it); `replay.html` shows **Avg fps (client)** + **p95 fps (worst)** so George's
+  real sessions report his actual numbers. `CombatSystem._spawnParticle` now **pools** `{mesh,
+  material}` (per-entry material keeps per-particle opacity) instead of allocating per particle —
+  kills GC-hitch stutter. Cine step-6 shadow map drops to **2048 at dpr>1.25**; cine rubble/debris
+  no longer cast shadows (only buildings + tanks). Deliverable videos: `polished-cine-play.mp4`
+  (full title→tour→boss→clear), `polished-cine-beats.mp4` (trap/wreck/deflection close-ups),
+  `polished-cine-mode-matrix.mp4` (teardown matrix).
+- **Cologne ruined-city rubble (2027-01-01):** `forest._scatterUrbanRubble` rings each building base
+  with concrete chunks + broken timber beams (2 InstancedMeshes = 2 draw calls, no per-piece shadows,
+  non-colliding, off the driving lanes). In the stock world build, so it shows with or without cine.
+- **Wider edge arrows (2027-01-01):** `.edge-marker` font 3.5rem + `scaleX(1.7)` on the glyph in
+  `_updateEdgeMarkers` (rotation + HUD insets unchanged).
 - **Difficulty rank is `cfg.id` (0–4), NOT array position.** Enemy `stageScale` in
   `main.js._spawnEnemy` reads `world.stage.id` so inserting the tutorial (also `id:0`)
   left stages 2–6 at their exact original balance. Existing stages keep their original
