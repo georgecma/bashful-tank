@@ -437,7 +437,10 @@ export class CinematicUpgrades {
     this.scene.add(dome);
     this.skydome = dome;
 
-    this.scene.background = new THREE.Color(0x4a3a4a);
+    // Warm dark dusk, NOT the old purple 0x4a3a4a: the reflector RT clears to the scene background
+    // anywhere the reflected view has no geometry/sky, so a purple bg bled straight into the flooded
+    // square. The skydome covers the real view, so this only governs that reflection fallback.
+    this.scene.background = new THREE.Color(0x3c352c);
     // Desaturated warm fog + a cooler hemi ground fill so greens/browns/skin survive the sunset
     // instead of collapsing to one orange channel.
     this.scene.fog = new THREE.FogExp2(0xb48b72, this.tuning.fogDensity);
@@ -521,8 +524,8 @@ export class CinematicUpgrades {
       uniforms: {
         tDiffuse: { value: rt.texture },
         textureMatrix: { value: textureMatrix },
-        uTint: { value: new THREE.Color(0x2a3c4a) },
-        uMix: { value: 0.92 },
+        uTint: { value: new THREE.Color(0x33424e) },
+        uMix: { value: 0.86 },
       },
       transparent: true,
       vertexShader: `
@@ -538,9 +541,10 @@ export class CinematicUpgrades {
         uniform float uMix;
         varying vec4 vUv;
         void main() {
-          // Brighten the mirrored scene a touch so the reflected sunlit ruins read as a glossy
-          // water surface (the raw reflection of a dark dusk scene is too dim to separate from mud).
-          vec3 refl = texture2DProj(tDiffuse, vUv).rgb * 1.85;
+          // Brighten the mirrored scene a touch so the reflected sunlit ruins read as a glossy water
+          // surface (a raw dusk reflection is too dim vs mud). Kept modest (1.4, was 1.85) so the
+          // reflected sky can't bloom into an over-saturated blotch on the square.
+          vec3 refl = texture2DProj(tDiffuse, vUv).rgb * 1.4;
           gl_FragColor = vec4(mix(uTint, refl, uMix), 0.95);
         }`,
     });
@@ -561,6 +565,20 @@ export class CinematicUpgrades {
     rim.renderOrder = 4;
     this.group.add(rim);
     this._floodRim = rim;
+
+    // Clear the fresh RT once so a frame sampled before the first reflection render shows a defined
+    // dark surface, never uninitialized GPU garbage (which flashed as a colored blotch on re-apply).
+    // Save/restore the renderer's global clear color so the main frame clear is unaffected.
+    const prevRT = this.renderer.getRenderTarget();
+    const prevClear = this.renderer.getClearColor(new THREE.Color());
+    const prevAlpha = this.renderer.getClearAlpha();
+    this.renderer.setRenderTarget(rt);
+    this.renderer.setClearColor(0x10161c, 1);
+    this.renderer.clear();
+    this.renderer.setRenderTarget(prevRT);
+    this.renderer.setClearColor(prevClear, prevAlpha);
+    // Next update() flips _reflFrame true → renders immediately (no skipped-frame garbage gap).
+    this._reflFrame = false;
 
     const cam = new THREE.PerspectiveCamera();
     this.reflector = {
@@ -1037,10 +1055,13 @@ export class CinematicUpgrades {
     const w = 256, h = 512;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const ctx = c.getContext('2d');
-    // Vertical burning-sunset gradient (zenith → horizon). Sphere is BackSide so top = up.
+    // Vertical dusk gradient (zenith → horizon). Sphere is BackSide so top = up.
+    // The flooded-square planar reflector mirrors the ZENITH at a top-down camera, so the zenith is
+    // a deep dusk BLUE (not purple/magenta) — a saturated purple zenith was the "purple patch" that
+    // the mirror reflected + brightened ×1.85 into a vivid blotch mid-avenue. Warm sunset band kept.
     const grd = ctx.createLinearGradient(0, 0, 0, h);
-    grd.addColorStop(0.0, '#3a2b52');
-    grd.addColorStop(0.35, '#844064');
+    grd.addColorStop(0.0, '#2f3a48');
+    grd.addColorStop(0.35, '#6e534a');
     grd.addColorStop(0.6, '#cc5a48');
     grd.addColorStop(0.78, '#f4893f');
     grd.addColorStop(0.9, '#ffc06a');
@@ -1064,7 +1085,8 @@ export class CinematicUpgrades {
     const ctx = c.getContext('2d');
     const grd = ctx.createLinearGradient(0, 0, 0, h);
     if (sunset) {
-      grd.addColorStop(0, '#2a1838'); grd.addColorStop(0.45, '#8e3a46');
+      // Zenith deep dusk blue, not purple (puddles/flood reflect it — see _skyTex note).
+      grd.addColorStop(0, '#2a3340'); grd.addColorStop(0.45, '#8e4a42');
       grd.addColorStop(0.7, '#ef7a3a'); grd.addColorStop(1, '#ffcf86');
     } else {
       grd.addColorStop(0, '#9fb9d6'); grd.addColorStop(0.6, '#c9d6e2'); grd.addColorStop(1, '#8a8176');
