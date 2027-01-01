@@ -152,10 +152,17 @@ class BashfulKV2Game {
     const stageParam = Number(urlParams.get('stage'));
     const battleParam = urlParams.get('battle');
     const cineParam = urlParams.get('cine');
-    if (cineParam !== null) {
-      // Cinematic-upgrades demo: always boots the Cologne ruins (array index 5 / 第六关 · 科隆废墟)
-      // into play, then layers `?cine=N` rendering upgrades cumulatively. `setCineLevel(n)` steps
-      // them live. No `?cine` param at all = this branch never runs and the game is stock.
+    if (cineParam === 'play') {
+      // `?cine=play` arms the readable cinematic preset but lands on the NORMAL title screen.
+      // The cine layer only attaches when a Cologne run actually starts (开始游戏 → Cologne, or
+      // mission-select → any stage): see `_armCinePlayForStage` wired into `_loadStage`. This keeps
+      // the title stock and guarantees a clean teardown/rebuild on every stage transition.
+      this.cinePlayArmed = true;
+      this._setupTitleShowcase();
+    } else if (cineParam !== null) {
+      // `?cine=N` (numeric) = the INSTANT demo mode for recordings: force-boot the Cologne ruins
+      // (array index 5 / 第六关 · 科隆废墟) straight into play and layer steps 1..N cumulatively.
+      // `setCineLevel(n)` steps them live. No `?cine` param at all = this branch never runs (stock).
       this.stageIndex = 5;
       this.lives = this.maxLives;
       this._snapshotStageStart();
@@ -163,14 +170,7 @@ class BashfulKV2Game {
       this._loadStage(this.stageIndex, true);
       this.hud.showScreen('playing');
       this.cine = new CinematicUpgrades(this);
-      if (cineParam === 'play') {
-        // "Cinematic but readable": all 12 upgrades, gameplay-tuned (brighter, thinner smoke,
-        // lighter vignette). Preset must be chosen before stepping so steps 5/9/12 read it.
-        this.cine.applyPreset('play');
-        this.cine.setCineLevel(12);
-      } else {
-        this.cine.setCineLevel(Number(cineParam));
-      }
+      this.cine.setCineLevel(Number(cineParam));
     } else if (battleParam) {
       const bCfg = getHistoricBattleById(battleParam);
       if (urlParams.get('god') === '1') this.debugGodMode = true;
@@ -902,7 +902,9 @@ class BashfulKV2Game {
   }
 
   startNewCampaign() {
-    this.startCampaignAt(0);
+    // When `?cine=play` armed the cinematic preset, 开始游戏 drops straight into Cologne (the only
+    // stage the cine layer decorates); otherwise it starts the campaign at the tutorial.
+    this.startCampaignAt(this.cinePlayArmed ? 5 : 0);
   }
 
   /**
@@ -1018,6 +1020,15 @@ class BashfulKV2Game {
   }
 
   _loadStage(index, fullHeal, keepDeadPrep = null) {
+    // Cinematic layer is Cologne-only. Tear it down completely on EVERY stage load so none of its
+    // scene objects / renderer overrides / DOM (vignette, grade filter, skydome, god-rays, reflector
+    // RT, facades, decals, exposure, shadow-map size) can leak onto another stage or the title. It is
+    // re-attached cleanly at the end of this method only when (re)entering Cologne with cine armed —
+    // which also means a retry/restart disposes-then-reapplies, so there is never a double-apply.
+    if (this.cine) {
+      try { this.cine.dispose(); } catch (e) { console.warn('[cine] dispose', e); }
+      this.cine = null;
+    }
     this._clearEnemies();
     this.combat.clear();
     this.support.resetForStage();
@@ -1096,6 +1107,24 @@ class BashfulKV2Game {
           ? '移动鼠标瞄准，点击开炮！'
           : '清剿所有据点！';
       this.hud.showBanner(hint, 3600);
+    }
+
+    // Re-attach the readable cinematic preset when (re)entering Cologne with `?cine=play` armed.
+    // Built fresh each time (the old instance was disposed at the top), so re-entry is clean.
+    this._armCinePlayForStage(index);
+  }
+
+  // Attaches the `?cine=play` cinematic layer iff this is a real Cologne play start and cine is armed.
+  // Cologne is array index 5. Any other stage (incl. the title-screen stage-0 build) stays stock.
+  _armCinePlayForStage(index) {
+    if (!this.cinePlayArmed || index !== 5 || this.mode !== 'playing') return;
+    try {
+      this.cine = new CinematicUpgrades(this);
+      this.cine.applyPreset('play'); // preset must be selected before stepping (steps 5/9/12 read it)
+      this.cine.setCineLevel(12);
+    } catch (e) {
+      console.warn('[cine] arm', e);
+      this.cine = null;
     }
   }
 
