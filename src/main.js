@@ -2874,7 +2874,8 @@ class BashfulKV2Game {
       m.style.left = `${cx + dx * scale}px`;
       m.style.top = `${cy + dy * scale}px`;
       m.classList.toggle('objective', isObjective);
-      m.firstChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+      // scaleX stretches ➤ into a wide chevron (George: "make the arrows wider"); rotation kept.
+      m.firstChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad) scaleX(1.7)`;
     }
   }
 }
