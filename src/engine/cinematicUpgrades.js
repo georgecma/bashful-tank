@@ -29,6 +29,27 @@ export const CINE_STEPS = [
   { term: 'Color grade', effect: '电影级调色 · A film-like finish' },
 ];
 
+// Readability tuning presets. `cinematic` is the original full-dark demo look (the ?cine=N values
+// baked into steps 5/9/12). `play` keeps all 12 upgrades on but lifts exposure/fill + grade
+// brightness, thins & shortens combat smoke, and eases the vignette so the tank and enemies stay
+// clearly legible mid-fight. Everything else — reflections, god-rays, dynamic lights, shake — is
+// identical between the two. The apply methods read `this.tuning` at apply time, so a preset must be
+// selected BEFORE stepping up (see applyPreset / main.js ?cine=play branch).
+const TUNING_PRESETS = {
+  cinematic: {
+    exposure: 1.26, sunIntensity: 2.3, hemiIntensity: 0.7, fogDensity: 0.0052,
+    smokeCount: 8, smokeScaleBase: 1.1, smokeScaleRand: 0.9, smokeLifeBase: 1.6, smokeLifeRand: 1.2,
+    gradeFilter: 'contrast(1.14) saturate(1.16) brightness(1.04) sepia(0.12) hue-rotate(-6deg)',
+    vignetteAlpha: 0.42,
+  },
+  play: {
+    exposure: 1.6, sunIntensity: 2.75, hemiIntensity: 1.2, fogDensity: 0.0026,
+    smokeCount: 3, smokeScaleBase: 0.6, smokeScaleRand: 0.5, smokeLifeBase: 0.7, smokeLifeRand: 0.5,
+    gradeFilter: 'contrast(1.06) saturate(1.12) brightness(1.28) sepia(0.06) hue-rotate(-5deg)',
+    vignetteAlpha: 0.22,
+  },
+};
+
 // Fixed low-sun azimuth for the sunset (points from the south-west). Shafts/skydome/shadows align.
 const SUN_DIR = new THREE.Vector3(-0.72, 0, 0.69).normalize();
 // Flooded square on the central avenue, tucked tight between the z=10 ruin pair (buildings at
@@ -48,6 +69,8 @@ export class CinematicUpgrades {
     this.canvas = this.renderer.domElement;
 
     this.level = 0;
+    this.preset = 'cinematic';
+    this.tuning = { ...TUNING_PRESETS.cinematic };
     this.group = new THREE.Group();
     this.group.name = 'cineGroup';
     this.scene.add(this.group);
@@ -80,6 +103,17 @@ export class CinematicUpgrades {
   }
 
   // ---- public API --------------------------------------------------------
+
+  // Select a readability preset ('cinematic' | 'play'). Must be called BEFORE stepping up, since the
+  // apply methods snapshot this.tuning when their step lands; calling it after only affects steps
+  // re-applied later. Returns the active preset name.
+  applyPreset(name) {
+    const p = TUNING_PRESETS[name];
+    if (!p) return this.preset;
+    this.preset = name;
+    this.tuning = { ...TUNING_PRESETS.cinematic, ...p };
+    return name;
+  }
 
   setCineLevel(n) {
     n = Math.max(0, Math.min(12, Math.floor(Number(n) || 0)));
@@ -356,13 +390,13 @@ export class CinematicUpgrades {
     this.skydome = dome;
 
     this.scene.background = new THREE.Color(0x3a2230);
-    this.scene.fog = new THREE.FogExp2(0xe7895a, 0.0052);
-    this.renderer.toneMappingExposure = 1.26;
+    this.scene.fog = new THREE.FogExp2(0xe7895a, this.tuning.fogDensity);
+    this.renderer.toneMappingExposure = this.tuning.exposure;
     this.gs.sunLight.color.setHex(0xff8a3c);
-    this.gs.sunLight.intensity = 2.3;
+    this.gs.sunLight.intensity = this.tuning.sunIntensity;
     this.gs.hemiLight.color.setHex(0xffb27a);
     this.gs.hemiLight.groundColor.setHex(0x34222c);
-    this.gs.hemiLight.intensity = 0.7;
+    this.gs.hemiLight.intensity = this.tuning.hemiIntensity;
 
     // Regenerate the reflection sky (sunset) so puddles/flood mirror the new sky.
     this._envTex(true);
@@ -664,12 +698,12 @@ export class CinematicUpgrades {
   // ========================================================================
   _apply12() {
     this.saved.canvasFilter = this.canvas.style.filter;
-    this.canvas.style.filter = 'contrast(1.14) saturate(1.16) brightness(1.04) sepia(0.12) hue-rotate(-6deg)';
+    this.canvas.style.filter = this.tuning.gradeFilter;
     const v = document.createElement('div');
     v.id = 'cine-vignette';
     v.style.cssText =
       'position:fixed;inset:0;pointer-events:none;z-index:48;' +
-      'background:radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(0,0,0,0.42) 100%);';
+      'background:radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(0,0,0,' + this.tuning.vignetteAlpha + ') 100%);';
     document.body.appendChild(v);
     this.vignette = v;
   }
@@ -721,12 +755,14 @@ export class CinematicUpgrades {
             scale: 0.3 + Math.random() * 0.3, life: 0.5 + Math.random() * 0.4, grow: -0.2, gravity: 9,
           });
         }
-        for (let i = 0; i < Math.round(8 * scale); i++) {
+        const tn = self.tuning;
+        for (let i = 0; i < Math.round(tn.smokeCount * scale); i++) {
           combat._spawnParticle({
             pos: new THREE.Vector3(pos.x + (Math.random() - 0.5) * 2, pos.y + 0.6, pos.z + (Math.random() - 0.5) * 2),
             vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, 1.6 + Math.random() * 1.6, (Math.random() - 0.5) * 1.5),
             color: Math.random() > 0.5 ? 0x2b2622 : 0x3c352e,
-            scale: 1.1 + Math.random() * 0.9 * scale, life: 1.6 + Math.random() * 1.2, grow: 2.6, gravity: -0.8,
+            scale: tn.smokeScaleBase + Math.random() * tn.smokeScaleRand * scale,
+            life: tn.smokeLifeBase + Math.random() * tn.smokeLifeRand, grow: 2.6, gravity: -0.8,
           });
         }
       }

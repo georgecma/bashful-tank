@@ -163,7 +163,14 @@ class BashfulKV2Game {
       this._loadStage(this.stageIndex, true);
       this.hud.showScreen('playing');
       this.cine = new CinematicUpgrades(this);
-      this.cine.setCineLevel(Number(cineParam));
+      if (cineParam === 'play') {
+        // "Cinematic but readable": all 12 upgrades, gameplay-tuned (brighter, thinner smoke,
+        // lighter vignette). Preset must be chosen before stepping so steps 5/9/12 read it.
+        this.cine.applyPreset('play');
+        this.cine.setCineLevel(12);
+      } else {
+        this.cine.setCineLevel(Number(cineParam));
+      }
     } else if (battleParam) {
       const bCfg = getHistoricBattleById(battleParam);
       if (urlParams.get('god') === '1') this.debugGodMode = true;
