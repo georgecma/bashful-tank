@@ -1992,6 +1992,7 @@ export class EnemyEntity {
               caliberLabel: this.caliberLabel,
               damage: this.shotDamage,
               speed: this.shotSpeed,
+              suppress: true, // sustained MG 42 fire narrows the player's vision (suppression)
             });
             this.triggerFireRecoil('main');
             this.burstRemaining--;

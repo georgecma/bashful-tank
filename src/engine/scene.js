@@ -538,7 +538,8 @@ export class GameScene {
       this.camera.aspect < 1.0
         ? Math.min(1.52, 1.04 / Math.max(0.58, this.camera.aspect))
         : 1.0;
-    const finalZoom = portraitZoom * (this.camZoom || 1.0);
+    // Suppression pulls the camera in a hair (MG fire rattling the vision ports). <1 = zoomed in.
+    const finalZoom = portraitZoom * (this.camZoom || 1.0) * (this.suppressionZoom || 1.0);
 
     // Apply optional azimuthal camera orbit around active focus (0 rad = standard south offset)
     const cosA = Math.cos(this.camOrbitAngle || 0);
