@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GameScene, setActiveArtTreatment } from './engine/scene.js';
+import { CinematicUpgrades } from './engine/cinematicUpgrades.js';
 import { KV2FoxTank } from './models/kv2Fox.js';
 import { ForestWorld, STAGE_CONFIGS } from './world/forest.js';
 import { CombatSystem } from './gameplay/combat.js';
@@ -150,7 +151,20 @@ class BashfulKV2Game {
     const screenParam = urlParams.get('screen');
     const stageParam = Number(urlParams.get('stage'));
     const battleParam = urlParams.get('battle');
-    if (battleParam) {
+    const cineParam = urlParams.get('cine');
+    if (cineParam !== null) {
+      // Cinematic-upgrades demo: always boots the Cologne ruins (array index 5 / 第六关 · 科隆废墟)
+      // into play, then layers `?cine=N` rendering upgrades cumulatively. `setCineLevel(n)` steps
+      // them live. No `?cine` param at all = this branch never runs and the game is stock.
+      this.stageIndex = 5;
+      this.lives = this.maxLives;
+      this._snapshotStageStart();
+      this.mode = 'playing';
+      this._loadStage(this.stageIndex, true);
+      this.hud.showScreen('playing');
+      this.cine = new CinematicUpgrades(this);
+      this.cine.setCineLevel(Number(cineParam));
+    } else if (battleParam) {
       const bCfg = getHistoricBattleById(battleParam);
       if (urlParams.get('god') === '1') this.debugGodMode = true;
       if (urlParams.get('briefing') === '1') {
@@ -2504,6 +2518,11 @@ class BashfulKV2Game {
 
     // 10. Replay telemetry — 5 Hz player sample (recorder dedupes idle frames).
     this.telemetry.sample(dt, this.playerPos.x, this.playerPos.z, this.playerYaw, this.player.turretYaw, this.hp);
+
+    // 11. Cinematic-upgrade demo layer (only ever constructed when `?cine` is present). Runs after
+    // updateCamera so its low sunset sun overrides the default sun, and before the frame render so
+    // the planar-reflection RT is up to date.
+    if (this.cine) this.cine.update(dt);
   }
 
   _onAtDitchCollapsed(dx, dz) {
@@ -2514,6 +2533,19 @@ class BashfulKV2Game {
       3800
     );
   }
+
+  // Cinematic-demo live control (exposed via window.__foxTankGame for video recording). Lazily
+  // constructs the upgrade layer so it works even without the `?cine` boot param. `showCard`/
+  // `hideCard` drive the on-screen step overlay.
+  setCineLevel(n, showCard = false) {
+    if (!this.cine) this.cine = new CinematicUpgrades(this);
+    const lvl = this.cine.setCineLevel(n);
+    if (showCard && lvl > 0) this.cine.showStepCard(lvl);
+    else if (!showCard) this.cine.hideStepCard();
+    return lvl;
+  }
+  showCineCard(n) { if (this.cine) this.cine.showStepCard(n); }
+  hideCineCard() { if (this.cine) this.cine.hideStepCard(); }
 
   _loop(now) {
     requestAnimationFrame((t) => this._loop(t));
