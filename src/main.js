@@ -1091,10 +1091,12 @@ class BashfulKV2Game {
         fog: false, toneMapped: false,
       });
     this._silMatHostile = mk(0xff2a22); // enemies: hostile red
-    this._silMatFriendly = mk(0x4db4ff); // the player's own tank: friendly blue
+    this._silMatFriendly = mk(0x4db4ff); // (retired for the player — kept for possible future use)
     this._silMatAlly = mk(0x4df27a);     // friendly infantry: OURS green (item 7 legibility)
     this._silhouettes = [];
-    this._attachSilhouette(this.player, true, true); // the player's own root, persists across stages
+    // NO self-silhouette on the player: buildings that could hide the tank are translucent
+    // (round 4), so the blue overlay just double-drew on top of the visible tank — ugly
+    // ghost-tank (George hit it 2s into play). Enemies/allies keep theirs as threat markers.
   }
 
   // Is the straight line from the camera to (tx,tz) blocked by a building box? Segment vs AABB (slab
