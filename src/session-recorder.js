@@ -97,10 +97,12 @@ export class SessionRecorder {
   }
 
   // One kill produces both a stats record (enemy type) and a replay record (xz).
-  enemyKilled(enemy) {
+  // `deathType` (cookoff/burning/bail/breakup/instant) is cosmetic metadata so replays could
+  // later show how the tank died.
+  enemyKilled(enemy, deathType) {
     if (!this.ok) return;
     try {
-      this._push({ e: 'kill', et: enemy.type, boss: !!enemy.isBoss });
+      this._push({ e: 'kill', et: enemy.type, boss: !!enemy.isBoss, dt: deathType || 'instant' });
       this._push({ e: 'edeath', id: enemy.telId || 0, x: r1(enemy.pos.x), z: r1(enemy.pos.z) });
     } catch {}
   }

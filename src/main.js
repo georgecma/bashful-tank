@@ -5,6 +5,7 @@ import { ForestWorld, STAGE_CONFIGS } from './world/forest.js';
 import { CombatSystem } from './gameplay/combat.js';
 import { SupportSystem, getEnemyKillSupportPoints, LIGHT_ALLY_CALIBER_MULT } from './gameplay/supportSystem.js';
 import { EnemyEntity, ENEMY_SPECS, resolveEnemyDirectionalHit } from './models/enemies.js';
+import { chooseTankDeath, DEATH } from './models/tankDeath.js';
 import { SoundEngine } from './audio/sfx.js';
 import { MusicManager } from './audio/music.js';
 import { VoiceManager } from './audio/voiceManager.js';
@@ -1232,6 +1233,7 @@ class BashfulKV2Game {
     }
 
     const finalDmg = hit.finalDamage;
+    const hpBefore = enemy.hp; // captured pre-hit, for death-type overkill selection
     const actualDmg = Math.min(Math.max(0, enemy.hp), finalDmg);
     const isOffMapSupport = hitInfo && hitInfo.sourceKind === 'top';
     // Only direct combat damage (KV-2 cannon / BT-7 escorts) generates Boss HQ points —
@@ -1280,13 +1282,41 @@ class BashfulKV2Game {
       if (awardedHqPts > 0) {
         this.support.addPoints(awardedHqPts);
       }
-      this.gameScene.scene.remove(enemy.root);
-      const bigBoom = enemy.isBoss || enemy.isStarFortCore;
-      this.combat.spawnExplosion(enemy.pos, bigBoom ? 2.2 : 1.15, bigBoom);
-      this.gameScene.addShake(bigBoom ? 1.2 : 0.45, bigBoom ? 0.55 : 0.2);
+      // Hit-location-dependent death: cook-off / burning / crew-bail / breakup, or the original
+      // instant explosion for soft unarmored statics. Death type is picked declaratively from the
+      // directional-hit result + overkill (see models/tankDeath.js); it is cosmetic on top of the
+      // same kill accounting below.
+      const isSuperHE = !!(hitInfo && hitInfo.isSuperHE);
+      const deathType =
+        hitInfo && hitInfo.forceDeathType // test/demo-only deterministic override
+          ? hitInfo.forceDeathType
+          : chooseTankDeath({
+              zone: hit.zone,
+              tier: hit.tier,
+              finalDamage: finalDmg,
+              hpBefore,
+              maxHp: enemy.maxHp,
+              isBoss: enemy.isBoss || enemy.isStarFortCore,
+              isSuperHE,
+            });
+      let deathShake;
+      if (deathType === DEATH.INSTANT) {
+        this.gameScene.scene.remove(enemy.root);
+        const bigBoom = enemy.isBoss || enemy.isStarFortCore;
+        this.combat.spawnExplosion(enemy.pos, bigBoom ? 2.2 : 1.15, bigBoom);
+        deathShake = bigBoom ? 1.2 : 0.45;
+      } else {
+        // The wreck system takes ownership of enemy.root (does NOT remove it from the scene).
+        deathShake = this.combat.spawnTankDeath(enemy, deathType, {
+          world: this.world,
+          playerPos: this.playerPos,
+          isSuper: isSuperHE,
+        });
+      }
+      this.gameScene.addShake(deathShake, deathShake >= 1 ? 0.55 : 0.2);
 
       this.totalKills++;
-      this.telemetry.enemyKilled(enemy);
+      this.telemetry.enemyKilled(enemy, deathType);
       const pts = this._addScore(enemy.score);
       this._bumpCombo();
       this.player.triggerHappyReaction();
