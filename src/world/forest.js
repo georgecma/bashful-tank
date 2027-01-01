@@ -167,6 +167,7 @@ export class ForestWorld {
     // Solid urban building blocks (block tanks AND direct-fire shells)
     if (cfg.buildings) {
       for (const b of cfg.buildings) this._buildBuilding(b);
+      this._scatterUrbanRubble(cfg, rand); // ruined-city debris around the blocks (cheap, non-colliding)
     }
     // Mild ground rings telegraphing static-gun threat ranges
     for (const e of cfg.prepositionedEnemies) {
@@ -506,6 +507,72 @@ export class ForestWorld {
       hitFlash: 0,
       isDragonsTooth: true,
     });
+  }
+
+  // Scatter ruined-city rubble (concrete chunks + broken beams) around building bases so the streets
+  // read as a bombed-out city, not clean blocks. Two InstancedMeshes = TWO draw calls total, no
+  // per-piece shadows, NON-colliding decoration (never an obstacle). Placed only near buildings (off
+  // the driving lanes). Deterministic via the stage `rand`.
+  _scatterUrbanRubble(cfg, rand) {
+    const chunkGeo = new THREE.DodecahedronGeometry(0.5, 0);
+    const beamGeo = new THREE.BoxGeometry(0.28, 0.28, 2.6);
+    const chunkMat = makeStyledMaterial(0x7c766b, { roughness: 1.0, flatShading: true });
+    const beamMat = makeStyledMaterial(0x5b4636, { roughness: 0.96, flatShading: true });
+    const chunks = [];
+    const beams = [];
+    const dummy = new THREE.Object3D();
+    for (const b of cfg.buildings) {
+      const hw = b.w / 2, hd = b.d / 2;
+      // A band of rubble hugging the footprint perimeter (just outside the walls), plus a little on
+      // the collapsed roof slab.
+      const n = 12 + Math.floor(rand() * 6);
+      for (let i = 0; i < n; i++) {
+        const edge = Math.floor(rand() * 4);
+        const m = 0.5 + rand() * 3.0; // distance outside the wall
+        let x, z;
+        if (edge === 0) { x = b.x - hw - m; z = b.z + (rand() * 2 - 1) * hd; }
+        else if (edge === 1) { x = b.x + hw + m; z = b.z + (rand() * 2 - 1) * hd; }
+        else if (edge === 2) { x = b.x + (rand() * 2 - 1) * hw; z = b.z - hd - m; }
+        else { x = b.x + (rand() * 2 - 1) * hw; z = b.z + hd + m; }
+        const s = 0.35 + rand() * 0.95;
+        dummy.position.set(x, this.getGroundHeight(x, z) + s * 0.28, z);
+        dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+        dummy.scale.set(s * (0.8 + rand()), s * (0.5 + rand() * 0.5), s * (0.8 + rand()));
+        dummy.updateMatrix();
+        chunks.push(dummy.matrix.clone());
+        if (rand() < 0.4) { // a broken beam now and then
+          dummy.position.y = this.getGroundHeight(x, z) + 0.14;
+          dummy.rotation.set((rand() - 0.5) * 0.5, rand() * Math.PI, (rand() - 0.5) * 0.5);
+          dummy.scale.set(1, 1, 0.7 + rand() * 0.8);
+          dummy.updateMatrix();
+          beams.push(dummy.matrix.clone());
+        }
+      }
+      // a couple of chunks up on the collapsed roof
+      const roofY = (b.h || 9) + 0.6;
+      for (let i = 0; i < 3; i++) {
+        const x = b.x + (rand() * 2 - 1) * hw * 0.8;
+        const z = b.z + (rand() * 2 - 1) * hd * 0.8;
+        const s = 0.4 + rand() * 0.8;
+        dummy.position.set(x, roofY + s * 0.2, z);
+        dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+        dummy.scale.set(s, s * 0.6, s);
+        dummy.updateMatrix();
+        chunks.push(dummy.matrix.clone());
+      }
+    }
+    const addInstanced = (geo, mat, mats) => {
+      if (!mats.length) return;
+      const im = new THREE.InstancedMesh(geo, mat, mats.length);
+      for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
+      im.instanceMatrix.needsUpdate = true;
+      im.castShadow = false;
+      im.receiveShadow = true;
+      im.frustumCulled = false;
+      this.group.add(im);
+    };
+    addInstanced(chunkGeo, chunkMat, chunks);
+    addInstanced(beamGeo, beamMat, beams);
   }
 
   // Solid rectangular urban building: a concrete block that blocks tanks and
