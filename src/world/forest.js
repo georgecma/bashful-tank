@@ -169,6 +169,7 @@ export class ForestWorld {
       for (const b of cfg.buildings) this._buildBuilding(b);
       this._scatterUrbanRubble(cfg, rand); // ruined-city debris around the blocks (cheap, non-colliding)
       this._scatterUrbanDetail(cfg, rand); // crates/barrels/burn-marks/papers/broken lamps (instanced)
+      this._buildCologneLandmarks(cfg, rand); // cathedral skyline + facade shells + husks + spilled rubble
     }
     // Mild ground rings telegraphing static-gun threat ranges
     for (const e of cfg.prepositionedEnemies) {
@@ -696,6 +697,144 @@ export class ForestWorld {
     add(armGeo, lampMat, arms, { shadow: true });
   }
 
+  // Iconic Cologne-1945 set dressing, drawn from WWII urban-combat photography (the cathedral-square
+  // fighting, the knocked-out Panther, rubble-choked Komödienstrasse): a looming twin-spire CATHEDRAL
+  // ruin on the north skyline behind the plaza, free-standing FACADE SHELLS (ruined walls with empty
+  // window holes), a collapsed-corner RUBBLE MOUND spilling into the avenue, BURNED-OUT vehicle
+  // husks, and a fallen tram/telegraph pole with a sagging wire. All cheap shared-geometry,
+  // NON-COLLIDING decoration placed compositionally like the photos. Cologne-only.
+  _buildCologneLandmarks(cfg, rand) {
+    const g = this.group;
+    const stone = makeStyledMaterial(0x6f6b62, { roughness: 1.0, flatShading: true });
+    const stoneDark = makeStyledMaterial(0x54514a, { roughness: 1.0, flatShading: true });
+
+    // --- CATHEDRAL (Kölner Dom) ruin looming directly behind the plaza stronghold ---------------
+    // Placed close north of the plaza (not a far skyline object — the fixed top-down camera would
+    // clip that) so its twin spires rise over the objective like the real Cologne cathedral over
+    // the square. Non-colliding; sits at the north map edge where the player rarely drives.
+    const cath = new THREE.Group();
+    cath.position.set(-9, 0, -62);
+    cath.rotation.y = 0.14;
+    const nave = new THREE.Mesh(new THREE.BoxGeometry(16, 22, 12), stone);
+    nave.position.y = 11; nave.castShadow = true; cath.add(nave);
+    const choir = new THREE.Mesh(new THREE.BoxGeometry(10, 15, 9), stone);
+    choir.position.set(0, 7.5, 8); choir.castShadow = true; cath.add(choir);
+    // Twin west spires — the unmistakable Dom silhouette (tall tapered pyramids on square towers).
+    for (const sx of [-6.4, 6.4]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(5.4, 32, 5.4), stone);
+      tower.position.set(sx, 16, -5); tower.castShadow = true; cath.add(tower);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(3.8, 11, 4), stoneDark);
+      spire.position.set(sx, 37.5, -5); spire.rotation.y = Math.PI / 4; spire.castShadow = true; cath.add(spire);
+    }
+    // Rose window hint + a damage bite out of the nave roofline.
+    const rose = new THREE.Mesh(new THREE.CircleGeometry(2.4, 18),
+      new THREE.MeshStandardMaterial({ color: 0x1e2028, roughness: 1 }));
+    rose.position.set(0, 14, -6.05); cath.add(rose);
+    g.add(cath);
+
+    // --- FACADE SHELLS: free-standing ruined walls with empty window holes + a jagged broken top ---
+    const facadeMat = makeStyledMaterial(0xbcb7aa, { roughness: 1.0, flatShading: true });
+    facadeMat.side = THREE.DoubleSide;
+    const mkFacade = (x, z, rotY, w, h) => {
+      const shp = new THREE.Shape();
+      shp.moveTo(-w / 2, 0); shp.lineTo(w / 2, 0); shp.lineTo(w / 2, h * 0.68);
+      shp.lineTo(w * 0.16, h); shp.lineTo(-w * 0.12, h * 0.78); shp.lineTo(-w / 2, h * 0.9);
+      shp.closePath();
+      for (let ci = 0; ci < 2; ci++) for (let ri = 0; ri < 2; ri++) {
+        const wx = -w * 0.24 + ci * w * 0.48, wy = h * 0.16 + ri * h * 0.3;
+        const hw2 = w * 0.12, hh2 = h * 0.11;
+        const hole = new THREE.Path();
+        hole.moveTo(wx - hw2, wy - hh2); hole.lineTo(wx + hw2, wy - hh2);
+        hole.lineTo(wx + hw2, wy + hh2); hole.lineTo(wx - hw2, wy + hh2); hole.closePath();
+        shp.holes.push(hole);
+      }
+      const geo = new THREE.ExtrudeGeometry(shp, { depth: 0.5, bevelEnabled: false });
+      geo.translate(0, 0, -0.25);
+      const m = new THREE.Mesh(geo, facadeMat);
+      m.position.set(x, this.getGroundHeight(x, z), z);
+      m.rotation.y = rotY; m.castShadow = true; m.receiveShadow = true;
+      g.add(m);
+    };
+    mkFacade(-11, -44, 0.1, 12, 11);
+    mkFacade(9, 25, Math.PI / 2, 11, 9.5);
+    mkFacade(-13, -8, Math.PI / 2, 10, 9);
+
+    // --- RUBBLE MOUND spilling from a collapsed corner out into the street ----------------------
+    const chunkGeo = new THREE.DodecahedronGeometry(0.5, 0);
+    const chunkMat = makeStyledMaterial(0x837d72, { roughness: 1.0, flatShading: true });
+    const dummy = new THREE.Object3D();
+    const mounds = [];
+    const spillFrom = { x: -9, z: -26 };        // SE corner of the -20,-30 block
+    const spillTo = { x: -2.5, z: -22 };        // out toward the avenue
+    for (let i = 0; i < 26; i++) {
+      const t = rand();
+      const x = spillFrom.x + (spillTo.x - spillFrom.x) * t + (rand() - 0.5) * 3.2;
+      const z = spillFrom.z + (spillTo.z - spillFrom.z) * t + (rand() - 0.5) * 3.2;
+      const pileH = (1 - t) * 1.8; // tall at the wall, thinning into the street
+      const s = 0.4 + rand() * 1.0;
+      dummy.position.set(x, this.getGroundHeight(x, z) + s * 0.25 + pileH * 0.3, z);
+      dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      dummy.scale.set(s * (0.9 + rand()), s * (0.6 + rand() * 0.5), s * (0.9 + rand()));
+      dummy.updateMatrix(); mounds.push(dummy.matrix.clone());
+    }
+    const mim = new THREE.InstancedMesh(chunkGeo, chunkMat, mounds.length);
+    for (let i = 0; i < mounds.length; i++) mim.setMatrixAt(i, mounds[i]);
+    mim.instanceMatrix.needsUpdate = true;
+    mim.castShadow = true; mim.receiveShadow = true; mim.frustumCulled = false;
+    g.add(mim);
+
+    // --- BURNED-OUT vehicle husks (charred hull + cab + wheels), framing the street edges --------
+    const charMat = makeStyledMaterial(0x26221e, { roughness: 1.0, flatShading: true });
+    const rustMat = makeStyledMaterial(0x4a3a2a, { roughness: 0.95, metalness: 0.2, flatShading: true });
+    const mkHusk = (x, z, rotY) => {
+      const h = new THREE.Group();
+      h.position.set(x, this.getGroundHeight(x, z), z);
+      h.rotation.y = rotY;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 4.4), charMat);
+      hull.position.y = 0.75; hull.rotation.z = (rand() - 0.5) * 0.12; hull.castShadow = true; h.add(hull);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 1.8), charMat);
+      cab.position.set(0, 1.5, -0.6); cab.castShadow = true; h.add(cab);
+      for (const wx of [-1.1, 1.1]) for (const wz of [-1.5, 1.5]) {
+        const burnt = rand() < 0.35;
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10), burnt ? rustMat : charMat);
+        wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.42, wz); h.add(wheel);
+      }
+      // scorch ring under it
+      const scorch = new THREE.Mesh(new THREE.CircleGeometry(3, 18),
+        new THREE.MeshStandardMaterial({ color: 0x14110e, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      scorch.rotation.x = -Math.PI / 2; scorch.position.y = 0.03; h.add(scorch);
+      g.add(h);
+    };
+    mkHusk(-10, 20, 0.7);
+    mkHusk(30, -14, -1.1);
+
+    // --- FALLEN tram/telegraph pole + sagging wire to an upright stub ----------------------------
+    const poleMat = makeStyledMaterial(0x30261c, { roughness: 0.9, flatShading: true });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 6.5, 8), poleMat);
+    const px = 12, pz = -4;
+    pole.position.set(px, this.getGroundHeight(px, pz) + 1.4, pz);
+    pole.rotation.z = 1.05; pole.rotation.y = 0.4; pole.castShadow = true; g.add(pole);
+    const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5.2, 8), poleMat);
+    const sx = 12.5, sz = -13;
+    stub.position.set(sx, this.getGroundHeight(sx, sz) + 2.6, sz);
+    stub.rotation.z = -0.12; stub.castShadow = true; g.add(stub);
+    // Sagging catenary wire (cheap line, a few sampled points) between the fallen pole tip and stub.
+    const a = new THREE.Vector3(px + Math.sin(0.4) * 3, 3.6, pz - 1);
+    const b = new THREE.Vector3(sx, 5.0, sz);
+    const pts = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      const p = a.clone().lerp(b, t);
+      p.y -= Math.sin(t * Math.PI) * 1.2; // droop
+      pts.push(p);
+    }
+    const wire = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0x17130e })
+    );
+    g.add(wire);
+  }
+
   // Solid rectangular urban building: a concrete block that blocks tanks and
   // direct-fire shells (AABB collision registered in this.buildings).
   _buildBuilding(b) {
@@ -708,7 +847,11 @@ export class ForestWorld {
     // (stock AND cine — George's "traditional European housing" pass, item 5). The map carries the
     // masonry courses + window rows; a near-white base colour lets the light grey-wash read true.
     const wallTex = tex.wall || (tex.wall = this._masonryWallTex());
-    const mat = makeStyledMaterial(b.color || 0xe7e3d8, { roughness: 0.95, flatShading: true });
+    // Slight per-building wall tint (warm plaster / cool stone / pale whitewash) so the row doesn't
+    // read as identical boxes. Deterministic from position so retries look the same.
+    const hash = Math.abs(Math.round(b.x * 7 + b.z * 13));
+    const wallTints = [0xe7e3d8, 0xdcd3c2, 0xcfcabd, 0xe0d8c8, 0xc9c5ba];
+    const mat = makeStyledMaterial(b.color || wallTints[hash % wallTints.length], { roughness: 0.95, flatShading: true });
     const wallMap = wallTex.clone();
     wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping;
     wallMap.repeat.set(Math.max(1, Math.round(w / 12)), Math.max(1, Math.round(h / 6)));
@@ -731,8 +874,13 @@ export class ForestWorld {
 
     // Pitched TERRACOTTA TILED roof (visible tile rows + a ridge line) — the single biggest
     // "European town" cue. Built in the building's local frame on top of the walls.
-    const roofTex = tex.roof || (tex.roof = this._roofTileTex());
-    const { group: roof, mats: roofMats } = this._buildGableRoof(b, h, roofTex);
+    // Pick one of three roof colourways (terracotta / brown / slate) per building so the skyline
+    // mixes, terracotta-weighted. Textures are cached once (3 canvases) and cloned per slope.
+    if (!tex.roofVariants) tex.roofVariants = this._roofPalettes().map((p) => this._roofTileTex(p));
+    const roofIdx = [0, 0, 1, 2][hash % 4]; // 50% terracotta, 25% brown, 25% slate
+    const roofTex = tex.roofVariants[roofIdx];
+    const ridgeHex = [0x8e3f25, 0x6a4428, 0x3c424a][roofIdx];
+    const { group: roof, mats: roofMats } = this._buildGableRoof(b, h, roofTex, ridgeHex);
     this.group.add(roof);
 
     // Record mesh + per-building materials so the game can fade a building that occludes the
@@ -749,7 +897,7 @@ export class ForestWorld {
   // Pitched (gable) tiled roof for a Cologne building: two sloped tile planes meeting at a ridge
   // along the building's LONGER horizontal axis, a raised ridge cap, and two gable end triangles.
   // Returns { group (positioned at world b.x,h,b.z), mats } so the caller can fade it with the walls.
-  _buildGableRoof(b, h, roofTex) {
+  _buildGableRoof(b, h, roofTex, ridgeHex = 0x8e3f25) {
     const w = b.w, d = b.d;
     const longX = w >= d;
     const ridgeLen = (longX ? w : d) + 1.0;     // slight eave overhang along the ridge
@@ -802,115 +950,203 @@ export class ForestWorld {
       g.add(mesh);
     }
 
-    // Raised ridge cap along the apex.
-    const ridgeMat = makeStyledMaterial(0x8e3f25, { roughness: 0.9 });
+    // Raised ridge cap along the apex, with half-round ridge tiles stepped along it.
+    const ridgeMat = makeStyledMaterial(ridgeHex, { roughness: 0.9 });
     mats.push(ridgeMat);
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(ridgeLen, 0.38, 0.5), ridgeMat);
-    ridge.position.set(0, rise + 0.12, 0);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(ridgeLen, 0.42, 0.55), ridgeMat);
+    ridge.position.set(0, rise + 0.13, 0);
     ridge.castShadow = true;
     g.add(ridge);
+    // Individual half-round ridge caps stepped along the apex, as ONE InstancedMesh (1 draw call)
+    // so a crafted ridgeline costs no per-cap draw overhead.
+    const nCaps = Math.max(3, Math.round(ridgeLen / 1.4));
+    const capGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.62, 8, 1, false, 0, Math.PI);
+    const caps = new THREE.InstancedMesh(capGeo, ridgeMat, nCaps);
+    caps.castShadow = true;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2));
+    const v = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < nCaps; i++) {
+      m.compose(new THREE.Vector3(-ridgeLen / 2 + (i + 0.5) * (ridgeLen / nCaps), rise + 0.3, 0), q, v);
+      caps.setMatrixAt(i, m);
+    }
+    caps.instanceMatrix.needsUpdate = true;
+    g.add(caps);
 
     return { group: g, mats };
   }
 
   // --- Cologne procedural textures (cached on this._cologneTex) ---
 
-  // Whitewashed masonry wall with faint mortar courses, grime streaks and a ruined window grid.
+  // High-res whitewashed masonry wall: fine mortar courses + individual bricks, grime streaks under
+  // windows, damage/spall patches near the base, and a ruined window grid with lintel/sill depth
+  // shading. 512px so it stays crisp at George's ~3771px backing res (anisotropy 16).
   _masonryWallTex() {
+    const S = 512;
     const c = document.createElement('canvas');
-    c.width = c.height = 256;
+    c.width = c.height = S;
     const x = c.getContext('2d');
-    // Grey-wash base with a subtle vertical light→shade so walls aren't dead-flat.
-    const grad = x.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#dedacf');
-    grad.addColorStop(1, '#c2bdb1');
-    x.fillStyle = grad; x.fillRect(0, 0, 256, 256);
-    // Horizontal mortar courses.
-    x.strokeStyle = 'rgba(120,112,98,0.28)'; x.lineWidth = 1;
-    for (let y = 16; y < 256; y += 20) { x.beginPath(); x.moveTo(0, y); x.lineTo(256, y); x.stroke(); }
-    // Faint grime streaks.
-    for (let i = 0; i < 26; i++) {
-      const sx = Math.random() * 256;
-      x.fillStyle = `rgba(70,64,54,${0.04 + Math.random() * 0.07})`;
-      x.fillRect(sx, 0, 2 + Math.random() * 5, 256);
+    // Grey-wash base with a vertical light→shade so walls aren't dead-flat.
+    const grad = x.createLinearGradient(0, 0, 0, S);
+    grad.addColorStop(0, '#e4e0d6');
+    grad.addColorStop(1, '#bdb8ab');
+    x.fillStyle = grad; x.fillRect(0, 0, S, S);
+    // Individual masonry blocks (running bond) under the whitewash — subtle value variation per block.
+    const bh = 15, bw = 34;
+    for (let by = 0, r = 0; by < S; by += bh, r++) {
+      const off = (r % 2) * (bw / 2);
+      for (let bx = -bw; bx < S; bx += bw) {
+        const v = (Math.random() - 0.5) * 16;
+        x.fillStyle = `rgba(${Math.round(128 + v)},${Math.round(122 + v)},${Math.round(110 + v)},0.18)`;
+        x.fillRect(bx + off + 1, by + 1, bw - 2, bh - 2);
+      }
     }
-    // Window grid (2 columns × 3 rows), dark recessed glass with pale stone frame + sill.
+    // Mortar courses (thin light-grey lines) + a few vertical joints.
+    x.strokeStyle = 'rgba(108,100,86,0.32)'; x.lineWidth = 1;
+    for (let y = bh; y < S; y += bh) { x.beginPath(); x.moveTo(0, y + 0.5); x.lineTo(S, y + 0.5); x.stroke(); }
+    // Grime streaks (weathered dirt running down).
+    for (let i = 0; i < 48; i++) {
+      const sx = Math.random() * S;
+      const h = S * (0.4 + Math.random() * 0.6);
+      x.fillStyle = `rgba(66,60,50,${0.03 + Math.random() * 0.06})`;
+      x.fillRect(sx, S - h, 2 + Math.random() * 6, h);
+    }
+    // Window grid (2 columns × 3 rows) with lintel (top, shadowed) + sill (bottom, lit) for depth.
     const cols = 2, rows = 3;
-    const cw = 256 / cols, ch = 256 / rows;
+    const cw = S / cols, ch = S / rows;
     for (let cx = 0; cx < cols; cx++) {
       for (let cy = 0; cy < rows; cy++) {
         const wx = cx * cw + cw * 0.26, wy = cy * ch + ch * 0.2;
         const ww = cw * 0.48, wh = ch * 0.56;
-        x.fillStyle = '#b4ad9d'; x.fillRect(wx - 3, wy - 3, ww + 6, wh + 6); // stone frame
-        const broken = Math.random() < 0.4;
-        x.fillStyle = broken ? '#20222a' : '#3a3d47';                        // recessed glass
-        x.fillRect(wx, wy, ww, wh);
-        if (broken) { // jagged boarded/blown pane
+        // Outer stone frame + recess shadow for depth.
+        x.fillStyle = '#9a9283'; x.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
+        x.fillStyle = '#c0b9a8'; x.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
+        x.fillStyle = 'rgba(30,26,20,0.5)'; x.fillRect(wx - 2, wy - 2, ww + 4, 4); // top inner shadow (lintel reveal)
+        const broken = Math.random() < 0.45;
+        // Recessed glass: dark gradient so it reads as a deep opening.
+        const gg = x.createLinearGradient(wx, wy, wx, wy + wh);
+        gg.addColorStop(0, broken ? '#14161c' : '#2b2f39');
+        gg.addColorStop(1, broken ? '#22252d' : '#454b58');
+        x.fillStyle = gg; x.fillRect(wx, wy, ww, wh);
+        if (broken) { // jagged blown/boarded pane
           x.fillStyle = '#4a3d2c';
-          x.beginPath(); x.moveTo(wx, wy); x.lineTo(wx + ww, wy + wh * 0.4);
-          x.lineTo(wx + ww * 0.5, wy + wh); x.lineTo(wx, wy + wh * 0.6); x.closePath(); x.fill();
+          x.beginPath(); x.moveTo(wx, wy); x.lineTo(wx + ww, wy + wh * 0.38);
+          x.lineTo(wx + ww * 0.5, wy + wh); x.lineTo(wx, wy + wh * 0.62); x.closePath(); x.fill();
+          // a couple of broken glass glints
+          x.strokeStyle = 'rgba(150,160,175,0.5)'; x.lineWidth = 1;
+          x.beginPath(); x.moveTo(wx + ww * 0.2, wy + wh * 0.15); x.lineTo(wx + ww * 0.7, wy + wh * 0.5); x.stroke();
         } else { // muntin cross
-          x.strokeStyle = 'rgba(180,173,157,0.8)'; x.lineWidth = 1.5;
+          x.strokeStyle = 'rgba(186,179,163,0.85)'; x.lineWidth = 2;
           x.beginPath(); x.moveTo(wx + ww / 2, wy); x.lineTo(wx + ww / 2, wy + wh);
           x.moveTo(wx, wy + wh / 2); x.lineTo(wx + ww, wy + wh / 2); x.stroke();
         }
-        x.fillStyle = '#9a9384'; x.fillRect(wx - 4, wy + wh + 2, ww + 8, 3); // sill
+        // Lit stone sill (catches light) below the opening.
+        x.fillStyle = '#d8d1c0'; x.fillRect(wx - 6, wy + wh + 3, ww + 12, 4);
+        x.fillStyle = 'rgba(40,34,26,0.35)'; x.fillRect(wx - 6, wy + wh + 7, ww + 12, 2); // sill drop-shadow
       }
+    }
+    // Shell-damage spall patches (exposed darker brick) near the base + a couple mid-wall.
+    for (let i = 0; i < 7; i++) {
+      const dx = Math.random() * S, dy = S * (0.55 + Math.random() * 0.4), dr = 10 + Math.random() * 26;
+      x.fillStyle = `rgba(92,74,54,${0.3 + Math.random() * 0.25})`;
+      x.beginPath(); x.ellipse(dx, dy, dr, dr * 0.72, Math.random(), 0, Math.PI * 2); x.fill();
+      x.fillStyle = 'rgba(40,30,20,0.35)';
+      x.beginPath(); x.ellipse(dx, dy, dr * 0.55, dr * 0.4, Math.random(), 0, Math.PI * 2); x.fill();
     }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 16;
     return t;
   }
 
-  // Terracotta roof tiles: staggered rows of rounded pantiles with grout lines + per-tile shading.
-  _roofTileTex() {
+  // Roof-tile palettes so Cologne's roofs vary (terracotta / weathered brown / slate grey).
+  _roofPalettes() {
+    return [
+      { grout: '#5a2610', body: '#bd5e32', crown: '#db8452', shade: '#873a1d', name: 'terracotta' },
+      { grout: '#3c2817', body: '#8a5a38', crown: '#aa784e', shade: '#5a3820', name: 'brown' },
+      { grout: '#262a30', body: '#586068', crown: '#7e8893', shade: '#3a4048', name: 'slate' },
+    ];
+  }
+
+  // 1024px roof tiles: many staggered rounded pantiles with a left→right crown gradient, per-tile
+  // value jitter, overlap drop-shadow between courses, occasional missing/cracked tiles (ruin), and
+  // faint moss streaks. `pal` picks the colourway. Fine enough to read as a tiled roof, not bricks.
+  _roofTileTex(pal) {
+    const S = 1024;
     const c = document.createElement('canvas');
-    c.width = c.height = 128;
+    c.width = c.height = S;
     const x = c.getContext('2d');
-    x.fillStyle = '#a8502b'; x.fillRect(0, 0, 128, 128);
-    const rowH = 20, tileW = 16;
-    for (let ry = 0, r = 0; ry < 128; ry += rowH, r++) {
+    x.fillStyle = pal.grout; x.fillRect(0, 0, S, S);
+    const rowH = 40, tileW = 32;
+    for (let ry = 0, r = 0; ry < S; ry += rowH, r++) {
       const off = (r % 2) * (tileW / 2);
-      for (let tx = -tileW; tx < 128; tx += tileW) {
+      for (let tx = -tileW; tx < S; tx += tileW) {
         const tileX = tx + off;
-        // rounded pantile: light crown + warm body + dark left shade
-        x.fillStyle = '#c0663a'; x.fillRect(tileX, ry, tileW - 1, rowH - 2);
-        x.fillStyle = '#d07b49'; x.fillRect(tileX + 2, ry + 1, tileW - 6, 4);      // crown highlight
-        x.fillStyle = '#7e3a1e'; x.fillRect(tileX, ry, 2, rowH - 2);               // left groove shade
+        if (Math.random() < 0.045) continue; // missing tile → dark grout shows (ruined roof)
+        const g = x.createLinearGradient(tileX, 0, tileX + tileW, 0);
+        g.addColorStop(0, pal.shade);
+        g.addColorStop(0.2, pal.body);
+        g.addColorStop(0.5, pal.crown);
+        g.addColorStop(0.8, pal.body);
+        g.addColorStop(1, pal.shade);
+        x.fillStyle = g;
+        x.fillRect(tileX, ry, tileW - 2, rowH - 2);
+        // per-tile value jitter (sun-faded variation)
+        const j = (Math.random() - 0.5) * 0.14;
+        x.fillStyle = j > 0 ? `rgba(255,240,220,${j})` : `rgba(20,10,0,${-j})`;
+        x.fillRect(tileX, ry, tileW - 2, rowH - 2);
+        // rounded top highlight + overlap drop-shadow at the bottom lip
+        x.fillStyle = 'rgba(255,245,230,0.18)'; x.fillRect(tileX + 2, ry + 2, tileW - 6, 3);
+        x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(tileX, ry + rowH - 5, tileW - 2, 4);
       }
-      // grout line between rows
-      x.fillStyle = '#5c2813'; x.fillRect(0, ry + rowH - 2, 128, 2);
+      x.fillStyle = pal.grout; x.fillRect(0, ry + rowH - 2, S, 2); // course groove
+    }
+    // moss / weathering streaks down the slope
+    for (let i = 0; i < 70; i++) {
+      const sx = Math.random() * S, h = S * (0.15 + Math.random() * 0.5);
+      x.fillStyle = `rgba(58,70,40,${0.03 + Math.random() * 0.05})`;
+      x.fillRect(sx, Math.random() * S * 0.4, 2 + Math.random() * 5, h);
     }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 16;
     return t;
   }
 
-  // Grey cobblestone / pavement for the Cologne streets (item 5): irregular rounded setts with dark
-  // joints, so the avenue reads as paved European street, not dirt.
+  // 256px grey cobblestone/pavement: irregular rounded setts with dark joints, per-sett highlight +
+  // shade for roundness, worn wheel-rut lines, and a drain/manhole detail — so the avenue reads as a
+  // real paved European street, sharp at high res (anisotropy 16).
   _cobbleTex() {
+    const S = 256;
     const c = document.createElement('canvas');
-    c.width = c.height = 128;
+    c.width = c.height = S;
     const x = c.getContext('2d');
-    x.fillStyle = '#6f7073'; x.fillRect(0, 0, 128, 128); // dark joint base
-    const s = 12;
-    for (let gy = 0, r = 0; gy < 128; gy += s, r++) {
+    x.fillStyle = '#64656a'; x.fillRect(0, 0, S, S); // dark joint base
+    const s = 15;
+    for (let gy = 0, r = 0; gy < S; gy += s, r++) {
       const off = (r % 2) * (s / 2);
-      for (let gx = -s; gx < 128; gx += s) {
-        const cx = gx + off + s / 2 + (Math.random() - 0.5) * 2;
-        const cy = gy + s / 2 + (Math.random() - 0.5) * 2;
-        const rad = s * 0.42 + Math.random() * 1.5;
-        const g = 0.62 + Math.random() * 0.26; // per-sett grey value
+      for (let gx = -s; gx < S; gx += s) {
+        const cx = gx + off + s / 2 + (Math.random() - 0.5) * 2.5;
+        const cy = gy + s / 2 + (Math.random() - 0.5) * 2.5;
+        const rad = s * 0.44 + Math.random() * 1.6;
+        const g = 0.6 + Math.random() * 0.3; // per-sett grey value
         const col = Math.round(150 * g);
-        x.fillStyle = `rgb(${col},${col + 2},${col + 5})`;
-        x.beginPath(); x.ellipse(cx, cy, rad, rad * 0.9, 0, 0, Math.PI * 2); x.fill();
+        const rg = x.createRadialGradient(cx - rad * 0.3, cy - rad * 0.3, 1, cx, cy, rad);
+        rg.addColorStop(0, `rgb(${col + 18},${col + 20},${col + 24})`); // lit crown
+        rg.addColorStop(1, `rgb(${col - 14},${col - 12},${col - 8})`);  // shaded edge
+        x.fillStyle = rg;
+        x.beginPath(); x.ellipse(cx, cy, rad, rad * 0.88, Math.random() * 0.5, 0, Math.PI * 2); x.fill();
       }
     }
+    // Worn wheel-rut wear lines (two faint darker bands).
+    x.fillStyle = 'rgba(30,30,34,0.16)';
+    x.fillRect(S * 0.3, 0, 10, S); x.fillRect(S * 0.62, 0, 10, S);
+    // Drain / manhole detail.
+    x.fillStyle = '#3c3e42'; x.beginPath(); x.arc(S * 0.5, S * 0.42, 11, 0, Math.PI * 2); x.fill();
+    x.strokeStyle = 'rgba(20,20,24,0.8)'; x.lineWidth = 1.5;
+    for (let i = -8; i <= 8; i += 4) { x.beginPath(); x.moveTo(S * 0.5 + i, S * 0.42 - 9); x.lineTo(S * 0.5 + i, S * 0.42 + 9); x.stroke(); }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 16;
     return t;
   }
 
