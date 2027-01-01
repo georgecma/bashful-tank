@@ -25,6 +25,9 @@ export class CombatSystem {
     this.scene.add(this.wreckGroup);
     this.wrecks = [];
     this.MAX_WRECKS = 8;
+    // Solid wreck collision circles, rebuilt in place each frame (ForestWorld.wreckColliders shares
+    // this reference, so the array must only ever be mutated, never reassigned).
+    this.solidWreckColliders = [];
 
     // Shared geometries & materials for crisp 60 FPS WWII tank shells & particles
     this.particleGeo = new THREE.DodecahedronGeometry(0.32, 0);
@@ -284,6 +287,7 @@ export class CombatSystem {
     }
     for (const wreck of this.wrecks) this._disposeWreck(wreck);
     this.wrecks = [];
+    this.solidWreckColliders.length = 0; // in place — ForestWorld shares this reference
     this.projectiles = [];
     this.particles = [];
     this.pickups = [];
@@ -571,8 +575,14 @@ export class CombatSystem {
     const wreck = {
       deathType,
       age: 0,
-      life: 14 + Math.random() * 3, // 14–17s on screen (within 10–20s)
-      fadeTime: 3.0,
+      life: 22 + Math.random() * 5, // 22–27s: solid obstacle, then fades (AI can never be wedged)
+      fadeTime: 4.0,
+      // Solid-obstacle circle (blocks player + enemies until shot away / faded). hp = HE hits to clear.
+      x: pos.x,
+      z: pos.z,
+      radius: Math.max(1.7, (enemy.radius || 2) * 1.05),
+      hp: 2,
+      solid: true,
       groundY,
       hullBaseY: root.position.y, // rest height for the fade-out sink (breakup lowers it)
       parts: [{ obj: root, mode: 'hull' }],
@@ -999,6 +1009,7 @@ export class CombatSystem {
       }
 
       if (dying) {
+        w.solid = false; // stop colliding once it starts to fade — AI can't wedge against a ghost
         w.parts[0].obj.position.y = (w.hullBaseY ?? w.groundY) - (1 - fadeK) * 1.6; // hull sinks away
         for (const part of w.parts) {
           part.obj.traverse((o) => {
@@ -1018,6 +1029,22 @@ export class CombatSystem {
         this.wrecks.splice(i, 1);
       }
     }
+
+    // Rebuild the solid-wreck collider list IN PLACE (shared with ForestWorld.wreckColliders).
+    const sc = this.solidWreckColliders;
+    sc.length = 0;
+    for (const w of this.wrecks) if (w.solid) sc.push(w); // wreck carries x/z/radius
+  }
+
+  // A wreck took its 2nd 152mm HE hit: collapse it into a small blast + metal/stone debris. The
+  // scorch/crater already under it (from the original death) remains.
+  _collapseWreck(i) {
+    const w = this.wrecks[i];
+    const x = w.x, z = w.z;
+    this.spawnExplosion(new THREE.Vector3(x, 0.4, z), 1.05, false);
+    this.spawnStoneDebris(x, z, 0x3a3832, true);
+    this._disposeWreck(w);
+    this.wrecks.splice(i, 1);
   }
 
   spawnWoodDebris(x, z, colorHex) {
@@ -1537,6 +1564,16 @@ export class CombatSystem {
           world.damageRock(rock, rockDmg, (rx, rz, col, shattered) => {
             this.spawnStoneDebris(rx, rz, col, shattered);
           });
+        }
+      }
+
+      // Solid tank wrecks take HE: 2 standard hits (1 Super-HE) collapse a hulk into debris.
+      for (let wi = this.wrecks.length - 1; wi >= 0; wi--) {
+        const w = this.wrecks[wi];
+        if (!w.solid) continue;
+        if (Math.hypot(w.x - impact.x, w.z - impact.z) <= p.splashRadius + w.radius) {
+          w.hp -= isSuper ? 2 : 1;
+          if (w.hp <= 0) this._collapseWreck(wi);
         }
       }
 

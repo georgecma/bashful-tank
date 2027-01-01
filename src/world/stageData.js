@@ -220,7 +220,8 @@ export const STAGE_CONFIGS = [
     roads: [[[0, 44], [0, -12], [40, -12]]],
     outposts: [{ x: 34, z: -12, groupId: 'tut_out', groupLabel: '训练据点' }],
     barriers: [
-      // Opening smashable gate right off the start line — teaches 52-ton ramming!
+      // Opening barricade gate right off the start line — SOLID anti-tank traps; teaches the player
+      // to SHOOT the barricade open (ramming is blocked and chips your armor).
       ...barrierRow('timber', -3.2, 34, 3.2, 34, 2),
       { kind: 'hedgehog', x: -6.5, z: 34, rotY: 0.3 },
       { kind: 'hedgehog', x: 6.5, z: 34, rotY: -0.3 },

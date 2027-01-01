@@ -23,7 +23,8 @@ export class ForestWorld {
     this.stage = null;
     this.trees = [];
     this.fences = [];
-    this.barriers = []; // Ram-smashable sandbag walls, timber barricades & Czech hedgehogs!
+    this.barriers = []; // SOLID anti-tank traps (hedgehogs/timber/sandbags) — cleared only by shellfire
+    this.wreckColliders = []; // solid tank-wreck circles, kept in sync by CombatSystem each frame
     this.rocks = [];    // Solid boulders & concrete Dragon's Teeth (require 152mm HE to shatter!)
     this.buildings = []; // Solid rectangular urban blocks (block tanks AND direct-fire shells)
     this.outposts = [];
@@ -2236,6 +2237,37 @@ export class ForestWorld {
       }
     }
 
+    // Anti-tank traps (Czech hedgehogs / timber barricades / sandbags) are SOLID — they block the
+    // tank (and enemies) until shot away. Ramming is handled separately (stop + chip damage).
+    for (const bar of this.barriers) {
+      if (!bar.alive) continue;
+      const dx = pos.x - bar.x;
+      const dz = pos.z - bar.z;
+      const minD = bar.radius + radius;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minD * minD && d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        const push = minD - d;
+        pos.x += (dx / d) * push;
+        pos.z += (dz / d) * push;
+      }
+    }
+
+    // Tank-death wrecks (hulks) are solid obstacles while present (combat keeps wreckColliders in
+    // sync; a wreck stops colliding once it begins fading so the AI can never be permanently wedged).
+    for (const w of this.wreckColliders) {
+      const dx = pos.x - w.x;
+      const dz = pos.z - w.z;
+      const minD = w.radius + radius;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minD * minD && d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        const push = minD - d;
+        pos.x += (dx / d) * push;
+        pos.z += (dz / d) * push;
+      }
+    }
+
     // Solid rectangular buildings: push the tank out along the axis of least overlap.
     for (const b of this.buildings) {
       const dx = pos.x - b.x;
@@ -2267,7 +2299,7 @@ export class ForestWorld {
    * Topples destructible trees & smashes wooden fences, sandbag walls, timber barricades
    * and Czech hedgehogs touched by the 52-ton KV-2 hull OR 152mm HE splash!
    */
-  crushEnvironmentAt(x, z, radius, onDebris) {
+  crushEnvironmentAt(x, z, radius, onDebris, opts = {}) {
     let hitCount = 0;
     for (const tree of this.trees) {
       if (!tree.alive) continue;
@@ -2309,21 +2341,41 @@ export class ForestWorld {
       }
     }
 
-    // Ram-smashable sandbag breastworks, timber barricades & Czech hedgehogs!
-    for (const bar of this.barriers) {
-      if (!bar.alive) continue;
-      const dx = bar.x - x;
-      const dz = bar.z - z;
-      const sum = bar.radius + radius;
-      if (dx * dx + dz * dz < sum * sum) {
-        bar.alive = false;
-        this.group.remove(bar.mesh);
-        hitCount++;
-        if (onDebris) onDebris(bar.x, bar.z, bar.debrisColor, bar.isMetal);
+    // Anti-tank traps are SOLID, not ram-smashable — only shellfire (HE direct/splash) clears them.
+    // The ram path passes {barriers:false}; the HE-splash path uses the default to smash them.
+    if (opts.barriers !== false) {
+      for (const bar of this.barriers) {
+        if (!bar.alive) continue;
+        const dx = bar.x - x;
+        const dz = bar.z - z;
+        const sum = bar.radius + radius;
+        if (dx * dx + dz * dz < sum * sum) {
+          bar.alive = false;
+          this.group.remove(bar.mesh);
+          hitCount++;
+          if (onDebris) onDebris(bar.x, bar.z, bar.debrisColor, bar.isMetal);
+        }
       }
     }
 
     return hitCount;
+  }
+
+  // Nearest LIVE barrier the given circle is touching (for the ram-penalty check), else null.
+  // Barriers are solid (resolveTankCollisions already stopped the tank at the boundary), so a touch
+  // means the tank just rammed it.
+  barrierContactAt(x, z, radius) {
+    let best = null;
+    let bestD2 = Infinity;
+    for (const bar of this.barriers) {
+      if (!bar.alive) continue;
+      const dx = bar.x - x;
+      const dz = bar.z - z;
+      const sum = bar.radius + radius + 0.2;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < sum * sum && d2 < bestD2) { bestD2 = d2; best = bar; }
+    }
+    return best;
   }
 
   addCrater(x, z, radius = 2.6) {

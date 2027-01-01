@@ -46,6 +46,9 @@ class BashfulKV2Game {
     this.voice = new VoiceManager({ music: this.music, sfx: this.sfx });
     this.world = new ForestWorld(this.gameScene.scene);
     this.combat = new CombatSystem(this.gameScene.scene, this.sfx);
+    // Wrecks are solid obstacles: the world reads their collision circles, the combat system owns &
+    // updates them. Share the one array (mutated in place, never reassigned) so both stay in sync.
+    this.world.wreckColliders = this.combat.solidWreckColliders;
     this.support = new SupportSystem(this.gameScene.scene, this.combat, this.sfx);
     this.hud = new GameHUD();
     this.hud.setMusicMutedIcon(this.music.muted);
@@ -94,6 +97,7 @@ class BashfulKV2Game {
     this.wasReloading = false;
     this.exhaustTimer = 0;
     this.ricochetToastCd = 0;
+    this.barrierRamCd = 0; // gates the solid-trap ram chip-damage tick (once per ram, not per frame)
     this.enemyArmorToastCd = 0;
     this.allyRicochetSfxCd = 0;
 
@@ -2086,26 +2090,40 @@ class BashfulKV2Game {
       this.playerPos.z += Math.cos(this.playerYaw) * this.playerSpeed * dt;
     }
 
-    // Collisions + crushing destructible forest trees, fences, sandbags, barricades & Czech hedgehogs!
+    // Collisions (incl. now-SOLID anti-tank traps + tank wrecks) + crushing soft forest trees/fences.
     this.world.resolveTankCollisions(this.playerPos, this.playerRadius);
-    let hitMetalBarrier = false;
+    // Trees & wooden fences still crush on ram; anti-tank traps do NOT (barriers:false) — they're solid.
     const crushed = this.world.crushEnvironmentAt(
       this.playerPos.x,
       this.playerPos.z,
       this.playerRadius + 0.35,
-      (tx, tz, c, isMetal) => {
-        if (isMetal) {
-          hitMetalBarrier = true;
-          this.combat.spawnRamSparks(new THREE.Vector3(tx, 0.85, tz));
-        }
-        this.combat.spawnWoodDebris(tx, tz, c);
-      }
+      (tx, tz, c) => this.combat.spawnWoodDebris(tx, tz, c),
+      { barriers: false }
     );
     if (crushed > 0) {
-      this.playerSpeed *= hitMetalBarrier ? 0.85 : 0.92; // Extra weighty crunch through steel hedgehogs!
-      if (hitMetalBarrier) this.sfx.playMetalCrunch();
-      else this.sfx.playTreeCrunch();
-      this.gameScene.addShake(hitMetalBarrier ? 0.28 : 0.18, 0.12);
+      this.playerSpeed *= 0.92;
+      this.sfx.playTreeCrunch();
+      this.gameScene.addShake(0.18, 0.12);
+    }
+
+    // Ramming a solid anti-tank trap: hard momentum kill + small chip damage (can't bulldoze, and
+    // trying costs you). Chip 2–4 armor, never lethal — clamps at 10 hp. Shoot them away instead.
+    if (this.barrierRamCd > 0) this.barrierRamCd -= dt;
+    if (Math.abs(this.playerSpeed) > 1.0) {
+      const bar = this.world.barrierContactAt(this.playerPos.x, this.playerPos.z, this.playerRadius);
+      if (bar) {
+        this.playerSpeed *= 0.1; // dead stop — the trap blocks the 52-ton hull
+        if (this.barrierRamCd <= 0) {
+          this.barrierRamCd = 0.6; // one tick per ram, not per frame while grinding
+          let chip = 2 + Math.floor(Math.random() * 3); // 2–4
+          if (this.hp > 10) { chip = Math.min(chip, this.hp - 10); this.hp = Math.max(10, this.hp - chip); }
+          else chip = 0;
+          this.sfx.playMetalCrunch();
+          this.combat.spawnRamSparks(new THREE.Vector3(bar.x, 0.85, bar.z));
+          this.gameScene.addShake(0.3, 0.14);
+          if (chip > 0) this.hud.spawnCallout(`-${chip}`, -4, 'crit');
+        }
+      }
     }
 
     // Stamp mud/snow tank tracks & diesel exhaust puffs
