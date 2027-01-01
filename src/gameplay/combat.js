@@ -26,6 +26,9 @@ export class CombatSystem {
     this.scene.add(this.wreckGroup);
     this.wrecks = [];
     this.MAX_WRECKS = 8;
+    // Simple plush infantry deaths (fall over + fade). Own lightweight list so they animate after
+    // the soldier has left this.enemies. No gore, no wreck collider — it's a family game.
+    this._infantryDeaths = [];
     // Solid wreck collision circles, rebuilt in place each frame (ForestWorld.wreckColliders shares
     // this reference, so the array must only ever be mutated, never reassigned).
     this.solidWreckColliders = [];
@@ -288,6 +291,8 @@ export class CombatSystem {
     }
     for (const wreck of this.wrecks) this._disposeWreck(wreck);
     this.wrecks = [];
+    for (const d of this._infantryDeaths) this._disposeInfantryDeath(d);
+    this._infantryDeaths = [];
     this.solidWreckColliders.length = 0; // in place — ForestWorld shares this reference
     this.projectiles = [];
     this.particles = [];
@@ -407,7 +412,7 @@ export class CombatSystem {
   fireEnemyShot(
     origin,
     targetPos,
-    { kind = 'light', caliber = 'small', caliberLabel = '20mm', damage = 12, speed = 24, splash = 0, arcToGround = false }
+    { kind = 'light', caliber = 'small', caliberLabel = '20mm', damage = 12, speed = 24, splash = 0, arcToGround = false, suppress = false }
   ) {
     const dir = new THREE.Vector3(targetPos.x - origin.x, 0, targetPos.z - origin.z);
     const dist = Math.max(0.1, dir.length());
@@ -460,6 +465,7 @@ export class CombatSystem {
         splashRadius: splash,
         life: flightTime + 0.3,
         smokeTimer: 0,
+        suppress,
       });
       this.spawnMuzzleFlash(origin, dir, isRocket ? 1.45 : isNebel ? 1.1 : 0.85);
       this.sfx.playEnemyShot(isRocket ? 'heavy' : 'mortar');
@@ -496,6 +502,7 @@ export class CombatSystem {
       splashRadius: splash,
       life,
       smokeTimer: 0,
+      suppress,
     });
     this.spawnMuzzleFlash(origin, dir, kind === 'heavy' ? 1.05 : kind === 'at' ? 0.72 : 0.42);
     this.sfx.playEnemyShot(kind === 'heavy' ? 'heavy' : 'light');
@@ -854,6 +861,7 @@ export class CombatSystem {
       if (!o.isMesh || !o.material) return;
       o.material = Array.isArray(o.material) ? o.material.map(cloneOf) : cloneOf(o.material);
     });
+    return [...map.values()];
   }
 
   _collectCharMats(root) {
@@ -1534,7 +1542,55 @@ export class CombatSystem {
 
     // 4. Update hit-location tank wrecks (fire/smoke/char, flung turret & debris arcs, bailed crews)
     this._updateWrecks(dt);
+    this._updateInfantryDeaths(dt);
     this._updateDeflections(dt);
+  }
+
+  // Plush infantry death: take ownership of the soldier's root (it has left this.enemies), tip it
+  // over along a ground axis and fade it out, then dispose. Cloned materials so fading never touches
+  // the squad's shared (cached) plush materials. No gore — a soft dust puff + a topple.
+  spawnInfantryDeath(soldier) {
+    const root = soldier.root;
+    if (!root) return;
+    if (soldier.aimBeam) soldier.aimBeam.visible = false;
+    if (root.parent) root.parent.remove(root);
+    this.wreckGroup.add(root);
+    const mats = this._cloneWreckMaterials(root); // per-mesh clones; safe to fade
+    for (const m of mats) { m.transparent = true; m.depthWrite = false; }
+    // Tip away from the player if we know where they are, else a random direction.
+    const tip = (Math.random() - 0.5);
+    const puffPos = new THREE.Vector3(soldier.pos.x, 0.4, soldier.pos.z);
+    this._spawnLandingDust(puffPos);
+    this._infantryDeaths.push({ root, mats, age: 0, fallDur: 0.34, life: 1.5, tipX: 1.4, tipZ: tip * 0.5 });
+  }
+
+  _updateInfantryDeaths(dt) {
+    for (let i = this._infantryDeaths.length - 1; i >= 0; i--) {
+      const d = this._infantryDeaths[i];
+      d.age += dt;
+      const fall = Math.min(1, d.age / d.fallDur);
+      // ease-out topple forward + slight roll
+      const k = 1 - (1 - fall) * (1 - fall);
+      d.root.rotation.x = k * d.tipX;
+      d.root.rotation.z = k * d.tipZ;
+      d.root.position.y = -k * 0.18; // sink a touch as it lands
+      if (d.age > d.life - 0.9) {
+        const fade = Math.max(0, 1 - (d.age - (d.life - 0.9)) / 0.9);
+        for (const m of d.mats) m.opacity = fade;
+      }
+      if (d.age >= d.life) {
+        this._disposeInfantryDeath(d);
+        this._infantryDeaths.splice(i, 1);
+      }
+    }
+  }
+
+  _disposeInfantryDeath(d) {
+    this.wreckGroup.remove(d.root);
+    d.root.traverse((o) => {
+      if (o.isMesh && o.geometry) o.geometry.dispose();
+    });
+    for (const m of d.mats) m.dispose();
   }
 
   _detonateProjectile(p, world, playerPos, playerRadius, enemies, callbacks, allies = []) {
@@ -1734,6 +1790,7 @@ export class CombatSystem {
           originPos: p.originPos || impact,
           impactPos: impact,
           isMortar: isArcing,
+          suppress: !!p.suppress,
         });
         bounced = !!(res && res.bounced);
       }
