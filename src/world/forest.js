@@ -168,6 +168,7 @@ export class ForestWorld {
     if (cfg.buildings) {
       for (const b of cfg.buildings) this._buildBuilding(b);
       this._scatterUrbanRubble(cfg, rand); // ruined-city debris around the blocks (cheap, non-colliding)
+      this._scatterUrbanDetail(cfg, rand); // crates/barrels/burn-marks/papers/broken lamps (instanced)
     }
     // Mild ground rings telegraphing static-gun threat ranges
     for (const e of cfg.prepositionedEnemies) {
@@ -575,6 +576,112 @@ export class ForestWorld {
     addInstanced(beamGeo, beamMat, beams);
   }
 
+  // Extra tasteful bombed-city dressing for the Cologne ruins: scattered crates & barrels, burn
+  // scorch-mark decals, blown papers, and broken lamp posts. Everything is instanced (one draw call
+  // per family, shared material) and NON-COLLIDING decoration, kept clear of the central avenue
+  // (|x| < 7) and the driving lanes so it never fouls gameplay. Deterministic via the stage `rand`.
+  _scatterUrbanDetail(cfg, rand) {
+    const dummy = new THREE.Object3D();
+    const half = cfg.mapHalfSize;
+    const onAvenue = (x) => Math.abs(x) < 7; // keep the main N–S avenue clear
+    // Build a handful of candidate spots ringing the building footprints (just outside the walls).
+    const spots = [];
+    for (const b of cfg.buildings) {
+      const hw = b.w / 2, hd = b.d / 2;
+      for (let i = 0; i < 6; i++) {
+        const edge = Math.floor(rand() * 4);
+        const m = 1.2 + rand() * 3.2;
+        let x, z;
+        if (edge === 0) { x = b.x - hw - m; z = b.z + (rand() * 2 - 1) * hd; }
+        else if (edge === 1) { x = b.x + hw + m; z = b.z + (rand() * 2 - 1) * hd; }
+        else if (edge === 2) { x = b.x + (rand() * 2 - 1) * hw; z = b.z - hd - m; }
+        else { x = b.x + (rand() * 2 - 1) * hw; z = b.z + hd + m; }
+        if (onAvenue(x) || Math.abs(x) > half - 2 || Math.abs(z) > half - 2) continue;
+        spots.push([x, z]);
+      }
+    }
+    const take = (n) => { const out = []; for (let i = 0; i < n && spots.length; i++) out.push(spots.splice(Math.floor(rand() * spots.length), 1)[0]); return out; };
+
+    // Crates (wooden supply boxes)
+    const crateGeo = new THREE.BoxGeometry(0.9, 0.85, 0.9);
+    const crateMat = makeStyledMaterial(0x6e4f2e, { roughness: 0.92, flatShading: true });
+    const crates = [];
+    for (const [x, z] of take(10)) {
+      const s = 0.7 + rand() * 0.7;
+      dummy.position.set(x, this.getGroundHeight(x, z) + s * 0.42, z);
+      dummy.rotation.set(0, rand() * Math.PI, (rand() - 0.5) * 0.25);
+      dummy.scale.set(s, s * (0.8 + rand() * 0.4), s);
+      dummy.updateMatrix(); crates.push(dummy.matrix.clone());
+    }
+    // Barrels (rusty fuel drums), some toppled
+    const barrelGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.0, 12);
+    const barrelMat = makeStyledMaterial(0x6a5236, { roughness: 0.8, metalness: 0.3, flatShading: true });
+    const barrels = [];
+    for (const [x, z] of take(7)) {
+      const toppled = rand() < 0.4;
+      dummy.position.set(x, this.getGroundHeight(x, z) + (toppled ? 0.42 : 0.5), z);
+      dummy.rotation.set(toppled ? Math.PI / 2 : 0, rand() * Math.PI, toppled ? rand() * Math.PI : 0);
+      dummy.scale.setScalar(0.85 + rand() * 0.4);
+      dummy.updateMatrix(); barrels.push(dummy.matrix.clone());
+    }
+    // Burn scorch marks (flat dark decals)
+    const burnGeo = new THREE.CircleGeometry(1, 16);
+    const burnMat = new THREE.MeshStandardMaterial({ color: 0x14110e, roughness: 1.0, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const burns = [];
+    for (let i = 0; i < 12; i++) {
+      const x = (rand() * 2 - 1) * (half - 6);
+      const z = (rand() * 2 - 1) * (half - 6);
+      if (onAvenue(x) && rand() < 0.6) continue; // a few battle-scars on the avenue are fine
+      const s = 1.2 + rand() * 2.4;
+      dummy.position.set(x, this.getGroundHeight(x, z) + 0.03, z);
+      dummy.rotation.set(-Math.PI / 2, 0, rand() * Math.PI);
+      dummy.scale.set(s, s * (0.7 + rand() * 0.5), 1);
+      dummy.updateMatrix(); burns.push(dummy.matrix.clone());
+    }
+    // Scattered papers/leaflets (tiny pale quads)
+    const paperGeo = new THREE.PlaneGeometry(0.34, 0.26);
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xcfc6ad, roughness: 0.95, side: THREE.DoubleSide });
+    const papers = [];
+    for (let i = 0; i < 26; i++) {
+      const x = (rand() * 2 - 1) * (half - 4);
+      const z = (rand() * 2 - 1) * (half - 4);
+      dummy.position.set(x, this.getGroundHeight(x, z) + 0.04 + rand() * 0.03, z);
+      dummy.rotation.set(-Math.PI / 2 + (rand() - 0.5) * 0.4, rand() * Math.PI, 0);
+      dummy.scale.setScalar(0.7 + rand() * 0.8);
+      dummy.updateMatrix(); papers.push(dummy.matrix.clone());
+    }
+    // Broken lamp posts (instanced pole + arm), tilted at a few corners
+    const poleGeo = new THREE.CylinderGeometry(0.09, 0.12, 4.2, 7);
+    const lampMat = makeStyledMaterial(0x26292b, { roughness: 0.6, metalness: 0.55, flatShading: true });
+    const armGeo = new THREE.BoxGeometry(0.12, 0.12, 1.1);
+    const poles = []; const arms = [];
+    const lampSpots = take(4);
+    for (const [x, z] of lampSpots) {
+      const tilt = (rand() - 0.5) * 0.7; // toppled/leaning
+      const rotY = rand() * Math.PI;
+      const gy = this.getGroundHeight(x, z);
+      dummy.position.set(x, gy + 2.0, z);
+      dummy.rotation.set(tilt, rotY, tilt * 0.5);
+      dummy.scale.set(1, 1, 1); dummy.updateMatrix(); poles.push(dummy.matrix.clone());
+      dummy.position.set(x + Math.sin(rotY) * 0.5, gy + 3.9, z + Math.cos(rotY) * 0.5);
+      dummy.rotation.set(tilt, rotY, tilt * 0.5); dummy.updateMatrix(); arms.push(dummy.matrix.clone());
+    }
+    const add = (geo, mat, mats, { shadow = false, receive = true } = {}) => {
+      if (!mats.length) return;
+      const im = new THREE.InstancedMesh(geo, mat, mats.length);
+      for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
+      im.instanceMatrix.needsUpdate = true;
+      im.castShadow = shadow; im.receiveShadow = receive; im.frustumCulled = false;
+      this.group.add(im);
+    };
+    add(crateGeo, crateMat, crates, { shadow: true });
+    add(barrelGeo, barrelMat, barrels, { shadow: true });
+    add(burnGeo, burnMat, burns, { receive: false });
+    add(paperGeo, paperMat, papers, { receive: false });
+    add(poleGeo, lampMat, poles, { shadow: true });
+    add(armGeo, lampMat, arms, { shadow: true });
+  }
+
   // Solid rectangular urban building: a concrete block that blocks tanks and
   // direct-fire shells (AABB collision registered in this.buildings).
   _buildBuilding(b) {
@@ -596,7 +703,16 @@ export class ForestWorld {
     plinth.position.set(b.x, 0.35, b.z);
     plinth.receiveShadow = true;
     this.group.add(plinth);
-    this.buildings.push({ x: b.x, z: b.z, hw: w / 2, hd: d / 2 });
+    // Record mesh + per-building materials so the game can fade a building that occludes the
+    // street view between the angled camera and the player (overhang transparency). Each building
+    // already owns unique material instances (makeStyledMaterial news per call), so fading one
+    // never touches another. `fadeMats`/`fadeParts` + live `fade` state drive the lerp in main.js.
+    this.buildings.push({
+      x: b.x, z: b.z, hw: w / 2, hd: d / 2, h,
+      fadeParts: [mesh, roof, plinth],
+      fadeMats: [mat, roofMat],
+      fade: 1, // current opacity (1 = fully solid)
+    });
   }
 
   // Mild ground ring telegraphing a static gun's threat range.
@@ -993,6 +1109,11 @@ export class ForestWorld {
   _createOutpost(opCfg, index, stageCfg) {
     const g = new THREE.Group();
     g.position.set(opCfg.x, 0, opCfg.z);
+    // A fortified "big" objective outpost (e.g. Cologne's single plaza stronghold) scales the whole
+    // garrison visual up, widens its footprint radius, and multiplies its HP.
+    const scale = opCfg.scale || 1;
+    const hpMul = opCfg.hpMul || 1;
+    if (scale !== 1) g.scale.setScalar(scale);
 
     const wood = makeStyledMaterial(stageCfg.isStarFort ? 0x626668 : 0x7c5733, { roughness: 0.88 });
     const tentMat = makeStyledMaterial(
@@ -1056,9 +1177,9 @@ export class ForestWorld {
       ring,
       x: opCfg.x,
       z: opCfg.z,
-      radius: 2.7,
-      hp: 150 + stageCfg.id * 45,
-      maxHp: 150 + stageCfg.id * 45,
+      radius: opCfg.radius || 2.7 * scale,
+      hp: Math.round((150 + stageCfg.id * 45) * hpMul),
+      maxHp: Math.round((150 + stageCfg.id * 45) * hpMul),
       alive: true,
       triggered: false,
       hitFlash: 0,
