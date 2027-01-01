@@ -80,8 +80,28 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   hits never glance. All in `resolveEnemyDirectionalHit` (`enemies.js`) — rewards flanking.
 - **No caching:** `server.cjs` sends `Cache-Control: no-store` so browser/edge always
   fetch the latest build (Cloudflare shows `cf-cache-status: BYPASS`).
+- **Hit-location death animations (2026-12-31):** enemy tank deaths differ by where/how they're
+  killed. Four types — `cookoff` (turret detached & flung on a ballistic arc, lands & stays;
+  fireball + delayed second ammo blast; burning hulk), `burning` (dark smoke column + flames,
+  hull chars to near-black, smolders out), `bail` (hull lurch + grey smoke; the tagged plush
+  commander is re-parented to the wreck layer, scaled ×1.65, scamper-hops off with
+  squash-and-stretch + dust kicks), `breakup` (hull pancaked/tilted/sunk into a scorch crater +
+  2–4 persistent charred fragments + chunky debris). **Selection table** =
+  `src/models/tankDeath.js` (`chooseTankDeath` + `DEATH_TUNING`: per-zone weights, low-finish
+  bail boost, `breakupMargin` on `(finalDamage−hpBefore)/maxHp`). Forced rules: tier none/light
+  (soft statics, trucks, scout cars) keep the original instant explosion; bosses & Super-HE
+  kills always breakup. Picked in `main.js _damageEnemy` killed-branch (test hook:
+  `hitInfo.forceDeathType`); FX + **wreck lifecycle** live in `combat.js` (`spawnTankDeath`,
+  `_updateWrecks`, own `wreckGroup`): wrecks are NON-colliding (outside `this.enemies`),
+  hard-capped **`MAX_WRECKS = 8`** (oldest disposed first), fade + sink after ~14–17 s, disposed
+  in `combat.clear()` (runs on every `_loadStage`). Kill accounting (score, pickups, boss
+  stage-clear flow, HQ points) is untouched — death type is purely cosmetic; the telemetry
+  `kill` event carries it as `dt`. Verified headless (GPU D3D11): per-type frame audits + full
+  stage regression, 0 console errors, ~17 ms/frame with 6 wrecks active.
 - **Art-style prototypes (`?art=gritty|weathered|stark`):** a "more serious" tonal pass,
-  evaluation-only (default/no-param = **exact stock**, verified pixel-equivalent). The look is
+  evaluation-only (default/no-param = **exact stock**, verified pixel-equivalent). **DECIDED
+  2026-12-31: George keeps the current vibrant cartoon look** — prototypes stay for reference,
+  no retune; style all new FX to the stock palette. The look is
   a single `ART_TREATMENTS` table in `scene.js`; a **module-level active treatment** there is the
   one source of truth. It grades the WHOLE world, not just lights: `gradeArtColor` (hue kept, sat
   ×`sat`, lightness `l*lightMul+lift`, then lerp `tintAmt`→`tint`) is applied inside
