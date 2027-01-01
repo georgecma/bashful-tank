@@ -17,9 +17,18 @@ export class CombatSystem {
     this.pickups = [];
     this.dangerRings = [];
 
+    // Hit-location-dependent tank wrecks (cook-off hulks, burning wrecks, bailed crews, breakup
+    // debris). Purely cosmetic & NON-COLLIDING — they live outside `this.enemies`, so shells and
+    // ramming pass straight through. Hard-capped for 60 FPS; oldest death retired first.
+    this.wreckGroup = new THREE.Group();
+    this.scene.add(this.wreckGroup);
+    this.wrecks = [];
+    this.MAX_WRECKS = 8;
+
     // Shared geometries & materials for crisp 60 FPS WWII tank shells & particles
     this.particleGeo = new THREE.DodecahedronGeometry(0.32, 0);
     this.ringGeo = new THREE.RingGeometry(0.75, 1.0, 24);
+    this.debrisGeo = new THREE.DodecahedronGeometry(0.5, 0);
     this._initShellAssets();
   }
 
@@ -272,6 +281,8 @@ export class CombatSystem {
     while (this.group.children.length > 0) {
       this.group.remove(this.group.children[0]);
     }
+    for (const wreck of this.wrecks) this._disposeWreck(wreck);
+    this.wrecks = [];
     this.projectiles = [];
     this.particles = [];
     this.pickups = [];
@@ -531,6 +542,481 @@ export class CombatSystem {
       });
     }
     this.sfx.playExplosion(scale);
+  }
+
+  // ---- Hit-location tank deaths & wreck lifecycle ---------------------------
+  // `deathType` is picked in main.js via chooseTankDeath (models/tankDeath.js). This method
+  // owns the matching vibrant-cartoon FX + the persistent wreck. Returns a camera-shake amount.
+  spawnTankDeath(enemy, deathType, { world = null, playerPos = null, isSuper = false } = {}) {
+    const root = enemy.root;
+    const pos = enemy.pos;
+    const groundY = world && world.getGroundHeight ? world.getGroundHeight(pos.x, pos.z) : 0;
+
+    // Live HUD bits no longer animate on a dead hull.
+    for (const k of ['hpBarGroup', 'labelSprite', 'bossRingGroup']) {
+      if (enemy[k]) enemy[k].visible = false;
+    }
+
+    // Re-home the whole destroyed model into the non-colliding wreck layer (keeps world transform).
+    root.updateWorldMatrix(true, true);
+    this.wreckGroup.attach(root);
+
+    // Decouple the wreck's materials from live enemies: critter builders CACHE shared
+    // geometries/materials module-level (ears, eye rims, helmets...), so charring/fading the
+    // originals would corrupt living units of the same type. Clones are wreck-owned and safe
+    // to mutate + dispose. (Shared cached GEOMETRIES are never disposed — see _disposeWreck.)
+    this._cloneWreckMaterials(root);
+
+    const wreck = {
+      deathType,
+      age: 0,
+      life: 14 + Math.random() * 3, // 14–17s on screen (within 10–20s)
+      fadeTime: 3.0,
+      groundY,
+      hullBaseY: root.position.y, // rest height for the fade-out sink (breakup lowers it)
+      parts: [{ obj: root, mode: 'hull' }],
+      charMats: this._collectCharMats(root),
+      charTarget: new THREE.Color(0x141009),
+      charRate: 0,
+      smoke: null,
+      fire: null,
+      secondBlast: null,
+      hullLurch: null,
+    };
+
+    const shakeByType = { bail: 0.5, burning: 0.6, cookoff: 1.0, breakup: 1.25 };
+
+    if (deathType === 'cookoff') {
+      this.spawnExplosion(pos, isSuper ? 1.7 : 1.4, true);
+      this._spawnFireJet(pos, groundY, 1.3);
+      this._flingTurret(enemy, wreck, groundY);
+      wreck.charRate = 0.95;
+      wreck.smoke = { kind: 'dark', timer: 0, interval: 0.05, duration: 7.5 };
+      wreck.fire = { timer: 0, interval: 0.07, duration: 6.0 };
+      wreck.secondBlast = { at: 0.16, done: false }; // ammo rack cooks off a beat later
+      this.sfx.playMetalCrunch?.();
+    } else if (deathType === 'burning') {
+      this.spawnExplosion(pos, 1.1, false);
+      wreck.charRate = 0.8;
+      wreck.smoke = { kind: 'dark', timer: 0, interval: 0.055, duration: 9.0 };
+      wreck.fire = { timer: 0, interval: 0.08, duration: 7.0 };
+    } else if (deathType === 'bail') {
+      this.spawnExplosion(pos, 0.72, false);
+      wreck.charRate = 0.22; // only lightly scorched — a survivable knock-out
+      wreck.smoke = { kind: 'grey', timer: 0, interval: 0.12, duration: 5.0 };
+      this._bailCrew(enemy, wreck, groundY, playerPos);
+      wreck.hullLurch = {
+        t: 0,
+        baseX: root.rotation.x,
+        baseZ: root.rotation.z,
+        roll: (Math.random() - 0.5) * 0.3,
+        pitch: -0.14,
+      };
+    } else if (deathType === 'breakup') {
+      const bigScale = enemy.isBoss || enemy.isStarFortCore ? 2.4 : 1.8;
+      this.spawnExplosion(pos, bigScale, true);
+      // Rupture the hull visibly: pancake it, tilt it, sink it into its own crater —
+      // an intact silhouette with debris around it doesn't read as "broken up".
+      root.scale.y *= 0.5;
+      root.rotation.x += (Math.random() - 0.5) * 0.3;
+      root.rotation.z += (Math.random() - 0.5) * 0.4;
+      root.position.y = groundY - 0.35;
+      wreck.hullBaseY = root.position.y;
+      this._spawnBreakup(enemy, wreck, groundY);
+      if (world && world.addCrater) world.addCrater(pos.x, pos.z, enemy.isBoss ? 4.2 : 2.9);
+      wreck.charRate = 1.1;
+      wreck.smoke = { kind: 'dark', timer: 0, interval: 0.06, duration: 7.0 };
+      wreck.fire = { timer: 0, interval: 0.09, duration: 5.0 };
+      this.sfx.playMetalCrunch?.();
+    }
+
+    this._addWreck(wreck);
+    return shakeByType[deathType] ?? 0.5;
+  }
+
+  // Catastrophic ammo cook-off: detach the real turret and fling it on a spinning ballistic arc.
+  _flingTurret(enemy, wreck, groundY) {
+    const turret = enemy.turret;
+    if (!turret) return;
+    let hasMesh = false;
+    turret.traverse((o) => {
+      if (o.isMesh) hasMesh = true;
+    });
+    turret.updateWorldMatrix(true, true);
+    this.wreckGroup.attach(turret);
+    if (!hasMesh) {
+      // Casemate vehicles have a near-empty turret group — give the blast something to throw.
+      const chunkMat = makeStyledMaterial(0x2d2a26, { roughness: 0.7, metalness: 0.42 });
+      chunkMat.userData.wreckClone = true; // wreck-owned, disposed with the wreck
+      const chunk = new THREE.Mesh(this.debrisGeo, chunkMat);
+      chunk.scale.setScalar(Math.max(0.6, enemy.radius * 0.7));
+      turret.add(chunk);
+    }
+    const dir = Math.random() * Math.PI * 2;
+    const horiz = 2.5 + Math.random() * 2.5;
+    wreck.parts.push({
+      obj: turret,
+      mode: 'turret',
+      vel: new THREE.Vector3(Math.cos(dir) * horiz, 8.5 + Math.random() * 2.5, Math.sin(dir) * horiz),
+      angVel: new THREE.Vector3((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 10),
+      grounded: false,
+      restY: groundY + 0.5,
+    });
+    for (const cm of this._collectCharMats(turret)) wreck.charMats.push(cm);
+  }
+
+  // Knocked out, crew survives: the plush commander(s) bail and scamper off-screen.
+  _bailCrew(enemy, wreck, groundY, playerPos) {
+    let crew = (enemy.commanders || []).map((c) => c.obj).filter(Boolean).slice(0, 2);
+    if (crew.length === 0) {
+      // No tagged commander (rare) — synthesize a tiny plush blob so the charm moment still lands.
+      const blob = new THREE.Group();
+      const blobMat = makeStyledMaterial(0xcf9a5a, { roughness: 0.85 });
+      blobMat.userData.wreckClone = true;
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), blobMat);
+      body.userData.wreckOwnedGeo = true;
+      blob.add(body);
+      blob.position.set(enemy.pos.x, groundY + 0.4, enemy.pos.z);
+      this.wreckGroup.add(blob);
+      crew = [blob];
+    }
+    for (const obj of crew) {
+      obj.updateWorldMatrix(true, true);
+      this.wreckGroup.attach(obj);
+      let dx;
+      let dz;
+      if (playerPos) {
+        dx = obj.position.x - playerPos.x;
+        dz = obj.position.z - playerPos.z;
+      } else {
+        const a = Math.random() * Math.PI * 2;
+        dx = Math.cos(a);
+        dz = Math.sin(a);
+      }
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len;
+      dz /= len;
+      const splay = (Math.random() - 0.5) * 0.9;
+      const ca = Math.cos(splay);
+      const sa = Math.sin(splay);
+      // Scale the plush crewman UP for the scamper — at gameplay zoom a hatch-sized commander
+      // reads as a speck, and the bail is the charm moment; it must read clearly.
+      const READ_SCALE = 1.65;
+      wreck.parts.push({
+        obj,
+        mode: 'critter',
+        dir: new THREE.Vector3(dx * ca - dz * sa, 0, dx * sa + dz * ca),
+        speed: 4.2 + Math.random() * 1.5,
+        baseY: groundY,
+        hopFreq: 9 + Math.random() * 2,
+        hopH: 0.5,
+        runLife: 3.2 + Math.random() * 0.8,
+        t: 0,
+        dustTimer: 0,
+        baseScaleY: (obj.scale.y || 1) * READ_SCALE,
+        baseScaleXZ: (obj.scale.x || 1) * READ_SCALE,
+      });
+    }
+  }
+
+  // Overwhelming hit: a few persistent chunky hull fragments + a chunky debris burst.
+  _spawnBreakup(enemy, wreck, groundY) {
+    const pos = enemy.pos;
+    const baseColor = this._wreckBaseColor(enemy.root);
+    const n = 2 + Math.floor(Math.random() * 3); // 2–4 larger persistent fragments
+    for (let i = 0; i < n; i++) {
+      const mat = makeStyledMaterial(baseColor, { roughness: 0.74, metalness: 0.45 });
+      mat.userData.wreckClone = true; // wreck-owned, disposed with the wreck
+      const frag = new THREE.Mesh(this.debrisGeo, mat);
+      const s = Math.max(0.5, enemy.radius * (0.4 + Math.random() * 0.45));
+      frag.scale.setScalar(s);
+      frag.position.set(pos.x + (Math.random() - 0.5) * 0.6, groundY + 0.9 + Math.random() * 0.6, pos.z + (Math.random() - 0.5) * 0.6);
+      frag.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      this.wreckGroup.add(frag);
+      const a = Math.random() * Math.PI * 2;
+      const sp = 3 + Math.random() * 4;
+      wreck.parts.push({
+        obj: frag,
+        mode: 'fragment',
+        vel: new THREE.Vector3(Math.cos(a) * sp, 5 + Math.random() * 4, Math.sin(a) * sp),
+        angVel: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8),
+        grounded: false,
+        restY: groundY + s * 0.5,
+      });
+      wreck.charMats.push({ mat, r0: mat.color.r, g0: mat.color.g, b0: mat.color.b });
+    }
+    // Chunky cartoon debris spray (warm core + dark shards), matching spawnExplosion's palette.
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 3.5 + Math.random() * 7;
+      const warm = i < 7;
+      this._spawnParticle({
+        pos: new THREE.Vector3(pos.x, groundY + 0.6, pos.z),
+        vel: new THREE.Vector3(Math.cos(a) * spd, 3.5 + Math.random() * 6, Math.sin(a) * spd),
+        color: warm ? (Math.random() > 0.4 ? 0xff7722 : 0xffe066) : Math.random() > 0.4 ? 0x45423d : 0x7c766e,
+        scale: 0.8 + Math.random() * 0.7,
+        life: 0.6 + Math.random() * 0.5,
+        grow: warm ? 1.4 : 0.4,
+        gravity: warm ? 1.5 : 11,
+      });
+    }
+  }
+
+  // Tall vertical fireball jet (ammo cook-off).
+  _spawnFireJet(pos, groundY, scale = 1) {
+    for (let i = 0; i < 18; i++) {
+      const warm = i < 12;
+      this._spawnParticle({
+        pos: new THREE.Vector3(pos.x + (Math.random() - 0.5) * 0.6, groundY + 0.6, pos.z + (Math.random() - 0.5) * 0.6),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 2.2, (7 + Math.random() * 7) * scale, (Math.random() - 0.5) * 2.2),
+        color: warm ? (Math.random() > 0.4 ? 0xff7722 : 0xffe066) : 0x3a332c,
+        scale: (1.0 + Math.random() * 0.6) * scale,
+        life: 0.5 + Math.random() * 0.5,
+        grow: 1.8,
+        gravity: warm ? 1.5 : -1.0,
+      });
+    }
+  }
+
+  _emitWreckSmoke(w) {
+    const hull = w.parts[0].obj;
+    const dark = w.smoke.kind === 'dark';
+    this._spawnParticle({
+      pos: new THREE.Vector3(hull.position.x + (Math.random() - 0.5) * 0.8, w.groundY + 1.1 + Math.random() * 0.5, hull.position.z + (Math.random() - 0.5) * 0.8),
+      vel: new THREE.Vector3((Math.random() - 0.5) * 0.5, 2.0 + Math.random() * 1.2, (Math.random() - 0.5) * 0.5),
+      color: dark ? (Math.random() > 0.5 ? 0x2a2420 : 0x3a332c) : Math.random() > 0.5 ? 0x8d8a82 : 0xa7a49c,
+      scale: dark ? 1.0 + Math.random() * 0.5 : 0.7 + Math.random() * 0.3,
+      life: dark ? 1.6 + Math.random() * 0.8 : 1.0 + Math.random() * 0.5,
+      grow: 2.4,
+      gravity: -0.8, // negative → the smoke column rises
+    });
+  }
+
+  _emitWreckFire(w) {
+    const hull = w.parts[0].obj;
+    this._spawnParticle({
+      pos: new THREE.Vector3(hull.position.x + (Math.random() - 0.5) * 0.9, w.groundY + 0.5 + Math.random() * 0.5, hull.position.z + (Math.random() - 0.5) * 0.9),
+      vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 2.2 + Math.random() * 2.0, (Math.random() - 0.5) * 1.2),
+      color: Math.random() > 0.5 ? 0xff7722 : Math.random() > 0.5 ? 0xffb838 : 0xffe066,
+      scale: 0.55 + Math.random() * 0.4,
+      life: 0.4 + Math.random() * 0.3,
+      grow: 1.2,
+      gravity: -1.5,
+    });
+  }
+
+  _spawnLandingDust(posVec) {
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 1.5 + Math.random() * 2.5;
+      this._spawnParticle({
+        pos: new THREE.Vector3(posVec.x, posVec.y + 0.1, posVec.z),
+        vel: new THREE.Vector3(Math.cos(a) * spd, 0.8 + Math.random() * 1.2, Math.sin(a) * spd),
+        color: Math.random() > 0.5 ? 0x8e7c5a : 0x6b5638,
+        scale: 0.5 + Math.random() * 0.3,
+        life: 0.45 + Math.random() * 0.3,
+        grow: 1.8,
+        gravity: 2.0,
+      });
+    }
+  }
+
+  // Replaces every mesh material under `root` with a wreck-owned clone (consistent mapping so
+  // meshes sharing a material keep sharing its clone). Also clears any mid-hit-flash emissive —
+  // the flash updater stops running for dead enemies and would leave a stuck orange glow.
+  _cloneWreckMaterials(root) {
+    const map = new Map();
+    const cloneOf = (m) => {
+      if (!m) return m;
+      let c = map.get(m);
+      if (!c) {
+        c = m.clone();
+        c.userData.wreckClone = true;
+        if (c.emissive) c.emissive.setRGB(0, 0, 0);
+        map.set(m, c);
+      }
+      return c;
+    };
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      o.material = Array.isArray(o.material) ? o.material.map(cloneOf) : cloneOf(o.material);
+    });
+  }
+
+  _collectCharMats(root) {
+    const out = [];
+    const seen = new Set();
+    // Skip tagged plush-commander subtrees: plush fur never chars (same rule as the
+    // hit-flash system) — and a bailing critter must stay bright while it scampers.
+    const visit = (node, insideCommander) => {
+      const isCmd = insideCommander || !!(node.userData && node.userData.isCommanderHead);
+      if (!isCmd && node.isMesh && node.material) {
+        const ms = Array.isArray(node.material) ? node.material : [node.material];
+        for (const m of ms) {
+          if (!m || seen.has(m) || !m.color) continue;
+          if (m.emissive && m.emissive.getHex() !== 0) continue; // keep headlamps / lit beacons
+          seen.add(m);
+          out.push({ mat: m, r0: m.color.r, g0: m.color.g, b0: m.color.b });
+          if (out.length >= 80) return;
+        }
+      }
+      for (const child of node.children || []) visit(child, isCmd);
+    };
+    visit(root, false);
+    return out;
+  }
+
+  _wreckBaseColor(root) {
+    let hex = null;
+    root.traverse((o) => {
+      if (hex !== null) return;
+      if (o.isMesh && o.material && o.material.color && (!o.material.emissive || o.material.emissive.getHex() === 0)) {
+        hex = o.material.color.getHex();
+      }
+    });
+    return hex ?? 0x3a3832;
+  }
+
+  _addWreck(wreck) {
+    this.wrecks.push(wreck);
+    while (this.wrecks.length > this.MAX_WRECKS) {
+      this._disposeWreck(this.wrecks.shift());
+    }
+  }
+
+  _disposeWreck(w) {
+    // Only wreck-OWNED resources are disposed: material clones (userData.wreckClone) and
+    // geometries we created (userData.wreckOwnedGeo). Model geometries are left alone — the
+    // critter/vehicle builders cache shared geometries module-level across live instances.
+    for (const part of w.parts) {
+      const obj = part.obj;
+      if (obj.parent) obj.parent.remove(obj);
+      obj.traverse((o) => {
+        if (!o.isMesh) return; // skip Sprites (shared/cached label textures)
+        if (o.userData && o.userData.wreckOwnedGeo && o.geometry) o.geometry.dispose();
+        if (o.material) {
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of ms) {
+            if (m && m.userData && m.userData.wreckClone) m.dispose();
+          }
+        }
+      });
+    }
+    w.parts = [];
+  }
+
+  _updateWrecks(dt) {
+    for (let i = this.wrecks.length - 1; i >= 0; i--) {
+      const w = this.wrecks[i];
+      w.age += dt;
+      const dying = w.age > w.life - w.fadeTime;
+      const fadeK = dying ? Math.max(0, 1 - (w.age - (w.life - w.fadeTime)) / w.fadeTime) : 1;
+
+      if (w.secondBlast && !w.secondBlast.done && w.age >= w.secondBlast.at) {
+        w.secondBlast.done = true;
+        const hp = w.parts[0].obj.position;
+        this.spawnExplosion(new THREE.Vector3(hp.x, 0.25, hp.z), 1.25, true);
+        this._spawnFireJet(new THREE.Vector3(hp.x, 0, hp.z), w.groundY, 1.1);
+      }
+
+      for (const part of w.parts) {
+        if (part.mode === 'turret' || part.mode === 'fragment') {
+          if (!part.grounded) {
+            part.vel.y -= 16 * dt;
+            part.obj.position.addScaledVector(part.vel, dt);
+            part.obj.rotation.x += part.angVel.x * dt;
+            part.obj.rotation.y += part.angVel.y * dt;
+            part.obj.rotation.z += part.angVel.z * dt;
+            if (part.obj.position.y <= part.restY) {
+              part.obj.position.y = part.restY;
+              part.grounded = true;
+              part.angVel.set(0, 0, 0);
+              this._spawnLandingDust(part.obj.position);
+              if (part.mode === 'turret') this.sfx.playMetalCrunch?.();
+            }
+          }
+        } else if (part.mode === 'critter') {
+          part.t += dt;
+          part.obj.position.addScaledVector(part.dir, part.speed * dt);
+          const hop = Math.abs(Math.sin(part.t * part.hopFreq));
+          part.obj.position.y = part.baseY + 0.25 + hop * part.hopH;
+          part.obj.rotation.y = Math.atan2(part.dir.x, part.dir.z);
+          const sy = part.baseScaleY * (0.82 + hop * 0.4);
+          const sxz = part.baseScaleXZ * (1.12 - hop * 0.22);
+          part.obj.scale.set(sxz, sy, sxz);
+          // Little dust kicks under the scampering paws — sells the run at gameplay zoom.
+          part.dustTimer = (part.dustTimer || 0) - dt;
+          if (part.dustTimer <= 0 && part.t <= part.runLife) {
+            part.dustTimer = 0.14;
+            this._spawnParticle({
+              pos: new THREE.Vector3(part.obj.position.x, part.baseY + 0.12, part.obj.position.z),
+              vel: new THREE.Vector3(-part.dir.x * 1.2 + (Math.random() - 0.5), 0.9 + Math.random() * 0.7, -part.dir.z * 1.2 + (Math.random() - 0.5)),
+              color: Math.random() > 0.5 ? 0x8e7c5a : 0xa89a78,
+              scale: 0.34 + Math.random() * 0.2,
+              life: 0.4 + Math.random() * 0.2,
+              grow: 1.9,
+              gravity: 1.2,
+            });
+          }
+          if (part.t > part.runLife) {
+            const k = Math.max(0, 1 - (part.t - part.runLife) / 0.5);
+            part.obj.scale.multiplyScalar(k);
+            if (k <= 0.02) part.obj.visible = false;
+          }
+        } else if (part.mode === 'hull' && w.hullLurch) {
+          const L = w.hullLurch;
+          L.t += dt;
+          const e = Math.exp(-L.t * 3.2);
+          part.obj.rotation.z = L.baseZ + (Math.sin(L.t * 10) * 0.08 + L.roll * 0.4) * e;
+          part.obj.rotation.x = L.baseX + L.pitch * e;
+        }
+      }
+
+      if (w.charRate > 0 && w.charMats.length) {
+        const k = Math.min(1, w.charRate * dt);
+        const t = w.charTarget;
+        for (const cm of w.charMats) {
+          cm.mat.color.r += (t.r - cm.mat.color.r) * k;
+          cm.mat.color.g += (t.g - cm.mat.color.g) * k;
+          cm.mat.color.b += (t.b - cm.mat.color.b) * k;
+        }
+      }
+
+      if (w.smoke && w.age < w.smoke.duration) {
+        w.smoke.timer -= dt;
+        if (w.smoke.timer <= 0) {
+          w.smoke.timer = w.smoke.interval;
+          this._emitWreckSmoke(w);
+        }
+      }
+      if (w.fire && w.age < w.fire.duration) {
+        w.fire.timer -= dt;
+        if (w.fire.timer <= 0) {
+          w.fire.timer = w.fire.interval;
+          this._emitWreckFire(w);
+        }
+      }
+
+      if (dying) {
+        w.parts[0].obj.position.y = (w.hullBaseY ?? w.groundY) - (1 - fadeK) * 1.6; // hull sinks away
+        for (const part of w.parts) {
+          part.obj.traverse((o) => {
+            if (!o.isMesh || !o.material) return;
+            const ms = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of ms) {
+              if (!m) continue;
+              m.transparent = true;
+              m.opacity = fadeK;
+            }
+          });
+        }
+      }
+
+      if (w.age >= w.life) {
+        this._disposeWreck(w);
+        this.wrecks.splice(i, 1);
+      }
+    }
   }
 
   spawnWoodDebris(x, z, colorHex) {
@@ -928,6 +1414,9 @@ export class CombatSystem {
         this.pickups.splice(i, 1);
       }
     }
+
+    // 4. Update hit-location tank wrecks (fire/smoke/char, flung turret & debris arcs, bailed crews)
+    this._updateWrecks(dt);
   }
 
   _detonateProjectile(p, world, playerPos, playerRadius, enemies, callbacks, allies = []) {
