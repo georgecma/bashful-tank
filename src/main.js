@@ -2531,7 +2531,10 @@ class BashfulKV2Game {
     }
     this.hp = Math.max(0, this.hp - finalDamage);
     this.support.addPlayerDamagedPoints(finalDamage);
-    this.player.triggerDamageReaction();
+    // Scale the hit-flash by damage: MG chip fire (dmg ~2) gives a faint flicker; real shells a full
+    // flash. The re-arm cooldown in triggerDamageReaction keeps sustained MG fire from pinning the
+    // tank to a white blob (F05).
+    this.player.triggerDamageReaction(finalDamage / 16);
     this.sfx.playFoxYip('eep');
     // Shake only on a MEANINGFUL penetrating hit on us. Small-caliber chip hits and MG fire
     // (finalDamage < 12) never shake — the suppression vignette already conveys that pressure.

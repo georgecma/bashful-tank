@@ -270,6 +270,8 @@ export class KV2FoxTank {
     this.foxMoodTimer = 0;
     this.animClock = 0;
     this.damageFlash = 0;
+    this.damageFlashMax = HIT_FLASH_DURATION; // decay is normalized against THIS flash's own duration
+    this.damageFlashPeak = 1; // 0..1 peak emissive scale (faint for MG chips, full for real shells)
     this.ricochetFlash = 0;
 
     this.wheels = [];
@@ -917,10 +919,24 @@ export class KV2FoxTank {
     this.setFoxMood('fire', 0.65);
   }
 
-  triggerDamageReaction() {
-    this.damageFlash = HIT_FLASH_DURATION;
-    this.pitchVel += (Math.random() - 0.5) * 1.5;
-    this.rollVel += (Math.random() - 0.5) * 1.9;
+  // severity ~ finalDamage/16: <0.5 = a chip/MG hit (brief faint flash), >=0.5 = a real shell
+  // (full dramatic flash). A re-arm cooldown stops sustained penetrating MG fire from re-pinning
+  // the flash at full every frame, which otherwise blew the whole tank to a white blob under cine
+  // exposure (F05). Suppression pressure is conveyed by the edge vignette, not the hit-flash.
+  triggerDamageReaction(severity = 1) {
+    severity = Math.max(0.2, Math.min(1, severity));
+    const faint = severity < 0.5;
+    const peak = faint ? 0.4 : severity;
+    const dur = HIT_FLASH_DURATION * (faint ? 0.5 : 1);
+    // Re-arm only once the current flash has mostly decayed, OR if this hit is STRONGER than the
+    // one still showing (a real shell landing mid-MG-burst still gets its full flash).
+    if (this.damageFlash <= this.damageFlashMax * 0.3 || peak > this.damageFlashPeak) {
+      this.damageFlash = dur;
+      this.damageFlashMax = dur;
+      this.damageFlashPeak = peak;
+    }
+    this.pitchVel += (Math.random() - 0.5) * 1.5 * severity;
+    this.rollVel += (Math.random() - 0.5) * 1.9 * severity;
     this.setFoxMood('duck', 0.8);
   }
 
@@ -991,7 +1007,7 @@ export class KV2FoxTank {
     // Damage / Ricochet metallic glint flash (unified warm armor flash + blue ricochet glint)
     if (this.damageFlash > 0) {
       this.damageFlash = Math.max(0, this.damageFlash - dt);
-      const intensity = this.damageFlash / HIT_FLASH_DURATION;
+      const intensity = (this.damageFlash / (this.damageFlashMax || HIT_FLASH_DURATION)) * this.damageFlashPeak;
       for (const entry of this.flashMaterials) {
         entry.mat.emissive.setRGB(
           HIT_FLASH_RGB[0] * intensity,
