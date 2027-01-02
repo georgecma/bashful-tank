@@ -2491,7 +2491,10 @@ body.touch-ui .banner-toast {
    Toggled via the `.active` class from main.js. Sits top-centre, clear of the bottom FX. */
 .defend-indicator {
   position: absolute;
-  top: 74px;
+  /* Sits above the centred banner-toast (top:86px): with big accessibility fonts the banner
+     grows tall enough to collide with the old 74px pill, so they overlapped during the Cologne
+     counterattack (banner "反击来袭…" over the "守住中央广场" pill). 20px clears it cleanly. */
+  top: 20px;
   left: 50%;
   transform: translateX(-50%) translateY(-8px);
   display: flex;
