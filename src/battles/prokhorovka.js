@@ -13,11 +13,11 @@
 
 export const PROKHOROVKA_BATTLE = {
   id: 'prokhorovka_1943',
-  title: 'Battle of Prokhorovka',
-  date: 'July 12, 1943 · Operation Citadel',
-  subtitle: '5th Guards Tank Army vs. II SS Panzer Corps',
-  difficulty: 'Brutal · Combined Arms',
-  durationEstimate: '10–14 min',
+  title: '普罗霍罗夫卡战役',
+  date: '1943年7月12日 · 堡垒行动',
+  subtitle: '近卫第5坦克集团军 对阵 党卫军第2装甲军',
+  difficulty: '残酷 · 诸兵种合成',
+  durationEstimate: '10–14 分钟',
   preBattleUpgradeStars: 4,
   maxLives: 3,
 
@@ -30,8 +30,8 @@ export const PROKHOROVKA_BATTLE = {
       cost: 25,
       cooldown: 10,
       label: 'T-70M',
-      sublabel: 'Light Escort',
-      banner: '🚩 29th Tank Corps T-70M light escort rolling in!',
+      sublabel: '轻型护卫',
+      banner: '🚩 坦克第29军 T-70M 轻型护卫驰援！',
       camoOverride: 'standard_4bo',
     },
   },
@@ -47,38 +47,38 @@ export const PROKHOROVKA_BATTLE = {
   // Pre-battle intelligence briefing (what Recon knows vs. what stays hidden in Fog of War!)
   briefing: {
     situation:
-      'Dawn, July 12, 1943. The II SS Panzer Corps has fortified Oktyabrskiy State Farm village and the commanding heights of Hill 252.2 across a wide open steppe corridor. General Rotmistrov has ordered a broad 08:30 three-lane armored offensive. Expect ferocious resistance.',
+      '1943年7月12日拂晓。党卫军第2装甲军已将奥克佳布里斯基国营农场村与252.2高地的制高点，沿一条开阔的草原走廊加固设防。罗特米斯特罗夫将军下令于08:30发起三路装甲总攻。预计将遭遇顽强抵抗。',
     alliedPlan: [
-      '08:30 Opening Katyusha barrage targets German static gunpits inside Oktyabrskiy Village.',
-      'Wide 3-lane Soviet offensive: 18th & 29th Tank Corps storm the village, then hold & patrol until Phase 3.',
-      'Terrain matters: roads give +12% speed; Hill 252.2 slopes (~0.62× uphill) & the railway berm (~0.45×) slow armor.',
-      'Command divisions Mount & Blade style: [F1–F4] select Light/Med/Heavy/All → [F5] Push · [F6] Rally KV-2 · [F7] Defend HQ.',
+      '08:30 开场喀秋莎火箭弹齐射，覆盖奥克佳布里斯基村内的德军固定炮位。',
+      '苏军三路宽正面进攻：坦克第18、第29军强攻村庄，随后固守巡逻直至第三阶段。',
+      '地形要素：道路 +12% 速度；252.2高地斜坡（上坡约 0.62×）与铁路路堤（约 0.45×）会拖慢装甲。',
+      '骑马与砍杀式分队指挥：[F1–F4] 选择 轻型/中型/重型/全部 → [F5] 突击 · [F6] 集结到 KV-2 · [F7] 守卫 HQ。',
     ],
     reconIntel: [
-      'CONFIRMED: Heavy static defenses (PaK 40s, MG42s, Czech hedgehogs) fortify Oktyabrskiy Village; mobile panzers may sally out!',
-      'CONFIRMED: 48u open steppe separates the village from the Anti-Tank Ditch (1 fortified road breach—or collapse a new crossing with 152mm HE / heavy ordnance!) & Hill 252.2.',
-      'UNCONFIRMED (?): Dense II SS heavy armor (Tigers, Panthers & Ferdinand TD) + western reserves behind Hill 252.2.',
-      'UNCONFIRMED (?): Heavy Das Reich armored column poised south of the railway embankment—watch Prokhorovka HQ!',
+      '已确认：重型固定防御（PaK 40、MG42、捷克刺猬）加固奥克佳布里斯基村；机动装甲可能出击！',
+      '已确认：48u 开阔草原将村庄与反坦克壕（1 处设防道路缺口——或用 152mm HE／重型弹药炸开新通道！）及252.2高地隔开。',
+      '未确认 (?)：252.2高地后方密集的党卫军重装甲（虎式、黑豹与斐迪南歼击车）及西翼预备队。',
+      '未确认 (?)：铁路路堤以南集结着帝国师重型装甲纵队——当心普罗霍罗夫卡 HQ！',
     ],
     objectives: [
-      'Phase 1: Break the fortified SS garrison & capture Oktyabrskiy State Farm Village.',
-      'Phase 2: Hold the village and smash both II SS counter-attacks—do NOT let Prokhorovka HQ fall!',
-      'Phase 3: Cross the Anti-Tank Ditch, survive desperate SS reserves, destroy the Command Group & seize Hill 252.2.',
+      '第一阶段：击破设防的党卫军守军，夺取奥克佳布里斯基国营农场村。',
+      '第二阶段：固守村庄，粉碎党卫军两波反击——绝不能让普罗霍罗夫卡 HQ 陷落！',
+      '第三阶段：越过反坦克壕，顶住党卫军的拼死预备队，歼灭指挥集群并夺取252.2高地。',
     ],
     defeatConditions: [
-      'Your KV-2 loses all 3 lives (live respawn at Prokhorovka HQ while lives remain), OR',
-      'Prokhorovka HQ Command Bunker is overrun and destroyed.',
+      '你的 KV-2 损失全部 3 条命（尚有余命时在普罗霍罗夫卡 HQ 原地复活），或',
+      '普罗霍罗夫卡 HQ 指挥地堡被攻陷摧毁。',
     ],
     mapArrows: [
-      { kind: 'ally_attack', from: [110, -78], to: [42, -46], label: 'North Psel Spearhead' },
-      { kind: 'ally_attack', from: [98, -16], to: [44, -6], label: 'Center Guards Push' },
-      { kind: 'ally_reserve', from: [98, 22], to: [42, 18], label: 'South Rail Flank' },
-      { kind: 'ally_arty', from: [128, -42], to: [24, -4], label: '08:30 Katyusha Salvo' },
-      { kind: 'enemy_known', from: [12, -4], to: [54, -10], label: 'SS Sally-Out' },
+      { kind: 'ally_attack', from: [110, -78], to: [42, -46], label: '普塞尔河北路先锋' },
+      { kind: 'ally_attack', from: [98, -16], to: [44, -6], label: '中路近卫突击' },
+      { kind: 'ally_reserve', from: [98, 22], to: [42, 18], label: '南路铁路侧翼' },
+      { kind: 'ally_arty', from: [128, -42], to: [24, -4], label: '08:30 喀秋莎齐射' },
+      { kind: 'enemy_known', from: [12, -4], to: [54, -10], label: '党卫军出击' },
     ],
     fogMarkers: [
-      { x: -106, z: -36, label: 'Fortress Hill (?)' },
-      { x: 42, z: 108, label: 'Das Reich Flank (?)' },
+      { x: -106, z: -36, label: '要塞高地 (?)' },
+      { x: 42, z: 108, label: '帝国师侧翼 (?)' },
     ],
   },
 
@@ -87,8 +87,8 @@ export const PROKHOROVKA_BATTLE = {
   // =========================================================================
   map: {
     id: 101,
-    title: 'Prokhorovka · July 12, 1943',
-    shortName: 'Prokhorovka (1943)',
+    title: '普罗霍罗夫卡 · 1943年7月12日',
+    shortName: '普罗霍罗夫卡 (1943)',
     isHistoricBattle: true,
     mapHalfSize: 150,
     seed: 1943,
@@ -135,7 +135,7 @@ export const PROKHOROVKA_BATTLE = {
       amp: 6.0,
       freq: 0.032,
       width: 14.5,
-      label: 'Psel River',
+      label: '普塞尔河',
     },
 
     // Traversable Raised Belgorod–Prokhorovka Railway Embankment (0.45x gravel speed bump + 3 paved crossings!)
@@ -202,14 +202,14 @@ export const PROKHOROVKA_BATTLE = {
       z: -18,
       hp: 360,
       radius: 4.5,
-      label: 'PROKHOROVKA HQ',
+      label: '普罗霍罗夫卡 HQ',
     },
 
     // Tactical Sectors drawn with crisp ground perimeter rings & minimap overlays
     sectors: [
-      { id: 'farm', name: 'Oktyabrskiy Village', x: 24, z: -4, radius: 32, initialOwner: 'axis' },
-      { id: 'hill', name: 'Hill 252.2', x: -106, z: -36, radius: 28, initialOwner: 'axis' },
-      { id: 'hq', name: 'Prokhorovka HQ', x: 122, z: -18, radius: 20, initialOwner: 'soviet' },
+      { id: 'farm', name: '奥克佳布里斯基村', x: 24, z: -4, radius: 32, initialOwner: 'axis' },
+      { id: 'hill', name: '252.2高地', x: -106, z: -36, radius: 28, initialOwner: 'axis' },
+      { id: 'hq', name: '普罗霍罗夫卡 HQ', x: 122, z: -18, radius: 20, initialOwner: 'soviet' },
     ],
 
     outposts: [],
@@ -369,18 +369,18 @@ export const PROKHOROVKA_BATTLE = {
   phases: [
     {
       id: 1,
-      name: 'Phase 1 · The 08:30 Counter-Stroke',
-      objective: 'Break the SS Garrison & Capture Oktyabrskiy Village',
+      name: '第一阶段 · 08:30 反突击',
+      objective: '击破党卫军守军并夺取奥克佳布里斯基村',
       openingRadio: {
-        sender: '📻 5th Guards Tank Army HQ',
-        text: '08:30! Katyusha barrage inbound on Oktyabrskiy Village as German panzers scramble to disperse—charge in across all three lanes!',
+        sender: '📻 近卫第5坦克集团军司令部',
+        text: '08:30！喀秋莎火箭弹正扑向奥克佳布里斯基村，德军装甲仓促疏散——三路同时冲锋！',
       },
       // Mobile German panzers scramble to disperse at T=0.7s right as the T=1.2s timed Katyusha rains down!
       sallyEvent: {
         delay: 0.7,
         radio: {
-          sender: '⚠️ Forward Recon Spotter',
-          text: 'German panzers dispersing out of Oktyabrskiy Village into 3 combat groups through the rocket smoke!',
+          sender: '⚠️ 前沿侦察观察员',
+          text: '德军装甲正冒着火箭弹烟幕撤出奥克佳布里斯基村，分散成 3 个战斗群！',
         },
       },
       // Timed battle-start opening barrage + Beat 1 Cinematic Camera Pan (watches rockets hit as panzers scatter!)
@@ -391,21 +391,21 @@ export const PROKHOROVKA_BATTLE = {
         delay: 1.2,
         voiceKey: 'katyusha',
         radio: {
-          sender: '🚀 Guards Mortar Battery',
-          text: 'Stalin\'s Organs firing! 20-rocket salvo slamming Oktyabrskiy Village square as the SS garrison scrambles!',
+          sender: '🚀 近卫迫击炮连',
+          text: '“斯大林管风琴”开火！20 发火箭弹齐射砸向奥克佳布里斯基村广场，党卫军守军乱作一团！',
         },
         cinematic: {
           x: 20,
           z: -4,
           duration: 5.6,
           zoom: 1.24,
-          caption: '🚀 08:30 KATYUSHA BARRAGE · OKTYABRSKIY VILLAGE',
+          caption: '🚀 08:30 喀秋莎齐射 · 奥克佳布里斯基村',
         },
       },
       alliedWaves: [
         {
           delay: 26,
-          radio: { sender: '📻 29th Tank Corps', text: 'Second echelon T-34-76s and KV-1 heavy support advancing along the north Psel road!' },
+          radio: { sender: '📻 坦克第29军', text: '第二梯队 T-34-76 与 KV-1 重型支援沿普塞尔河北路推进！' },
           units: [
             { type: 't34_76', x: 116, z: -72, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm' },
             { type: 't34_76', x: 118, z: -58, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm' },
@@ -414,26 +414,26 @@ export const PROKHOROVKA_BATTLE = {
         },
       ],
       enemyStrikes: [
-        { delay: 22, kind: 'german_artillery', target: 'cluster', radio: '💥 German 15cm sFH 18 battery targeting our tank concentration—scatter!' },
-        { delay: 46, kind: 'german_stuka', target: 'cluster', radio: '✈️ LUFTWAFFE! Ju-87G "Kanonenvogel" Stuka diving on our armor!' },
+        { delay: 22, kind: 'german_artillery', target: 'cluster', radio: '💥 德军 15cm sFH 18 炮兵连瞄准我方坦克密集区——快散开！' },
+        { delay: 46, kind: 'german_stuka', target: 'cluster', radio: '✈️ 空袭！Ju-87G“炮鸟”斯图卡正俯冲扑向我方装甲！' },
       ],
     },
     {
       id: 2,
-      name: 'Phase 2 · II SS Counter-Stroke & Das Reich HQ Assault',
-      objective: 'Hold Oktyabrskiy Village & Smash the Das Reich Assault on HQ',
+      name: '第二阶段 · 党卫军反突击与帝国师强攻 HQ',
+      objective: '固守奥克佳布里斯基村并粉碎帝国师对 HQ 的强攻',
       holdDuration: 110,
       voiceKey: 'phase2',
       openingRadio: {
-        sender: '⚠️ Recon Intercept',
-        text: 'Oktyabrskiy Village captured! Allies holding village perimeter—BRACE FOR IMPACT: Leibstandarte & heavy Das Reich columns incoming!',
+        sender: '⚠️ 侦察截获',
+        text: '奥克佳布里斯基村已夺取！友军正据守村庄外缘——准备迎击：警卫旗队师与帝国师重型纵队来袭！',
       },
       enemyWaves: [
         {
           // Wave 1: Leibstandarte Western & NW Steppe Punch straight into Oktyabrskiy Village!
           // Staged cleanly at the breach aprons & NW Psel road so they arrive fast in a tight fist!
           delay: 4,
-          radio: { sender: '⚠️ West Flank Alert', text: 'Leibstandarte Tiger I, Pz. IV Hs & StuGs surging east across the steppe toward Oktyabrskiy Village!' },
+          radio: { sender: '⚠️ 西翼警报', text: '警卫旗队师的虎式、Pz. IV H 与突击炮正横越草原东进，扑向奥克佳布里斯基村！' },
           units: [
             { type: 'tiger1_e', x: -64, z: -16, yaw: Math.PI / 2, sectorTarget: [24, -4], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_ambush' },
             { type: 'pz4_h', x: -66, z: -22, yaw: Math.PI / 2, sectorTarget: [24, -8], alerted: true, unlimitedEngageRange: true },
@@ -448,13 +448,13 @@ export const PROKHOROVKA_BATTLE = {
           // Wave 2: MAJOR SOUTHERN DAS REICH ASSAULT ON PROKHOROVKA HQ + Beat 2 Warning Pan!
           delay: 16,
           voiceKey: 'das_reich',
-          radio: { sender: '🚨 MAJOR DAS REICH ASSAULT ON HQ!', text: 'Heavy Das Reich column (Panther G, Pz. IVs, StuGs & StuH 42) storming the railway straight for Prokhorovka HQ—DIVERT AND DEFEND HQ!' },
+          radio: { sender: '🚨 帝国师大举强攻 HQ！', text: '帝国师重型纵队（黑豹 G、Pz. IV、突击炮与 StuH 42）沿铁路直扑普罗霍罗夫卡 HQ——分兵驰援守卫 HQ！' },
           cinematic: {
             x: 74,
             z: 130,
             duration: 4.0,
             zoom: 1.24,
-            caption: '🚨 DAS REICH FLANK ASSAULT · PROKHOROVKA HQ THREATENED',
+            caption: '🚨 帝国师侧翼强攻 · 普罗霍罗夫卡 HQ 告急',
           },
           units: [
             { type: 'panther_g', x: 74, z: 136, yaw: Math.PI, sectorTarget: [114, -18], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_tri' },
@@ -474,7 +474,7 @@ export const PROKHOROVKA_BATTLE = {
         {
           // Wave 3: Fresh Leibstandarte Mid-Phase Village Hammer (Panther G + Pz. IV Hs + StuGs!)
           delay: 34,
-          radio: { sender: '⚠️ Second Village Counter-Attack!', text: 'Fresh Leibstandarte Panther G, Pz. IV Hs & StuGs driving hard on Oktyabrskiy Village from the northwest!' },
+          radio: { sender: '⚠️ 村庄第二波反击！', text: '警卫旗队师生力军——黑豹 G、Pz. IV H 与突击炮正从西北猛攻奥克佳布里斯基村！' },
           units: [
             { type: 'panther_g', x: -64, z: -54, yaw: Math.PI / 2, sectorTarget: [24, -14], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_tri' },
             { type: 'pz4_h', x: -66, z: -16, yaw: Math.PI / 2, sectorTarget: [24, -2], alerted: true, unlimitedEngageRange: true },
@@ -487,7 +487,7 @@ export const PROKHOROVKA_BATTLE = {
         {
           // Wave 4: Climax Phase 2 Double-Punch (Tiger I + Panzers on HQ AND Tiger I + Panther G on Village!)
           delay: 54,
-          radio: { sender: '🚨 FINAL PHASE 2 SS PUSH!', text: 'Das Reich Tiger I hammering Prokhorovka HQ while a fresh Leibstandarte Tiger & Panther group charges Oktyabrskiy Village!' },
+          radio: { sender: '🚨 第二阶段党卫军最后猛攻！', text: '帝国师虎式猛砸普罗霍罗夫卡 HQ，同时警卫旗队师生力军虎式与黑豹直冲奥克佳布里斯基村！' },
           units: [
             { type: 'tiger1_e', x: 76, z: 138, yaw: Math.PI, sectorTarget: [114, -18], alerted: true, unlimitedEngageRange: true, camoOverride: 'kursk_ambush' },
             { type: 'pz4_h', x: 66, z: 140, yaw: Math.PI, sectorTarget: [114, -18], alerted: true, unlimitedEngageRange: true },
@@ -502,15 +502,15 @@ export const PROKHOROVKA_BATTLE = {
         },
       ],
       enemyStrikes: [
-        { delay: 9, kind: 'german_artillery', target: 'cluster', radio: '💥 Incoming 15cm German artillery salvo on our tank formation! Evade!' },
-        { delay: 28, kind: 'german_stuka', target: 'cluster', radio: '✈️ AIR RAID! Ju-87G "Kanonenvogel" Stuka diving with twin 37mm AP cannons!' },
-        { delay: 48, kind: 'german_artillery', target: 'cluster', radio: '💥 Heavy German artillery concentrating on Soviet armor—keep moving!' },
-        { delay: 72, kind: 'german_stuka', target: 'cluster', radio: '✈️ Second Ju-87G Stuka sortie incoming across the village!' },
+        { delay: 9, kind: 'german_artillery', target: 'cluster', radio: '💥 德军 15cm 炮兵齐射砸向我方坦克编队！快规避！' },
+        { delay: 28, kind: 'german_stuka', target: 'cluster', radio: '✈️ 空袭！Ju-87G“炮鸟”斯图卡携双 37mm 穿甲炮俯冲！' },
+        { delay: 48, kind: 'german_artillery', target: 'cluster', radio: '💥 德军重炮火力集中打击苏军装甲——保持机动！' },
+        { delay: 72, kind: 'german_stuka', target: 'cluster', radio: '✈️ 第二架 Ju-87G 斯图卡出击，掠过村庄上空！' },
       ],
       alliedWaves: [
         {
           delay: 14,
-          radio: { sender: '📻 18th Tank Corps Heavy Reserve', text: 'KV-1s, SU-152 "Zveroboy", and T-34-76s arriving from Prokhorovka! Hold the corridor!' },
+          radio: { sender: '📻 坦克第18军重型预备队', text: 'KV-1、SU-152“动物杀手”与 T-34-76 正从普罗霍罗夫卡赶到！守住走廊！' },
           units: [
             { type: 'kv1', x: 124, z: -72, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm' },
             { type: 'su152', x: 126, z: -56, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm' },
@@ -520,7 +520,7 @@ export const PROKHOROVKA_BATTLE = {
         },
         {
           delay: 48,
-          radio: { sender: '📻 5th Guards Reserve', text: 'Fresh SU-152 and T-34-76 platoon rolling out from Prokhorovka HQ!' },
+          radio: { sender: '📻 近卫第5集团军预备队', text: '生力军 SU-152 与 T-34-76 排正从普罗霍罗夫卡 HQ 开出！' },
           units: [
             { type: 'su152', x: 114, z: -12, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm' },
             { type: 't34_76', x: 116, z: -26, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'farm' },
@@ -530,13 +530,13 @@ export const PROKHOROVKA_BATTLE = {
     },
     {
       id: 3,
-      name: 'Phase 3 · Storm Hill 252.2',
-      objective: 'Breach the AT Ditch, Destroy the II SS Heavy Command Group & Seize Hill 252.2',
+      name: '第三阶段 · 强攻252.2高地',
+      objective: '突破反坦克壕，歼灭党卫军重型指挥集群并夺取252.2高地',
       triggerBossMusic: true,
       voiceKey: 'phase3',
       openingRadio: {
-        sender: '🚨 STAVKA PRIORITY — FINAL ASSAULT',
-        text: 'Counter-attack broken! All Soviet armor UNLEASHED—cross the open steppe, breach the AT Ditch & storm Hill 252.2!',
+        sender: '🚨 最高统帅部优先令 — 总攻',
+        text: '反击已被粉碎！全体苏军装甲——放手进攻：越过开阔草原，突破反坦克壕，强攻252.2高地！',
       },
       alliedStrike: { kind: 'ally_il2', from: [-24, -24], to: [-112, -36], delay: 4.5 },
       // Beat 3 Cinematic Camera Reveal: glides onto Hill 252.2 as the Command Tiger I, Ferdinand & Il-2 converge!
@@ -546,7 +546,7 @@ export const PROKHOROVKA_BATTLE = {
         z: -36,
         duration: 5.2,
         zoom: 1.3,
-        caption: '⚔️ II SS HEAVY COMMAND GROUP · HILL 252.2',
+        caption: '⚔️ 党卫军重型指挥集群 · 252.2高地',
       },
       // Beat 4 Victory Finale: sweeping orbit around captured Hill 252.2 before showing Victory screen!
       victoryCinematic: {
@@ -555,12 +555,12 @@ export const PROKHOROVKA_BATTLE = {
         duration: 5.0,
         zoom: 1.18,
         orbitSpeed: 0.62,
-        caption: '🏆 HILL 252.2 CAPTURED · VICTORY AT PROKHOROVKA!',
+        caption: '🏆 252.2高地已夺取 · 普罗霍罗夫卡大捷！',
       },
       alliedWaves: [
         {
           delay: 4,
-          radio: { sender: '📻 5th Guards Tank Army', text: 'Heavy breakthrough echelon committed (KV-1s, SU-152s & T-34-76s)! Follow the Il-2 strike across the AT Ditch!' },
+          radio: { sender: '📻 近卫第5坦克集团军', text: '重型突破梯队投入战斗（KV-1、SU-152 与 T-34-76）！跟着 Il-2 的打击越过反坦克壕！' },
           units: [
             { type: 'kv1', x: 112, z: -56, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
             { type: 'kv1', x: 110, z: -22, yaw: -Math.PI / 2, order: 'advance_sector', targetSector: 'hill' },
@@ -581,8 +581,8 @@ export const PROKHOROVKA_BATTLE = {
           z: -34,
           yaw: Math.PI / 2,
           sectorTarget: [-96, -34],
-          nameOverride: 'SS-Hauptsturmführer · Command Tiger I',
-          shortLabelOverride: 'Command Tiger I',
+          nameOverride: '党卫军上尉 · 指挥虎式',
+          shortLabelOverride: '指挥虎式',
           hpOverride: 650,
           isBoss: true,
           isCommandUnit: true,
@@ -597,8 +597,8 @@ export const PROKHOROVKA_BATTLE = {
           z: -46,
           yaw: Math.PI / 2,
           sectorTarget: [-100, -46],
-          nameOverride: 'Heavy TD · Ferdinand (Elefant)',
-          shortLabelOverride: 'Ferdinand TD',
+          nameOverride: '重型歼击车 · 斐迪南（象式）',
+          shortLabelOverride: '斐迪南 TD',
           hpOverride: 300,
           isCommandUnit: true,
           unlimitedEngageRange: true,
@@ -611,8 +611,8 @@ export const PROKHOROVKA_BATTLE = {
           z: -20,
           yaw: Math.PI / 2,
           sectorTarget: [-92, -20],
-          nameOverride: 'Tiger I Ausf. E (Kampfgruppe)',
-          shortLabelOverride: 'Tiger I',
+          nameOverride: '虎式 Ausf. E（战斗群）',
+          shortLabelOverride: '虎式 I',
           hpOverride: 275,
           isCommandUnit: true,
           unlimitedEngageRange: true,
@@ -625,8 +625,8 @@ export const PROKHOROVKA_BATTLE = {
           z: -56,
           yaw: Math.PI / 2,
           sectorTarget: [-96, -54],
-          nameOverride: 'Tiger I Ausf. E (North Ridge)',
-          shortLabelOverride: 'Tiger I',
+          nameOverride: '虎式 Ausf. E（北岭）',
+          shortLabelOverride: '虎式 I',
           hpOverride: 275,
           isCommandUnit: true,
           unlimitedEngageRange: true,
@@ -639,8 +639,8 @@ export const PROKHOROVKA_BATTLE = {
           z: -12,
           yaw: Math.PI / 2,
           sectorTarget: [-82, -16],
-          nameOverride: 'Panther Ausf. G (Lead)',
-          shortLabelOverride: 'Panther G',
+          nameOverride: '黑豹 Ausf. G（前锋）',
+          shortLabelOverride: '黑豹 G',
           hpOverride: 225,
           isCommandUnit: true,
           alerted: true,
@@ -683,14 +683,14 @@ export const PROKHOROVKA_BATTLE = {
           ['tiger1_e', 'panther_g', 'pz4_h'],
         ],
         exhaustedRadio: {
-          sender: '📻 Recon Intercept — Reserves Exhausted!',
-          text: 'That\'s the LAST of II SS\'s local armor reserves (12/12 committed)—no more German reinforcements! Finish the Command Group and take Hill 252.2!',
+          sender: '📻 侦察截获 — 预备队已耗尽！',
+          text: '这是党卫军最后的本地装甲预备队（12/12 已投入）——德军再无增援！解决掉指挥集群，拿下252.2高地！',
         },
       },
       enemyStrikes: [
-        { delay: 16, kind: 'german_stuka_pair', target: 'cluster', radio: '✈️✈️ STUKA SQUADRON! Twin Ju-87G tank-busters diving on our assault!' },
-        { delay: 36, kind: 'german_artillery', target: 'cluster', radio: '💥 German 15cm defensive barrage slamming the Hill 252.2 approaches!' },
-        { delay: 62, kind: 'german_stuka', target: 'cluster', radio: '✈️ Ju-87G Stuka making another 37mm pass over the ridge!' },
+        { delay: 16, kind: 'german_stuka_pair', target: 'cluster', radio: '✈️✈️ 斯图卡中队！双机 Ju-87G 反坦克机正俯冲我方突击群！' },
+        { delay: 36, kind: 'german_artillery', target: 'cluster', radio: '💥 德军 15cm 防御弹幕砸向252.2高地的接近地！' },
+        { delay: 62, kind: 'german_stuka', target: 'cluster', radio: '✈️ Ju-87G 斯图卡再次用 37mm 炮扫过山脊！' },
       ],
     },
   ],

@@ -1060,6 +1060,33 @@ class BashfulKV2Game {
     return isSuperHE ? base * 1.45 : base;
   }
 
+  // Hide vehicles whose model sphere is fully outside the camera frustum so the renderer skips
+  // their whole subtree. Historic battles only (big map, many multi-mesh units). Cheap: one sphere
+  // test per unit vs. the renderer otherwise traversing every sub-mesh of every unit each frame.
+  _cullOffscreenUnits() {
+    const cam = this.gameScene.camera;
+    if (!this._cullFrustum) {
+      this._cullFrustum = new THREE.Frustum();
+      this._cullProj = new THREE.Matrix4();
+      this._cullSphere = new THREE.Sphere();
+    }
+    cam.updateMatrixWorld();
+    this._cullProj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this._cullFrustum.setFromProjectionMatrix(this._cullProj);
+    const sph = this._cullSphere;
+    const setVis = (u) => {
+      if (!u || !u.root) return;
+      sph.center.set(u.pos.x, 1.4, u.pos.z);
+      sph.radius = (u.radius || 3) + 6; // pad for turret/barrel height + model extent (no pop-in)
+      const vis = this._cullFrustum.intersectsSphere(sph);
+      if (u.root.visible !== vis) u.root.visible = vis;
+    };
+    for (const e of this.enemies) if (e.alive) setVis(e);
+    if (this.battleDirector && this.battleDirector.allies) {
+      for (const a of this.battleDirector.allies) if (a.alive) setVis(a);
+    }
+  }
+
   _clearEnemies() {
     for (const e of this.enemies) {
       this.gameScene.scene.remove(e.root);
@@ -2567,8 +2594,8 @@ class BashfulKV2Game {
         this.player.root.position.copy(this.playerPos);
         this.player.root.rotation.y = this.playerYaw;
         this.hud.showRadioDispatch(
-          '🦊 Replacement KV-2 Deployed',
-          `Fresh KV-2 rolling out from Prokhorovka HQ! (${this.lives} ${this.lives === 1 ? 'life' : 'lives'} remaining)`,
+          '🦊 替补 KV-2 已投入',
+          `生力军 KV-2 正从普罗霍罗夫卡 HQ 开出！（剩余 ${this.lives} 辆车）`,
           4.2
         );
         return { bounced: false };
@@ -2590,10 +2617,10 @@ class BashfulKV2Game {
         best: this.bestScore,
       });
       if (this.playMode === 'historic') {
-        this.hud.endBadge.textContent = 'ALL 3 KV-2 TANKS LOST · PROKHOROVKA';
-        this.hud.endTitle.textContent = 'BATTLE LOST';
+        this.hud.endBadge.textContent = '3 辆 KV-2 全部损失 · 普罗霍罗夫卡';
+        this.hud.endTitle.textContent = '战斗失利';
         this.hud.endDesc.textContent =
-          'Your KV-2 battalion was knocked out in the Psel–Railway corridor. Reconfigure your upgrades and strike back!';
+          '你的 KV-2 营在普塞尔河—铁路走廊被打垮。重新配置升级，卷土重来！';
       }
       this.hud.showScreen('gameover');
     }
@@ -2649,9 +2676,9 @@ class BashfulKV2Game {
     const nextBtn = document.getElementById('btn-next-stage');
     if (this.preBattleGarage && this.activeBattleCfg) {
       if (resetBtn) resetBtn.classList.remove('hidden');
-      if (nextBtn) nextBtn.textContent = `DEPLOY TO ${this.activeBattleCfg.title.toUpperCase()} →`;
+      if (nextBtn) nextBtn.textContent = `开赴${this.activeBattleCfg.title} →`;
       this.hud.renderGarage(
-        `PRE-BATTLE PREP · ${this.activeBattleCfg.title.toUpperCase()}`,
+        `战前准备 · ${this.activeBattleCfg.title}`,
         this.scrapStars,
         this.upgrades,
         (item, cost) => {
@@ -3260,8 +3287,8 @@ class BashfulKV2Game {
               this.sfx.playBossWarning();
               this.voice.play('hq_attack');
               this.hud.showRadioDispatch(
-                '🚨 PROKHOROVKA HQ UNDER FIRE!',
-                'German panzers are shelling Prokhorovka HQ—press [F1–F4] + [F7] to send a division to defend HQ!',
+                '🚨 普罗霍罗夫卡 HQ 遭炮击！',
+                '德军装甲正炮击普罗霍罗夫卡 HQ——按 [F1–F4] + [F7] 派出一支分队驰援 HQ！',
                 4.8
               );
             }
@@ -3340,9 +3367,9 @@ class BashfulKV2Game {
             trees: this.world.treesToppledCount,
             best: Math.max(this.bestScore, this.score),
           });
-          this.hud.endBadge.textContent = `HISTORIC VICTORY · ${this.activeBattleCfg.date.toUpperCase()}`;
-          this.hud.endTitle.textContent = 'PROKHOROVKA SECURED!';
-          this.hud.endDesc.textContent = `The II SS Panzer Corps advance is broken! Hill 252.2 and Oktyabrskiy State Farm are in Soviet hands with ${survivingAllies} allied units standing strong alongside Bashful Fox.`;
+          this.hud.endBadge.textContent = `历史性胜利 · ${this.activeBattleCfg.date}`;
+          this.hud.endTitle.textContent = '普罗霍罗夫卡已光复！';
+          this.hud.endDesc.textContent = `党卫军第2装甲军的攻势已被粉碎！252.2高地与奥克佳布里斯基国营农场重回苏军之手，${survivingAllies} 支友军分队与害羞狐狸并肩屹立。`;
           this.hud.showScreen('victory');
         };
 
@@ -3368,7 +3395,7 @@ class BashfulKV2Game {
             zoom: vc.zoom || 1.18,
             orbitSpeed: vc.orbitSpeed || 0.62,
             keepOnEnd: true,
-            caption: vc.caption || '🏆 VICTORY!',
+            caption: vc.caption || '🏆 胜利！',
             onEnd: showHistoricVictoryPanel,
           });
         } else {
@@ -3392,10 +3419,10 @@ class BashfulKV2Game {
           trees: this.world.treesToppledCount,
           best: this.bestScore,
         });
-        this.hud.endBadge.textContent = 'STRATEGIC DEFEAT · HQ OVERRUN';
-        this.hud.endTitle.textContent = 'PROKHOROVKA HQ FELL';
+        this.hud.endBadge.textContent = '战略失败 · HQ 被突破';
+        this.hud.endTitle.textContent = '普罗霍罗夫卡 HQ 陷落';
         this.hud.endDesc.textContent =
-          'German panzers broke through the southern railway flank and destroyed Prokhorovka HQ. Intercept the Das Reich column next time!';
+          '德军装甲突破了南侧铁路翼侧，摧毁了普罗霍罗夫卡 HQ。下次务必拦住帝国师的纵队！';
         this.hud.showScreen('gameover');
         return;
       }
@@ -3405,6 +3432,14 @@ class BashfulKV2Game {
     this.world.update(dt, this.clock);
     this._updateSuppression(dt);
     this.gameScene.updateCamera(this.playerPos, aimDir.x, aimDir.z, dt);
+
+    // 7b. Historic-battle perf: whole-vehicle frustum culling. With 47 enemies + 16 allies (each a
+    // ~250-mesh model) on a 300x300 map, the renderer's per-frame scene-graph traversal + per-mesh
+    // cull test dominates. Toggling each OFF-frustum vehicle's ROOT .visible lets the renderer skip
+    // its entire subtree (projectObject early-returns on an invisible node) — thousands of sub-mesh
+    // visits saved. Off-screen units still run their AI/movement; only rendering is skipped. Exact
+    // frustum test (padded sphere) so nothing pops while on screen.
+    if (this.playMode === 'historic') this._cullOffscreenUnits();
 
     // 8. Stage Clear Countdown -> Field Garage / Victory
     if (this.stageClearDelay > 0) {

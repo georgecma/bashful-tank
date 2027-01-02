@@ -133,15 +133,15 @@ export class HistoricBattleDirector {
     }
 
     const grpNames = {
-      light: 'LIGHT ARMOR',
-      medium: 'MEDIUM ARMOR',
-      heavy: 'HEAVY ARMOR',
-      all: 'ALL ARMOR',
+      light: '轻型装甲',
+      medium: '中型装甲',
+      heavy: '重型装甲',
+      all: '全部装甲',
     };
     const orderInfo = {
-      push: ['⚔ PUSH FRONT', 'pressing the front line & objectives!'],
-      rally: ['🛡 RALLY TO KV-2', 'forming an armored wedge around your KV-2!'],
-      defend_hq: ['🚩 DEFEND HQ', 'falling back to shield Prokhorovka HQ!'],
+      push: ['⚔ 突击前线', '正压上前线与目标！'],
+      rally: ['🛡 集结到 KV-2', '正围着你的 KV-2 组成装甲楔队！'],
+      defend_hq: ['🚩 守卫 HQ', '正回撤掩护普罗霍罗夫卡 HQ！'],
     };
     const [oTitle, oDesc] = orderInfo[order];
     if (this.voice && affectedCount > 0) {
@@ -149,10 +149,10 @@ export class HistoricBattleDirector {
       this.voice.play(ackKey);
     }
     this.pushRadio(
-      `📻 ${grpNames[grp]} (${affectedCount}) → ${oTitle}`,
+      `📻 ${grpNames[grp]}（${affectedCount}）→ ${oTitle}`,
       affectedCount > 0
-        ? `${grpNames[grp]} ${oDesc}`
-        : `No mobile ${grpNames[grp].toLowerCase()} active yet—incoming reserves will follow ${oTitle}.`,
+        ? `${grpNames[grp]}${oDesc}`
+        : `暂无机动${grpNames[grp]}在场——赶到的预备队将执行${oTitle}。`,
       3.4
     );
     return { group: grp, order, count: affectedCount };
@@ -188,9 +188,9 @@ export class HistoricBattleDirector {
       this.selectedAllyGroup === 'all'
         ? this.classOrders.medium
         : this.classOrders[this.selectedAllyGroup] || 'push';
-    if (cur === 'rally') return 'RALLY TO KV-2';
-    if (cur === 'defend_hq') return 'DEFEND HQ';
-    return 'PUSH FRONT';
+    if (cur === 'rally') return '集结到 KV-2';
+    if (cur === 'defend_hq') return '守卫 HQ';
+    return '突击前线';
   }
 
   notifyHqDamaged() {
@@ -470,7 +470,7 @@ export class HistoricBattleDirector {
         time: st.delay,
         fired: false,
         run: (ctx) => {
-          if (st.radio) this.pushRadio('⚠️ Luftwaffe / Artillery Warning', st.radio, 5.2);
+          if (st.radio) this.pushRadio('⚠️ 空袭 / 炮击警报', st.radio, 5.2);
           const targetPt = this._pickEnemyStrikeTarget(st.target, ctx.playerPos);
           if (st.kind === 'german_artillery') {
             if (this.voice) this.voice.play('artillery');
@@ -883,7 +883,7 @@ export class HistoricBattleDirector {
     const totalHp = aliveCmd.reduce((acc, e) => acc + e.hp, 0);
     const totalMax = aliveCmd.reduce((acc, e) => acc + e.maxHp, 0);
     return {
-      name: `II SS Command Group (${aliveCmd.length} Heavy Armor Left)`,
+      name: `党卫军指挥集群（剩余 ${aliveCmd.length} 辆重装甲）`,
       hp: totalHp,
       maxHp: totalMax,
     };
@@ -891,29 +891,29 @@ export class HistoricBattleDirector {
 
   getCurrentObjectiveText() {
     const phase = this.cfg.phases[this.phaseIndex];
-    if (!phase) return 'Victory!';
+    if (!phase) return '胜利！';
     if (this.phaseIndex === 0) {
       const pct = Math.round((this.sectorState.farm?.progress || 0) * 100);
-      return `Phase 1/3: Capture Oktyabrskiy Farm (${pct}%)`;
+      return `第1/3阶段：夺取奥克佳布里斯基农场（${pct}%）`;
     }
     if (this.phaseIndex === 1) {
       const farm = this.sectorState.farm;
       const pct = Math.round((farm?.progress || 0) * 100);
       if (farm && farm.progress <= 0.05) {
-        return '🚨 VILLAGE LOST! Retake Oktyabrskiy Village to Resume!';
+        return '🚨 村庄失守！重新夺回奥克佳布里斯基村以继续！';
       }
       if (farm && farm.owner !== 'soviet') {
-        return `⚠️ VILLAGE CONTESTED (${pct}%) — HOLD PAUSED!`;
+        return `⚠️ 村庄争夺中（${pct}%）— 固守暂停！`;
       }
       const rem = Math.max(0, Math.ceil((phase.holdDuration || 110) - this.phase2HoldElapsed));
-      return `Phase 2/3: Hold Oktyabrskiy Village (${rem}s) · Defend HQ`;
+      return `第2/3阶段：固守奥克佳布里斯基村（${rem}秒）· 守卫 HQ`;
     }
     const aliveCmd = this.commandEnemies.filter((e) => e.alive).length;
     if (aliveCmd > 0) {
-      return `Phase 3/3: Destroy II SS Command Armor (${aliveCmd} left) & Seize Hill 252.2`;
+      return `第3/3阶段：歼灭党卫军指挥装甲（剩余 ${aliveCmd}）并夺取252.2高地`;
     }
     const pct = Math.round((this.sectorState.hill?.progress || 0) * 100);
-    return `Phase 3/3: Secure Hill 252.2 Summit (${pct}%)`;
+    return `第3/3阶段：占领252.2高地峰顶（${pct}%）`;
   }
 
   /**
@@ -1026,8 +1026,8 @@ export class HistoricBattleDirector {
         if (this.sfx && this.sfx.playBossWarning) this.sfx.playBossWarning();
         if (this.voice) this.voice.play('village_lost');
         this.pushRadio(
-          '🚨 OKTYABRSKIY VILLAGE OVERRUN!',
-          'German panzers are recapturing Oktyabrskiy Village! Hold countdown PAUSED—drive them out to resume the offensive!',
+          '🚨 奥克佳布里斯基村被突破！',
+          '德军装甲正重夺奥克佳布里斯基村！固守倒计时已暂停——把他们赶出去以恢复攻势！',
           5.6
         );
       }
@@ -1079,8 +1079,8 @@ export class HistoricBattleDirector {
             if (this.sfx && this.sfx.playBossWarning) this.sfx.playBossWarning();
             if (this.voice) this.voice.play('ditch_breach');
             this.pushRadio(
-              '🚨 II SS RESERVES COMMITTING!',
-              'We crossed the Anti-Tank Ditch! II SS is throwing its remaining local panzer reserves onto Hill 252.2—hold the ridge and break them!',
+              '🚨 党卫军预备队投入！',
+              '我们越过了反坦克壕！党卫军正把剩余的本地装甲预备队投向252.2高地——守住山脊，击溃他们！',
               6.0
             );
           }

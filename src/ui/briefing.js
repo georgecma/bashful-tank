@@ -99,8 +99,8 @@ export function drawBriefingTacticalMap(canvas, battleCfg) {
     ctx.stroke();
 
     ctx.fillStyle = '#c8f0ff';
-    ctx.font = '800 10px "Trebuchet MS", sans-serif';
-    ctx.fillText('PSEL RIVER', toX(-12), toY(rb.baseZ) + 4);
+    ctx.font = '800 11px "Trebuchet MS", sans-serif';
+    ctx.fillText('普塞尔河', toX(-12), toY(rb.baseZ) + 4);
   }
 
   // Belgorod–Prokhorovka Railway Embankment
@@ -124,8 +124,8 @@ export function drawBriefingTacticalMap(canvas, battleCfg) {
     ctx.restore();
 
     ctx.fillStyle = '#e8dcc0';
-    ctx.font = '800 9.5px "Trebuchet MS", sans-serif';
-    ctx.fillText('RAILWAY EMBANKMENT', toX(16), toY(42));
+    ctx.font = '800 10px "Trebuchet MS", sans-serif';
+    ctx.fillText('铁路路堤', toX(16), toY(42));
   }
 
   // Anti-Tank Ditch segments
@@ -139,8 +139,8 @@ export function drawBriefingTacticalMap(canvas, battleCfg) {
       ctx.stroke();
     }
     ctx.fillStyle = '#d6c294';
-    ctx.font = '800 9px "Trebuchet MS", sans-serif';
-    ctx.fillText('AT DITCH', toX(-22), toY(-50));
+    ctx.font = '800 10px "Trebuchet MS", sans-serif';
+    ctx.fillText('反坦克壕', toX(-22), toY(-50));
   }
 
   // Tactical Sector Perimeters
@@ -226,8 +226,8 @@ export function drawBriefingTacticalMap(canvas, battleCfg) {
   ctx.fillStyle = '#fff4d4';
   const farmSec = (map.sectors || []).find((s) => s.id === 'farm');
   const hillSec = (map.sectors || []).find((s) => s.id === 'hill');
-  if (farmSec) ctx.fillText('OKTYABRSKIY VILLAGE', toX(farmSec.x), toY(farmSec.z - farmSec.radius - 7));
-  if (hillSec) ctx.fillText('HILL 252.2', toX(hillSec.x), toY(hillSec.z - hillSec.radius - 7));
+  if (farmSec) ctx.fillText('奥克佳布里斯基村', toX(farmSec.x), toY(farmSec.z - farmSec.radius - 7));
+  if (hillSec) ctx.fillText('252.2高地', toX(hillSec.x), toY(hillSec.z - hillSec.radius - 7));
 
   if (map.hqPost) {
     const hx = toX(map.hqPost.x);
@@ -240,7 +240,7 @@ export function drawBriefingTacticalMap(canvas, battleCfg) {
     ctx.lineWidth = 1.8;
     ctx.stroke();
     ctx.fillStyle = '#ffd97d';
-    ctx.fillText('PROKHOROVKA HQ', hx - 6, hy - 14);
+    ctx.fillText('普罗霍罗夫卡 HQ', hx - 6, hy - 14);
   }
 
   // Player KV-2 Start Star
@@ -255,8 +255,8 @@ export function drawBriefingTacticalMap(canvas, battleCfg) {
     ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 9.5px "Trebuchet MS", sans-serif';
-    ctx.fillText('YOU (KV-2)', px, py + 13);
+    ctx.font = '900 10px "Trebuchet MS", sans-serif';
+    ctx.fillText('你 (KV-2)', px, py + 13);
   }
 }
 
@@ -279,7 +279,7 @@ export function renderHistoricBriefing(battleCfg) {
 
   const btnDeploy = document.getElementById('btn-briefing-garage');
   if (btnDeploy) {
-    btnDeploy.textContent = `CONFIGURE KV-2 (${battleCfg.preBattleUpgradeStars} ★) →`;
+    btnDeploy.textContent = `配置 KV-2（${battleCfg.preBattleUpgradeStars} ★）→`;
   }
 
   const canvas = document.getElementById('briefing-map-canvas');

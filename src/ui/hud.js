@@ -281,8 +281,8 @@ export class GameHUD {
         this.hqBarWrap.classList.toggle('under-attack', !!hqUnderAttack);
         const hqPct = Math.max(0, Math.round((hqPost.hp / Math.max(1, hqPost.maxHp)) * 100));
         this.hqBarTitle.textContent = hqUnderAttack
-          ? `🚨 ${hqPost.label || 'HQ'} UNDER ATTACK · ${hqPct}%`
-          : `🚩 ${hqPost.label || 'HQ'} INTEGRITY · ${hqPct}%`;
+          ? `🚨 ${hqPost.label || 'HQ'} 遭受攻击 · ${hqPct}%`
+          : `🚩 ${hqPost.label || 'HQ'} 完整度 · ${hqPct}%`;
         this.hqHpFill.style.width = `${hqPct}%`;
         if (commandDeck) {
           this.updateCommandDeck(commandDeck);
