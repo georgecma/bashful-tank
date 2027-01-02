@@ -2,6 +2,23 @@ import * as THREE from 'three';
 import { makeStyledMaterial, gradeArtColor } from '../engine/scene.js';
 
 /**
+ * Disposes every geometry in an Object3D subtree, used by the stage-teardown paths (enemy clear,
+ * wreck disposal, friendly removal). Materials are intentionally LEFT ALONE: model materials are
+ * overwhelmingly shared/cached module-level (plushUtils `_matCache` / `getPlushMaterial`, the axis
+ * camo + Balkenkreuz texture caches), so disposing them would churn the shader/texture cache every
+ * teardown. Geometry is the leak that matters (per-instance vehicle bodies, ~118 geos/enemy, never
+ * freed). Disposing a geometry that a module cache still references is safe: three.js re-uploads it
+ * synchronously the next time it is rendered (dispose frees only the GPU buffer; the CPU attribute
+ * data is retained), so shared critter head/ear geometries survive and rebuild cleanly.
+ */
+export function disposeSubtreeGeometry(root) {
+  if (!root) return;
+  root.traverse((o) => {
+    if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+  });
+}
+
+/**
  * Handles ballistic shells (152mm player HE + enemy rounds + arcing Owl mortars),
  * explosive splash damage, vibrant cartoon-realism particles, and glowing field pickups!
  */
@@ -906,16 +923,17 @@ export class CombatSystem {
   }
 
   _disposeWreck(w) {
-    // Only wreck-OWNED resources are disposed: material clones (userData.wreckClone) and
-    // geometries we created (userData.wreckOwnedGeo). Model geometries are left alone — the
-    // critter/vehicle builders cache shared geometries module-level across live instances.
+    // Dispose ALL geometry in the wreck subtree — the dead enemy's per-instance vehicle body
+    // (which the wreck took ownership of) plus any wreck-owned debris. Shared critter head/ear
+    // geometries that happen to live in the subtree re-upload cleanly for any still-live enemy
+    // (see disposeSubtreeGeometry). Materials: only the darkened per-wreck CLONE materials
+    // (userData.wreckClone) are owned and disposed; shared model materials are left alone.
     for (const part of w.parts) {
       const obj = part.obj;
       if (obj.parent) obj.parent.remove(obj);
       obj.traverse((o) => {
-        if (!o.isMesh) return; // skip Sprites (shared/cached label textures)
-        if (o.userData && o.userData.wreckOwnedGeo && o.geometry) o.geometry.dispose();
-        if (o.material) {
+        if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+        if (o.isMesh && o.material) {
           const ms = Array.isArray(o.material) ? o.material : [o.material];
           for (const m of ms) {
             if (m && m.userData && m.userData.wreckClone) m.dispose();

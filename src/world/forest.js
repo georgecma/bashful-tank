@@ -4,6 +4,37 @@ import { STAGE_CONFIGS } from './stageData.js';
 
 export { STAGE_CONFIGS };
 
+// Texture slots a MeshStandardMaterial can own; disposed alongside the material unless shared.
+const _TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'envMap', 'bumpMap', 'displacementMap', 'lightMap'];
+
+/** Disposes a material + the textures it owns, skipping anything in the `protect` set (shared). */
+function disposeMaterial(mat, protect) {
+  if (!mat || protect.has(mat)) return;
+  for (const slot of _TEX_SLOTS) {
+    const tex = mat[slot];
+    if (tex && tex.isTexture && !protect.has(tex)) tex.dispose();
+  }
+  mat.dispose();
+}
+
+/**
+ * Deep-disposes an Object3D subtree's GPU resources (geometry + materials + their textures),
+ * skipping any resource in `protect` (module/instance-level shared caches that must survive
+ * across stage loads). Double-dispose of a non-protected resource is harmless in three.js.
+ */
+function disposeObject3D(root, protect) {
+  root.traverse((obj) => {
+    const geo = obj.geometry;
+    if (geo && geo.dispose && !protect.has(geo)) geo.dispose();
+    const mat = obj.material;
+    if (Array.isArray(mat)) {
+      for (const m of mat) disposeMaterial(m, protect);
+    } else if (mat) {
+      disposeMaterial(mat, protect);
+    }
+  });
+}
+
 /** Distance from point (px, pz) to line segment (x1, z1)-(x2, z2) */
 function distToSegment(px, pz, x1, z1, x2, z2) {
   const dx = x2 - x1;
@@ -47,6 +78,20 @@ export class ForestWorld {
   }
 
   clear() {
+    // Dispose every GPU resource owned by the previous world build BEFORE detaching, so stage
+    // loads don't leak geometries/textures on the GPU (three.js frees them only on explicit
+    // dispose). Protect the cross-build SHARED resources: the two reusable decal geometries
+    // created once in the constructor, and the cached Cologne canvas textures (only *clones* of
+    // these ever enter the group, but guard the cached bases by identity in case that changes).
+    const protect = new Set([this.craterGeo, this.trackGeo]);
+    const ct = this._cologneTex;
+    if (ct) {
+      if (ct.cobble) protect.add(ct.cobble);
+      if (ct.wall) protect.add(ct.wall);
+      if (ct.roofVariants) ct.roofVariants.forEach((t) => protect.add(t));
+    }
+    for (const child of this.group.children) disposeObject3D(child, protect);
+
     while (this.group.children.length > 0) {
       this.group.remove(this.group.children[0]);
     }

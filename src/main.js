@@ -3,7 +3,7 @@ import { GameScene, setActiveArtTreatment } from './engine/scene.js';
 import { CinematicUpgrades } from './engine/cinematicUpgrades.js';
 import { KV2FoxTank } from './models/kv2Fox.js';
 import { ForestWorld, STAGE_CONFIGS } from './world/forest.js';
-import { CombatSystem } from './gameplay/combat.js';
+import { CombatSystem, disposeSubtreeGeometry } from './gameplay/combat.js';
 import { SupportSystem, getEnemyKillSupportPoints, LIGHT_ALLY_CALIBER_MULT } from './gameplay/supportSystem.js';
 import { EnemyEntity, ENEMY_SPECS, resolveEnemyDirectionalHit } from './models/enemies.js';
 import { buildInfantrySquad } from './models/infantry.js';
@@ -1064,6 +1064,9 @@ class BashfulKV2Game {
     for (const e of this.enemies) {
       this.gameScene.scene.remove(e.root);
       this._detachSilhouette(e);
+      // Free the enemy's per-instance vehicle geometry (the dominant stage-teardown GPU leak).
+      // Dead enemies are NOT here — their root was handed to the wreck system, freed in _disposeWreck.
+      disposeSubtreeGeometry(e.root);
     }
     this.enemies = [];
     this.boss = null;
@@ -2297,6 +2300,7 @@ class BashfulKV2Game {
     for (const s of this.friendlyInfantry) {
       this._detachSilhouette(s);
       if (s.root && s.root.parent) s.root.parent.remove(s.root);
+      disposeSubtreeGeometry(s.root); // free per-instance soldier geometry (same leak class as enemies)
     }
     this.friendlyInfantry = [];
     // Ally markers (green under-rings, 友军 labels, red-star pennants).
