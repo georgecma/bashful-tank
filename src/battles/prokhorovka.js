@@ -271,7 +271,9 @@ export const PROKHOROVKA_BATTLE = {
     playerStart: { x: 98, z: -18, yaw: -Math.PI / 2 },
     boss: { targetX: -106, targetZ: -36 },
     staticPickups: [
-      { kind: 'repair', x: 110, z: -28 },
+      // Keep clear of the ZiS-3 battery at x≈106-108/z=-28 — at (110,-28) the green
+      // crate clipped into the gun and read as an untextured placeholder cube.
+      { kind: 'repair', x: 116, z: -34 },
       { kind: 'super_he', x: 76, z: -50 },
       { kind: 'espresso', x: 54, z: 24 },
       { kind: 'shield', x: -28, z: -56 },
