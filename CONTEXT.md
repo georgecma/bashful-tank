@@ -371,13 +371,19 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   tint + roof variant + ridge colour; `_buildGableRoof` adds an InstancedMesh ridge-cap line (1 draw
   call). Before/after = `r4-art-before/after.png` in the deliverable.
 - **Cologne landmark set-dressing (round 4 item 2b):** `forest._buildCologneLandmarks` — drawn from
-  WWII Cologne-1945 urban-combat photography (the cathedral-square tank duel, rubble-choked
-  Komödienstrasse, the knocked-out Panther). Cheap shared-geometry NON-COLLIDING props: a twin-spire
-  **Kölner Dom ruin** looming just north of the plaza (z=-62; the fixed top-down camera clips the very
-  spire tips but the mass looms over the objective); **facade shells** (free-standing ruined walls with
-  empty window holes via `ExtrudeGeometry` + `Path` holes + jagged broken top); a **rubble mound**
-  spilling from a collapsed corner into the avenue (InstancedMesh); 2 **burned-out vehicle husks**
-  (charred hull+cab+wheels+scorch); a **fallen tram/telegraph pole + sagging wire** (`THREE.Line`).
+  WWII Cologne-1945 urban-combat photography (rubble-choked Komödienstrasse, the knocked-out Panther).
+  Cheap shared-geometry NON-COLLIDING, ground-level props: a **rubble mound** spilling from a collapsed
+  corner into the avenue (InstancedMesh); 2 **burned-out vehicle husks** (charred hull+cab+wheels+
+  scorch); a **fallen tram/telegraph pole + sagging wire** (`THREE.Line`).
+  - **REMOVED 2027-01-01:** the twin-spire **Kölner Dom ruin** (was z=-62) and the 3 free-standing
+    **facade shells** (`ExtrudeGeometry` ruined walls with window holes). Both were flat-colour,
+    UNTEXTURED hero props (facade = `0xbcb7aa` with no `.map` on any face; cathedral = plain dark
+    `0x6f6b62` stone boxes) audited only at tour/skyline distance. George hit them at close gameplay
+    range: the facades read as flat white/grey "random walls" and the cathedral as a giant featureless
+    dark block. Diagnosed **cosmetic (H1), NOT a disposal regression** — at fresh load the facades
+    already had no map, textures stayed flat across 3 re-entry cycles, every wall kept its map, 0 errors
+    (the F06 ownership tagging is sound, no refinement needed). Removed rather than re-textured. A
+    properly-built close-range replacement (textured + grounded + damage detail) is a FUTURE option.
 - **Cologne small reflective puddles (2027-01-01 round 2):** cine step-7 no longer draws one giant
   flooded-square mirror (it read as a dark slab). `PUDDLES` = 5 small irregular pools scattered on the
   plaza/side-streets, all sharing ONE reflection RT + one water ShaderMaterial. The vertex shader

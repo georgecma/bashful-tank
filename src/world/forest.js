@@ -214,7 +214,7 @@ export class ForestWorld {
       for (const b of cfg.buildings) this._buildBuilding(b);
       this._scatterUrbanRubble(cfg, rand); // ruined-city debris around the blocks (cheap, non-colliding)
       this._scatterUrbanDetail(cfg, rand); // crates/barrels/burn-marks/papers/broken lamps (instanced)
-      this._buildCologneLandmarks(cfg, rand); // cathedral skyline + facade shells + husks + spilled rubble
+      this._buildCologneLandmarks(cfg, rand); // ground-level dressing: husks, fallen pole + wire, spilled rubble
     }
     // Mild ground rings telegraphing static-gun threat ranges
     for (const e of cfg.prepositionedEnemies) {
@@ -742,67 +742,20 @@ export class ForestWorld {
     add(armGeo, lampMat, arms, { shadow: true });
   }
 
-  // Iconic Cologne-1945 set dressing, drawn from WWII urban-combat photography (the cathedral-square
-  // fighting, the knocked-out Panther, rubble-choked Komödienstrasse): a looming twin-spire CATHEDRAL
-  // ruin on the north skyline behind the plaza, free-standing FACADE SHELLS (ruined walls with empty
-  // window holes), a collapsed-corner RUBBLE MOUND spilling into the avenue, BURNED-OUT vehicle
-  // husks, and a fallen tram/telegraph pole with a sagging wire. All cheap shared-geometry,
-  // NON-COLLIDING decoration placed compositionally like the photos. Cologne-only.
+  // Cologne-1945 ground-level set dressing, drawn from WWII urban-combat photography (the
+  // knocked-out Panther, rubble-choked Komödienstrasse): a collapsed-corner RUBBLE MOUND spilling
+  // into the avenue, BURNED-OUT vehicle husks, and a fallen tram/telegraph pole with a sagging
+  // wire. All cheap shared-geometry, NON-COLLIDING decoration that reads correctly at close
+  // gameplay range. Cologne-only. (The twin-spire cathedral + free-standing facade shells that
+  // once lived here were removed — they only worked at skyline distance, see note below.)
   _buildCologneLandmarks(cfg, rand) {
     const g = this.group;
-    const stone = makeStyledMaterial(0x6f6b62, { roughness: 1.0, flatShading: true });
-    const stoneDark = makeStyledMaterial(0x54514a, { roughness: 1.0, flatShading: true });
-
-    // --- CATHEDRAL (Kölner Dom) ruin looming directly behind the plaza stronghold ---------------
-    // Placed close north of the plaza (not a far skyline object — the fixed top-down camera would
-    // clip that) so its twin spires rise over the objective like the real Cologne cathedral over
-    // the square. Non-colliding; sits at the north map edge where the player rarely drives.
-    const cath = new THREE.Group();
-    cath.position.set(-9, 0, -62);
-    cath.rotation.y = 0.14;
-    const nave = new THREE.Mesh(new THREE.BoxGeometry(16, 22, 12), stone);
-    nave.position.y = 11; nave.castShadow = true; cath.add(nave);
-    const choir = new THREE.Mesh(new THREE.BoxGeometry(10, 15, 9), stone);
-    choir.position.set(0, 7.5, 8); choir.castShadow = true; cath.add(choir);
-    // Twin west spires — the unmistakable Dom silhouette (tall tapered pyramids on square towers).
-    for (const sx of [-6.4, 6.4]) {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(5.4, 32, 5.4), stone);
-      tower.position.set(sx, 16, -5); tower.castShadow = true; cath.add(tower);
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(3.8, 11, 4), stoneDark);
-      spire.position.set(sx, 37.5, -5); spire.rotation.y = Math.PI / 4; spire.castShadow = true; cath.add(spire);
-    }
-    // Rose window hint + a damage bite out of the nave roofline.
-    const rose = new THREE.Mesh(new THREE.CircleGeometry(2.4, 18),
-      new THREE.MeshStandardMaterial({ color: 0x1e2028, roughness: 1 }));
-    rose.position.set(0, 14, -6.05); cath.add(rose);
-    g.add(cath);
-
-    // --- FACADE SHELLS: free-standing ruined walls with empty window holes + a jagged broken top ---
-    const facadeMat = makeStyledMaterial(0xbcb7aa, { roughness: 1.0, flatShading: true });
-    facadeMat.side = THREE.DoubleSide;
-    const mkFacade = (x, z, rotY, w, h) => {
-      const shp = new THREE.Shape();
-      shp.moveTo(-w / 2, 0); shp.lineTo(w / 2, 0); shp.lineTo(w / 2, h * 0.68);
-      shp.lineTo(w * 0.16, h); shp.lineTo(-w * 0.12, h * 0.78); shp.lineTo(-w / 2, h * 0.9);
-      shp.closePath();
-      for (let ci = 0; ci < 2; ci++) for (let ri = 0; ri < 2; ri++) {
-        const wx = -w * 0.24 + ci * w * 0.48, wy = h * 0.16 + ri * h * 0.3;
-        const hw2 = w * 0.12, hh2 = h * 0.11;
-        const hole = new THREE.Path();
-        hole.moveTo(wx - hw2, wy - hh2); hole.lineTo(wx + hw2, wy - hh2);
-        hole.lineTo(wx + hw2, wy + hh2); hole.lineTo(wx - hw2, wy + hh2); hole.closePath();
-        shp.holes.push(hole);
-      }
-      const geo = new THREE.ExtrudeGeometry(shp, { depth: 0.5, bevelEnabled: false });
-      geo.translate(0, 0, -0.25);
-      const m = new THREE.Mesh(geo, facadeMat);
-      m.position.set(x, this.getGroundHeight(x, z), z);
-      m.rotation.y = rotY; m.castShadow = true; m.receiveShadow = true;
-      g.add(m);
-    };
-    mkFacade(-11, -44, 0.1, 12, 11);
-    mkFacade(9, 25, Math.PI / 2, 11, 9.5);
-    mkFacade(-13, -8, Math.PI / 2, 10, 9);
+    // NOTE: the twin-spire CATHEDRAL ruin and the free-standing FACADE SHELLS were removed —
+    // both were authored as untextured flat-colour hero props audited only at tour/skyline
+    // distance. At close gameplay range they read as a featureless dark block (cathedral) and
+    // flat white/grey "random walls" (shells). Only the small dressing that reads correctly at
+    // ground level is kept below (rubble mounds, burned-out husks, fallen pole + wire). The
+    // masonry buildings, roofs, ground, rubble and detail scatter are untouched.
 
     // --- RUBBLE MOUND spilling from a collapsed corner out into the street ----------------------
     const chunkGeo = new THREE.DodecahedronGeometry(0.5, 0);
