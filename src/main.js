@@ -2647,7 +2647,7 @@ class BashfulKV2Game {
       return;
     }
     if (resetBtn) resetBtn.classList.add('hidden');
-    if (nextBtn) nextBtn.textContent = 'ROLL OUT TO NEXT STAGE →';
+    if (nextBtn) nextBtn.textContent = '开往下一关 →';
     const stageName = STAGE_CONFIGS[this.stageIndex].shortName.toUpperCase();
     this.hud.renderGarage(stageName, this.scrapStars, this.upgrades, (item) => {
       if (this._buyUpgrade(item)) {
