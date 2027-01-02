@@ -193,6 +193,49 @@ https://tank.yangyzs.com (also upstream on GitHub Pages).
   building sits between. Material is `depthTest:false` (flat overlay), NOT the depthFunc=GreaterDepth
   depth-fail trick — that self-tints a multi-mesh tank (each sub-mesh is "behind" a sibling). HUD
   subtrees excluded; clones detached on stage clear.
+  - **Static-emplacement silhouette = gun subtree only (2027-01-01):** a PaK/FlaK/MG nest clone used
+    to alpha-compound its many small parts (gun+shield+carriage+grounded sandbag pit+dirt mound+crew,
+    all at 0.45 opacity depthTest-off) into a shapeless red blob. `_attachSilhouette` now restricts a
+    **`entity.isStatic` emplacement** clone to the rotating gun/mount subtree (`entity.turret`, found
+    via an `inGun` flag threaded through the recursive `pair()`); non-gun meshes are hidden. The gun
+    alone reads as a recognizable weapon. Tanks/infantry still clone in full (they read fine).
+- **Teardown GPU-resource disposal (2027-01-01):** stage loads used to leak GPU memory — `clear()`
+  paths only DETACHED objects. Fixed with an **ownership rule: dispose per-build/per-instance
+  resources, protect shared/cached ones.** (a) `ForestWorld.clear()` (`forest.js` `disposeObject3D`)
+  disposes each world child's geometry+material+textures, protecting the two reusable decal
+  geometries (`craterGeo`/`trackGeo`) and the cached Cologne canvas textures (`_cologneTex.*` — only
+  *clones* of those ever enter the group). (b) Enemy/wreck/friendly teardown (`combat.js`
+  `disposeSubtreeGeometry`, called from `_clearEnemies`, `_disposeWreck`, `_resetDefendPhase`)
+  disposes per-instance **vehicle geometry** (~118 geos/enemy — the dominant leak) but **NOT
+  materials** (model materials are shared/cached via plushUtils `_matCache`/`getPlushMaterial` + axis
+  camo textures; disposing them would churn the shader cache). Key fact: disposing a geometry a module
+  cache still references is SAFE — three.js re-uploads it on next render (dispose frees only the GPU
+  buffer; CPU attribute data stays), so shared critter head/ear geometries survive and rebuild cleanly.
+  Verified: 6-cycle transition matrix + live-combat Cologne hold a stable per-stage `info.memory`
+  baseline (was climbing unbounded), no black/missing textures.
+- **Hit-flash: damage-scaled + re-arm cooldown (2027-01-01):** `KV2FoxTank.triggerDamageReaction`
+  used to re-pin the warm emissive to FULL on every penetrating hit; sustained MG42 fire (dmg 2) kept
+  it pinned and cine exposure blew the whole tank to a white blob. Now `triggerDamageReaction(severity)`
+  (severity = `finalDamage/16` from `_damagePlayer`): chip/MG hits (<0.5) give a brief faint flash
+  (40% peak, half duration), real shells (≥0.5) the full flash; a flash only re-arms once it has
+  mostly decayed OR a stronger hit lands (`damageFlashPeak`/`damageFlashMax` scale the emissive).
+  MG pressure is conveyed by the suppression vignette, not the flash. Verified: 0/30 pinned frames
+  under sustained MG fire; a dmg-24 shell still flashes full.
+- **Prokhorovka localized to zh-CN (2027-01-01):** the historic battle's UI is now Simplified Chinese
+  (briefing overlay + 2D map labels, ALLIED COMMAND deck, HQ bar + banners, battleDirector
+  phase-objective/radio/warning strings, `prokhorovka.js` cfg strings, garage/victory/defeat). Same
+  inline convention as the campaign: model numbers stay Latin (T-34-76/KV-2/PaK 40/Tiger I), F1–F7
+  key labels kept, SAPI voice lines stay English (audio untouched).
+- **Prokhorovka perf — off-screen vehicle cull (2027-01-01):** the battle (47 enemies + 16 allies,
+  each a ~250-mesh model, on a 300×300 map) is **scene-graph/draw-call bound**, NOT shadow- or
+  fill-bound (profiled @2514×1238: shadows ~6ms, pixelRatio 1.5→1.0 only ~4ms — so pixelRatio stays
+  uncapped, consistent with the cine finding). `_cullOffscreenUnits` (historic only, after
+  `updateCamera`) frustum-tests each unit's padded sphere and toggles its ROOT `.visible` so the
+  renderer skips the whole subtree's `projectObject` traversal; off-screen units still run AI. Real-GPU
+  win: phase-1 spawn 37→40, phase-2 spawn 32→42 fps (p95 24→36) — meets ≥40 for spread-out phases.
+  **Honest ceiling:** the phase-3 climax with all armor clustered ON screen stays ~4800 draws /
+  draw-call-bound; the cull can't help when units are visible. Reaching 40fps there needs per-vehicle
+  geometry merging / detail-LOD or lower unit density (model/balance change, out of scope).
 - **Solid traps & wrecks (2027-01-01):** **Anti-tank traps** (`world.barriers`: hedgehogs/timber/
   sandbags) are SOLID — `resolveTankCollisions` blocks them for player + enemies; ramming is a hard
   momentum kill + a 2–4 armor chip (clamped so it never drops you below 10 hp; `barrierRamCd` gates
