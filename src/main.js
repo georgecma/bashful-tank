@@ -1141,21 +1141,32 @@ class BashfulKV2Game {
     const dstNodes = [];
     // HUD bits on the real model (hp bar, name label, boss ring) must NOT appear as silhouettes.
     const hudRoots = new Set([entity.hpBarGroup, entity.labelSprite, entity.bossRingGroup].filter(Boolean));
-    const pair = (a, b) => {
+    // Static gun emplacements (PaK/FlaK/MG nests): silhouette ONLY the rotating gun/mount subtree
+    // (entity.turret, nested under the tilt rig), NOT the grounded sandbag pit + dirt mound + crew.
+    // Those dense clustered parts compound their 0.45 alpha into a shapeless red blob (F02); the gun
+    // alone reads as a recognizable weapon. Tanks/infantry clone in full (they already read fine).
+    // All nodes stay paired for transform sync; non-gun meshes of a static emplacement are just hidden.
+    const restrictToGun = !!(entity.isStatic && entity.turret);
+    const pair = (a, b, inGun) => {
       if (hudRoots.has(a)) { b.visible = false; return; } // skip HUD subtrees entirely
+      const gunHere = inGun || a === entity.turret;
       srcNodes.push(a);
       dstNodes.push(b);
       if (b.isSprite) { b.visible = false; return; }
       if (b.isMesh) {
-        b.material = mat;
-        b.castShadow = false;
-        b.receiveShadow = false;
-        b.renderOrder = 10000;
+        if (restrictToGun && !gunHere) {
+          b.visible = false;
+        } else {
+          b.material = mat;
+          b.castShadow = false;
+          b.receiveShadow = false;
+          b.renderOrder = 10000;
+        }
       }
       const ac = a.children, bc = b.children;
-      for (let i = 0; i < bc.length; i++) pair(ac[i], bc[i]);
+      for (let i = 0; i < bc.length; i++) pair(ac[i], bc[i], gunHere);
     };
-    pair(entity.root, clone);
+    pair(entity.root, clone, false);
     clone.visible = false;
     this.silhouetteGroup.add(clone);
     const sil = { entity, clone, srcNodes, dstNodes, friendly, isPlayer };
